@@ -202,7 +202,7 @@ test("방문지 하나라도 지도에 연결할 수 없으면 코스 전체를 
     signal: new AbortController().signal,
     loadPage: async (page) => {
       requestedPages.push(page);
-      return { courses: sourcePages[page - 1], totalCount: 25 };
+      return { courses: sourcePages[page - 1], totalCount: 101, hasNextPage: page < 3 };
     },
     loadStops: async (id) => stopsByCourse[id].map((contentId) => ({ contentId })),
     loadPlace: async (id) => id === "202" ? null : { id },
@@ -219,7 +219,7 @@ test("방문지 하나라도 지도에 연결할 수 없으면 코스 전체를 
 test("모든 코스의 상세 조회가 정상이라면 추천 순서와 다음 페이지를 유지한다", async () => {
   const result = await loadAvailableHomeCoursePage(1, {
     signal: new AbortController().signal,
-    loadPage: async () => ({ courses: [{ id: "first" }, { id: "second" }], totalCount: 13 }),
+    loadPage: async () => ({ courses: [{ id: "first" }, { id: "second" }], totalCount: 51, hasNextPage: true }),
     loadStops: async (id) => [{ contentId: id === "first" ? "201" : "202" }],
     loadPlace: async (id) => ({ id }),
   });
@@ -237,7 +237,7 @@ test("코스 조회 일부가 실패해도 정상 코스를 원래 순서로 표
   ];
   const loaders = {
     signal: new AbortController().signal,
-    loadPage: async (page) => ({ courses: pages[page - 1], totalCount: 13 }),
+    loadPage: async (page) => ({ courses: pages[page - 1], totalCount: 51, hasNextPage: page === 1 }),
     loadStops: async (id) => {
       if (id === "failed") throw new Error("TourAPI unavailable");
       return [{ contentId: id === "first" ? "201" : id === "second" ? "202" : "203" }];

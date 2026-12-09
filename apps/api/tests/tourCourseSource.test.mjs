@@ -27,13 +27,13 @@ test("국문 공식 코스 페이지의 원본 순서와 좌표가 없는 코스
   t.mock.method(globalThis, "fetch", async (url, options) => {
     const { origin, pathname, searchParams } = new URL(url);
     assert.equal(origin, "https://apis.data.go.kr");
-    assert.equal(pathname, "/B551011/KorService2/areaBasedList2");
+    assert.equal(pathname, "/B551011/KorService2/locationBasedList2");
     assert.equal(searchParams.get("serviceKey"), serviceKey);
     assert.equal(searchParams.get("contentTypeId"), "25");
-    assert.equal(searchParams.get("arrange"), "C");
+    assert.equal(searchParams.get("arrange"), "E");
     assert.equal(searchParams.get("numOfRows"), "50");
-    assert.equal(searchParams.has("areaCode"), false);
-    assert.equal(searchParams.has("sigunguCode"), false);
+    assert.equal(searchParams.get("mapX"), "128.88");
+    assert.equal(searchParams.get("radius"), "20000");
     assert.ok(options.signal instanceof AbortSignal);
 
     const page = searchParams.get("pageNo");
@@ -52,56 +52,25 @@ test("국문 공식 코스 페이지의 원본 순서와 좌표가 없는 코스
     ], 51);
   });
 
-  const courses = await fetchOfficialTourCourses();
+  const first = await fetchOfficialTourCourses({ lng: 128.88, lat: 37.75, radius: 20000 }, 1);
+  assert.deepEqual(pages, ["1"]);
+  assert.equal(first.totalCount, 51);
+  assert.equal(first.courses[0].title, "공식 코스");
+  const next = await fetchOfficialTourCourses({ lng: 128.88, lat: 37.75, radius: 20000 }, 2);
   assert.deepEqual(pages, ["1", "2"]);
-  assert.deepEqual(courses, [
-    { id: "101", title: "공식 코스", image: "", areaCode: "", sigunguCode: "", adminCode: "", location: null },
-    {
-      id: "102", title: "다음 페이지의 공식 코스", image: "https://example.test/official.jpg",
-      areaCode: "32", sigunguCode: "1", adminCode: "51150", location: { lat: 37.75, lng: 128.88 },
-    },
-  ]);
-});
-
-test("전국 코스 1,049개를 50개씩 조회하고 동시 요청을 제한한다", async (t) => {
-  const totalCount = 1049;
-  let activeRequests = 0;
-  let peakRequests = 0;
-  const pages = [];
-  const ids = Array.from({ length: totalCount }, (_, index) => String(index + 1));
-
-  t.mock.method(globalThis, "fetch", async (url) => {
-    const query = new URL(url).searchParams;
-    const page = Number(query.get("pageNo"));
-    const pageSize = Number(query.get("numOfRows"));
-    pages.push(page);
-    activeRequests += 1;
-    peakRequests = Math.max(peakRequests, activeRequests);
-    await new Promise(setImmediate);
-    activeRequests -= 1;
-
-    const start = (page - 1) * pageSize;
-    return tourResponse(ids.slice(start, start + pageSize).map((id) => ({
-      contentid: id, title: `공식 코스 ${id}`,
-    })), totalCount);
-  });
-
-  const courses = await fetchOfficialTourCourses();
-  assert.deepEqual(courses.map(({ id }) => id), ids);
-  assert.deepEqual(pages, Array.from({ length: 21 }, (_, index) => index + 1));
-  assert.ok(peakRequests <= 8, `동시 요청 ${peakRequests}건`);
+  assert.deepEqual(next.courses.map(({ id }) => id), ["101", "102"]);
 });
 
 test("코스 원본 요청 오류에 서비스 키가 포함된 URL이나 원본 응답을 전달하지 않는다", async (t) => {
   const fetch = t.mock.method(globalThis, "fetch", async (url) => {
     throw new Error(`Failed ${url}`);
   });
-  await assert.rejects(fetchOfficialTourCourses(), { message: "Tour course source request failed (page 1)" });
+  await assert.rejects(fetchOfficialTourCourses({ lng: 128.88, lat: 37.75, radius: 20000 }, 1), { message: "Tour course source request failed (page 1)" });
 
   fetch.mock.mockImplementation(async () => Response.json({
     response: { header: { resultCode: "99", resultMsg: serviceKey } },
   }));
-  await assert.rejects(fetchOfficialTourCourses(), { message: "Tour course source returned an invalid response (page 1)" });
+  await assert.rejects(fetchOfficialTourCourses({ lng: 128.88, lat: 37.75, radius: 20000 }, 1), { message: "Tour course source returned an invalid response (page 1)" });
 });
 
 for (const code of ["UND_ERR_CONNECT_TIMEOUT", "ENOTFOUND", "CERT_HAS_EXPIRED"]) {
@@ -112,7 +81,7 @@ for (const code of ["UND_ERR_CONNECT_TIMEOUT", "ENOTFOUND", "CERT_HAS_EXPIRED"])
       });
     });
 
-    await assert.rejects(fetchOfficialTourCourses(), (error) => {
+    await assert.rejects(fetchOfficialTourCourses({ lng: 128.88, lat: 37.75, radius: 20000 }, 1), (error) => {
       assert.equal(error.message, `Tour course source request failed (page 1, ${code})`);
       assert.equal(error.cause, undefined);
       assert.doesNotMatch(inspect(error), /course-test-key|apis\.data\.go\.kr/);
@@ -132,7 +101,7 @@ test("여러 연결 시도의 오류 코드를 중복 없이 남긴다", async (
     });
   });
 
-  await assert.rejects(fetchOfficialTourCourses(), {
+  await assert.rejects(fetchOfficialTourCourses({ lng: 128.88, lat: 37.75, radius: 20000 }, 1), {
     message: "Tour course source request failed (page 1, ENETUNREACH, ETIMEDOUT)",
   });
 });
@@ -143,7 +112,7 @@ for (const name of ["TimeoutError", "AbortError"]) {
       throw new DOMException(`Failed ${url}`, name);
     });
 
-    await assert.rejects(fetchOfficialTourCourses(), {
+    await assert.rejects(fetchOfficialTourCourses({ lng: 128.88, lat: 37.75, radius: 20000 }, 1), {
       message: `Tour course source request failed (page 1, ${name})`,
     });
   });
@@ -156,7 +125,7 @@ test("허용하지 않은 오류 코드와 순환 원인에는 민감한 값을 
     throw error;
   });
 
-  await assert.rejects(fetchOfficialTourCourses(), {
+  await assert.rejects(fetchOfficialTourCourses({ lng: 128.88, lat: 37.75, radius: 20000 }, 1), {
     message: "Tour course source request failed (page 1)",
   });
 });
@@ -166,7 +135,7 @@ test("일시적인 연결 실패가 계속되면 세 번까지만 요청하고 �
     throw new TypeError(`Failed ${url}`, { cause: { code: "UND_ERR_CONNECT_TIMEOUT" } });
   });
 
-  await assert.rejects(fetchOfficialTourCourses(), (error) => {
+  await assert.rejects(fetchOfficialTourCourses({ lng: 128.88, lat: 37.75, radius: 20000 }, 1), (error) => {
     assert.match(error.message, /page 1, UND_ERR_CONNECT_TIMEOUT/);
     assert.doesNotMatch(inspect(error), /course-test-key|apis\.data\.go\.kr/);
     return true;
@@ -186,20 +155,21 @@ test("다음 페이지의 연결 실패만 재시도하고 이미 받은 페이�
     return tourResponse({ contentid: "102", title: "다음 코스" }, 51);
   });
 
-  const courses = await fetchOfficialTourCourses();
-  assert.deepEqual(courses.map(({ id }) => id), ["101", "102"]);
+  await fetchOfficialTourCourses({ lng: 128.88, lat: 37.75, radius: 20000 }, 1);
+  const next = await fetchOfficialTourCourses({ lng: 128.88, lat: 37.75, radius: 20000 }, 2);
+  assert.deepEqual(next.courses.map(({ id }) => id), ["102"]);
   assert.deepEqual(pages, ["1", "2", "2"]);
 });
 
 test("인증 응답과 인증서 오류는 재시도하지 않는다", async (t) => {
   const request = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 403 }));
-  await assert.rejects(fetchOfficialTourCourses(), /HTTP 403/);
+  await assert.rejects(fetchOfficialTourCourses({ lng: 128.88, lat: 37.75, radius: 20000 }, 1), /HTTP 403/);
   assert.equal(request.mock.callCount(), 1);
 
   request.mock.mockImplementation(async () => {
     throw new TypeError("fetch failed", { cause: { code: "CERT_HAS_EXPIRED" } });
   });
-  await assert.rejects(fetchOfficialTourCourses(), /CERT_HAS_EXPIRED/);
+  await assert.rejects(fetchOfficialTourCourses({ lng: 128.88, lat: 37.75, radius: 20000 }, 1), /CERT_HAS_EXPIRED/);
   assert.equal(request.mock.callCount(), 2);
 
   request.mock.mockImplementation(async () => {
@@ -207,7 +177,7 @@ test("인증 응답과 인증서 오류는 재시도하지 않는다", async (t)
       { code: "UND_ERR_CONNECT_TIMEOUT" }, { code: "CERT_HAS_EXPIRED" },
     ]) });
   });
-  await assert.rejects(fetchOfficialTourCourses(), /CERT_HAS_EXPIRED/);
+  await assert.rejects(fetchOfficialTourCourses({ lng: 128.88, lat: 37.75, radius: 20000 }, 1), /CERT_HAS_EXPIRED/);
   assert.equal(request.mock.callCount(), 3);
 });
 
@@ -220,7 +190,7 @@ test("전체 목록 조회의 기한이 끝나면 다음 연결 시도를 시작
     throw new TypeError("fetch failed", { cause: { code: "UND_ERR_CONNECT_TIMEOUT" } });
   });
 
-  await assert.rejects(fetchOfficialTourCourses(), /UND_ERR_CONNECT_TIMEOUT/);
+  await assert.rejects(fetchOfficialTourCourses({ lng: 128.88, lat: 37.75, radius: 20000 }, 1), /UND_ERR_CONNECT_TIMEOUT/);
   assert.equal(request.mock.callCount(), 1);
 });
 
@@ -241,6 +211,6 @@ test("느린 연결은 시도별 제한 시간에 중단하고 새 연결로 코
     });
   });
 
-  assert.equal((await fetchOfficialTourCourses())[0].id, "101");
+  assert.equal((await fetchOfficialTourCourses({ lng: 128.88, lat: 37.75, radius: 20000 }, 1)).courses[0].id, "101");
   assert.equal(request.mock.callCount(), 2);
 });

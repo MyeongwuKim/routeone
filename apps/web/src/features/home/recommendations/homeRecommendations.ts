@@ -37,7 +37,6 @@ export function formatTourCourseMeasurement(value: string, language: AppLanguage
     .trim();
 }
 
-const COURSE_LIST_PAGE_SIZE = 12;
 const COURSE_CHECK_BATCH_SIZE = 4;
 const PARTIAL_FAILURE_RETRY_INTERVAL_MS = 30_000;
 
@@ -94,7 +93,7 @@ export async function loadAvailableHomeCoursePage(firstPage: number, loaders: Co
         }
       });
     }
-    page = page * COURSE_LIST_PAGE_SIZE < source.totalCount ? page + 1 : undefined;
+    page = source.hasNextPage ? page + 1 : undefined;
   }
   signal.throwIfAborted();
   if (!hasCompletedLookup && hasLookupError) throw firstLookupError;

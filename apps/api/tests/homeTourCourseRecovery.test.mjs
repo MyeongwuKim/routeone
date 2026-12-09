@@ -1,93 +1,27 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ApolloServer } from "@apollo/server";
-import { gql } from "graphql-tag";
-import {
-  homeTourCourseResolvers,
-  homeTourCourseTypeDefs,
-} from "../src/modules/home-tour-courses/homeTourCourses.resolver.ts";
+import { getHomeTourCoursePage } from "../src/modules/home-tour-courses/tourCourseIndex.service.ts";
 
-test("캐시가 없는 서버의 첫 연결이 시간 초과되어도 재시도를 공유해 모든 지역 코스를 반환한다", async (t) => {
-  const previousKey = process.env.VISITKOREA_SERVICE_KEY;
-  process.env.VISITKOREA_SERVICE_KEY = "course-recovery-test-key";
-  t.after(() => {
-    if (previousKey === undefined) delete process.env.VISITKOREA_SERVICE_KEY;
-    else process.env.VISITKOREA_SERVICE_KEY = previousKey;
-  });
-
-  let fetchCount = 0;
+test("같은 지역 요청은 재시도를 공유하고 갱신 실패 때 기존 데이터를 유지한다", async (t) => {
+  const previous = process.env.VISITKOREA_SERVICE_KEY;
+  process.env.VISITKOREA_SERVICE_KEY = "test";
+  t.after(() => { if (previous === undefined) delete process.env.VISITKOREA_SERVICE_KEY; else process.env.VISITKOREA_SERVICE_KEY = previous; });
+  let count = 0;
   const request = t.mock.method(globalThis, "fetch", async () => {
-    fetchCount += 1;
-    if (fetchCount === 1) {
-      throw new TypeError("fetch failed", { cause: { code: "UND_ERR_CONNECT_TIMEOUT" } });
-    }
-    return Response.json({
-      response: {
-        header: { resultCode: "0000" },
-        body: {
-          totalCount: 3,
-          items: { item: [
-            { contentid: "seoul", title: "서울 코스", areacode: "1", sigungucode: "1" },
-            { contentid: "gyeonggi", title: "경기 코스", areacode: "31", sigungucode: "13" },
-            { contentid: "gangwon", title: "강원 코스", areacode: "32", sigungucode: "1" },
-          ] },
-        },
-      },
-    });
+    if (++count === 1) throw new TypeError("fetch failed", { cause: { code: "UND_ERR_CONNECT_TIMEOUT" } });
+    return Response.json({ response: { header: { resultCode: "0000" }, body: {
+      totalCount: 1, items: { item: { contentid: "1", title: "코스", mapx: "128.88", mapy: "37.75" } },
+    } } });
   });
-  const server = new ApolloServer({
-    typeDefs: [gql`type Query { _empty: String }`, homeTourCourseTypeDefs],
-    resolvers: homeTourCourseResolvers,
-  });
-  t.after(() => server.stop());
-  const query = gql`
-    query HomeCourseRecovery($areaCode: String!) {
-      homeTourCourses(areaCode: $areaCode, page: 1) {
-        courses { id }
-        totalCount
-      }
-    }
-  `;
-  const results = await Promise.all(["1", "31", "32"].map(async (areaCode) => {
-    const response = await server.executeOperation({ query, variables: { areaCode } });
-    assert.equal(response.body.kind, "single");
-    return response.body.singleResult;
-  }));
-
-  for (const result of results) {
-    assert.equal(result.errors?.[0]?.message, undefined);
-    assert.equal(result.data.homeTourCourses.totalCount, 1);
-  }
-  assert.deepEqual(results.map(({ data }) => data.homeTourCourses.courses[0].id), ["seoul", "gyeonggi", "gangwon"]);
-  assert.equal(request.mock.callCount(), 2);
-
-  await t.test("만료 후 연결이 계속 실패해도 기존 지역 목록은 유지한다", async (t) => {
-    let now = Date.now() + 60 * 60_000 + 1;
-    t.mock.method(Date, "now", () => now);
-    const warning = t.mock.method(console, "warn", () => undefined);
-    let retryCount = 0;
-    let finishAttempts;
-    const attemptsFinished = new Promise((resolve) => { finishAttempts = resolve; });
-    request.mock.mockImplementation(async () => {
-      retryCount += 1;
-      if (retryCount === 3) finishAttempts();
-      throw new TypeError("fetch failed", { cause: { code: "UND_ERR_CONNECT_TIMEOUT" } });
-    });
-
-    const cached = await Promise.all(["1", "31", "32"].map(async (areaCode) => {
-      const response = await server.executeOperation({ query, variables: { areaCode } });
-      assert.equal(response.body.kind, "single");
-      assert.equal(response.body.singleResult.errors, undefined);
-      return response.body.singleResult.data.homeTourCourses;
-    }));
-    assert.deepEqual(cached.map(({ courses }) => courses[0].id), ["seoul", "gyeonggi", "gangwon"]);
-    await attemptsFinished;
-    await new Promise(setImmediate);
-    assert.equal(warning.mock.callCount(), 1);
-
-    now += 59_000;
-    const response = await server.executeOperation({ query, variables: { areaCode: "1" } });
-    assert.equal(response.body.singleResult.errors, undefined);
-    assert.equal(retryCount, 3);
-  });
+  const input = { areaCode: "32", page: 1 };
+  const [a,b] = await Promise.all([getHomeTourCoursePage(input), getHomeTourCoursePage(input)]);
+  assert.deepEqual(a,b);
+  assert.equal(count, 2);
+  const now = Date.now() + 3600001;
+  t.mock.method(Date,"now", () => now);
+  request.mock.mockImplementation(async () => { throw new TypeError("fetch failed", { cause: { code: "UND_ERR_CONNECT_TIMEOUT" } }); });
+  assert.deepEqual(await getHomeTourCoursePage(input), a);
+  assert.equal(request.mock.callCount(), 5);
+  assert.deepEqual(await getHomeTourCoursePage(input), a);
+  assert.equal(request.mock.callCount(), 5);
 });

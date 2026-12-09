@@ -104,3 +104,18 @@ export function findTourCourseRegions(course: OfficialTourCourse, boundaries: Co
     ))
   ));
 }
+
+/** 선택 영역을 감싸는 원의 중심과 반경(m)을 계산한다. 원 밖 전국 코스는 요청하지 않는다. */
+export function getTourCourseSearchCircle(boundaries: CourseBoundary[]) {
+  if (!boundaries.length) throw new Error("Tour course region boundary is missing");
+  const west = Math.min(...boundaries.map((boundary) => boundary.west));
+  const east = Math.max(...boundaries.map((boundary) => boundary.east));
+  const south = Math.min(...boundaries.map((boundary) => boundary.south));
+  const north = Math.max(...boundaries.map((boundary) => boundary.north));
+  const lng = (west + east) / 2;
+  const lat = (south + north) / 2;
+  // 남쪽 위도에서의 경도 거리로 계산해 사각형 모서리까지 포함한다.
+  const radius = Math.ceil(Math.hypot((east - west) / 2 * 111320 * Math.cos(south * Math.PI / 180),
+    (north - south) / 2 * 111320)) + 100;
+  return { lng, lat, radius };
+}
