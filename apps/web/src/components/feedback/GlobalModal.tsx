@@ -1,30 +1,24 @@
-/** uiModalStore의 현재 모달 내용을 포털로 표시하고 닫기·확인 액션의 자동 닫힘과 비동기 실행 상태를 처리한다. */
-import { IoAlertCircleOutline, IoClose } from "react-icons/io5";
+/** uiModalStore의 현재 안내와 선택지를 표시하고 각 버튼에 지정된 동작과 닫기 설정을 따른다. */
+import { useUiText } from "@/lib/uiText";
+import { LuX } from "react-icons/lu";
 import { UI_LAYER_CLASS } from "@/lib/uiLayers";
 import { useUiModalStore, type UiModalAction } from "@/stores/uiModalStore";
 
 function getActionClassName(action: UiModalAction) {
   if (action.variant === "danger") {
-    return "border border-rose-500 bg-rose-600 text-white";
+    return "bg-rose-600 text-white";
   }
 
   if (action.variant === "secondary") {
-    return "border border-slate-200 bg-white text-slate-600";
+    return "bg-brand-100 text-brand-800 dark:bg-slate-800 dark:text-brand-100";
   }
 
-  return "border border-brand-500 bg-brand-600 text-white";
+  return "bg-brand-800 text-white";
 }
 
 function GlobalModal() {
-  const {
-    modalId,
-    isOpen,
-    title,
-    description,
-    detail,
-    actions,
-    closeModal,
-  } = useUiModalStore();
+  const text = useUiText();
+  const { modalId, isOpen, title, description, detail, actions, closeModal } = useUiModalStore();
 
   if (!isOpen) {
     return null;
@@ -39,37 +33,33 @@ function GlobalModal() {
         role="dialog"
         aria-modal="true"
         aria-labelledby="global-modal-title"
-        className="global-modal-panel-enter w-full max-w-sm rounded-[1.4rem] border border-brand-100 bg-white p-4 shadow-2xl"
+        className="global-modal-panel-enter max-h-[85dvh] w-full overflow-y-auto overscroll-contain max-w-sm rounded-[1.4rem] bg-paper p-5 shadow-lg dark:bg-slate-950"
         onClick={(event) => event.stopPropagation()}
       >
         <header className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 items-start gap-3">
-            <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-50 text-xl text-amber-600">
-              <IoAlertCircleOutline />
-            </span>
-            <div className="min-w-0">
-              <p id="global-modal-title" className="text-base font-bold text-slate-900">
-                {title}
-              </p>
-              {description ? (
-                <p className="mt-2 text-sm leading-6 text-slate-600">
-                  {description}
-                </p>
-              ) : null}
-            </div>
-          </div>
+          <h2
+            id="global-modal-title"
+            className="min-w-0 self-center break-words text-lg font-bold text-brand-900 dark:text-brand-100"
+          >
+            {title}
+          </h2>
           <button
             type="button"
-            aria-label="닫기"
+            aria-label={text.common.close}
             onClick={() => closeModal(modalId)}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500"
+            className="flex size-11 shrink-0 items-center justify-center rounded-full text-slate-500 dark:text-slate-300"
           >
-            <IoClose />
+            <LuX size={20} aria-hidden />
           </button>
         </header>
 
+        {description && (
+          <p className="mt-1 whitespace-pre-line break-words text-sm leading-6 text-slate-600 dark:text-slate-300">
+            {description}
+          </p>
+        )}
         {detail ? (
-          <div className="mt-4 rounded-2xl border border-amber-100 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">
+          <div className="mt-4 rounded-2xl bg-brand-50 px-3 py-2 text-xs leading-5 text-brand-900 dark:bg-slate-800 dark:text-brand-100">
             {detail}
           </div>
         ) : null}
@@ -85,8 +75,8 @@ function GlobalModal() {
                   closeModal(modalId);
                 }
               }}
-              className={`rounded-2xl px-4 py-3 text-sm font-bold ${getActionClassName(
-                action
+              className={`min-h-12 rounded-2xl px-3 py-3 motion-safe:transition-transform motion-safe:active:scale-[0.98] text-sm font-bold ${getActionClassName(
+                action,
               )}`}
             >
               {action.label}

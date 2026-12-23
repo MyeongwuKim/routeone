@@ -62,7 +62,9 @@ export type WebBundleProgress = {
   stage: WebBundleProgressStage;
   progress: number;
   message: string;
-  /** 다운로드 전체 길이를 모르는 영어팩 준비 단계에 표시한다. */
+  /** 전체 설치 단계의 진행률과 구분한 실제 파일 전송 비율. */
+  downloadRatio?: number;
+  /** 파일 길이를 알 수 없을 때 퍼센트를 숨긴다. */
   indeterminate?: boolean;
 };
 

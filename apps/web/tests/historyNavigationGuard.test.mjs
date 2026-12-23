@@ -97,3 +97,22 @@ test("라우터 위치 정보가 없는 기록에 임의의 이동을 추가하�
     assert.deepEqual(movements, []);
   } finally { unlock(); }
 });
+
+test("카드 편집 중 뒤로가기는 맨 위 화면에 한 번만 전달한다", () => {
+  let calls = 0;
+  const closeEditor = guard.lockHistoryNavigation(() => { calls++; });
+  const closeProgress = guard.lockHistoryNavigation();
+  try {
+    navigate(4);
+    navigate(5);
+    assert.equal(calls, 0);
+    closeProgress();
+    navigate(6);
+    navigate(5);
+    assert.equal(calls, 0);
+    navigate(4);
+    navigate(5);
+    assert.equal(calls, 1);
+    assert.deepEqual(movements, [1, -1, 1]);
+  } finally { closeProgress(); closeEditor(); }
+});

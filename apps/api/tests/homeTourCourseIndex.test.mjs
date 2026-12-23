@@ -1,3 +1,4 @@
+import { GANGWON_ONLY } from "../src/serviceScope.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { getHomeTourCoursePage } from "../src/modules/home-tour-courses/tourCourseIndex.service.ts";
@@ -47,16 +48,20 @@ test("검색 원 안에 있는 다른 지역의 코스는 제외하고 빈 페�
     const page = Number(params.get("pageNo"));
     return Response.json({ response: { header: { resultCode: "0000" }, body: {
       totalCount: 51, items: { item: [{
-        contentid: String(page), title: "코스", mapx: page === 1 ? "127.1" : "126.979",
-        mapy: page === 1 ? "37.4" : "37.5735",
+        contentid: String(page), title: "코스", mapx: page === 1 ? "127.1" : "128.88",
+        mapy: page === 1 ? "37.4" : "37.75",
       }] },
     } } });
   });
-  const first = await getHomeTourCoursePage({ areaCode: "1", page: 1 });
+  if (GANGWON_ONLY) {
+    await assert.rejects(getHomeTourCoursePage({ areaCode: "1", page: 1 }), /올바르지/);
+    assert.equal(request.mock.callCount(), 0);
+  }
+  const first = await getHomeTourCoursePage({ areaCode: "32", page: 1 });
   assert.equal(first.courses.length, 0);
   assert.equal(first.hasNextPage, true);
   assert.equal(request.mock.callCount(), 1);
-  const next = await getHomeTourCoursePage({ areaCode: "1", page: 2 });
+  const next = await getHomeTourCoursePage({ areaCode: "32", page: 2 });
   assert.equal(next.courses.length, 1);
   assert.equal(next.hasNextPage, false);
   assert.equal(request.mock.callCount(), 2);

@@ -1,0 +1,33 @@
+/* 포인터가 행의 transform을 직접 갱신하므로 들기와 날짜 이동은 별도 속성으로 표현한다. */
+[data-route-row="transfer"] {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-route-row] {
+    transition: scale 180ms ease-out, box-shadow 180ms ease-out;
+  }
+
+  [data-route-row="lifted"] {
+    scale: 1.01;
+  }
+
+  [data-route-row="transfer"] {
+    scale: 0.94;
+    transition: scale 160ms ease-out, opacity 140ms ease-out;
+  }
+
+  [data-day-target][data-active="true"] > span,
+  [data-route-move-notice],
+  [data-route-break-place],
+  .route-order-sheet[open] {
+    animation: route-move-arrive 180ms ease-out;
+  }
+}
+
+@keyframes route-move-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}

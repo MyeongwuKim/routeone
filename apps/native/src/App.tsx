@@ -109,7 +109,6 @@ export default function App() {
           message={text.launchCheckingUpdate}
           progress={0.08}
           showProgress={false}
-          tagline={text.launchTagline}
         />
       </View>
     );
@@ -146,8 +145,8 @@ export default function App() {
               : text.launchCheckingStorage
           }
           progress={bootProgressStage === "location" ? 0.28 : 0.16}
-          showProgress={bootProgressStage === "location"}
-          tagline={text.launchTagline}
+          showProgress={false}
+          showMessage={bootProgressStage === "location"}
         />
       </View>
     );

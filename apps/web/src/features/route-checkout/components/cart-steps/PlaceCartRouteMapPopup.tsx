@@ -52,7 +52,7 @@ function PlaceCartRouteMapPopup(props: PlaceCartRouteMapPopupProps) {
       <div className="flex h-full flex-col">
         <header className="app-safe-area-header flex items-center gap-3 border-b border-brand-100 px-4 py-3">
           <div className="min-w-0 flex-1 overflow-hidden">
-            <p className="font-trip text-sm text-brand-700">
+            <p className="font-medium text-sm text-brand-700">
               {hasDaySelector
                 ? "ROUTE MAP"
                 : text.dayRoute.routeMapDayTitle(displayDay.day)}
@@ -77,7 +77,7 @@ function PlaceCartRouteMapPopup(props: PlaceCartRouteMapPopupProps) {
                 className="inline-flex h-10 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-brand-600 px-3 text-xs font-black text-white shadow-sm transition hover:bg-brand-700 disabled:opacity-40"
               >
                 <MdAdd className="text-base" />
-                {text.dayRoute.addToCart}
+                {text.dayRoute.checkoutScope}
               </button>
             ) : null}
             <button

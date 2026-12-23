@@ -1,7 +1,7 @@
 /** 앱 실행과 로그인 화면에서 사용하는 마실의 이름과 색상. */
 export const NATIVE_BRAND = {
   name: { ko: "마실", en: "Masil" },
-  background: "#104A3E",
+  background: "#10483C",
   darkBackground: "#092C25",
   mint: "#E6F6EE",
   apricot: "#FFB586"
@@ -116,7 +116,6 @@ export const ONBOARDING_TEXT = {
     launchCheckingUpdate: "앱 버전을 확인하고 있어요.",
     launchCheckingStorage: "저장된 정보를 확인하고 있어요.",
     launchPreparingLocation: "위치 정보를 가져오고 있어요.",
-    launchTagline: "오늘은 어디로 마실 갈까요?"
   },
   en: {
     locationTitle: "Allow Location",
@@ -131,7 +130,6 @@ export const ONBOARDING_TEXT = {
     launchCheckingUpdate: "Checking the app version.",
     launchCheckingStorage: "Checking saved information.",
     launchPreparingLocation: "Getting your location.",
-    launchTagline: "Where to today?"
   }
 } as const;
 

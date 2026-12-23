@@ -1,17 +1,20 @@
+import { LuImage } from "react-icons/lu";
+import "./homeCourseEntry.css";
 import { useId } from "react";
 import { createPortal } from "react-dom";
-import { IoAlertCircleOutline, IoClose } from "react-icons/io5";
-import { MdArrowForward, MdChevronRight, MdLandscape } from "react-icons/md";
+import { IoAlertCircleOutline, IoArrowBack } from "react-icons/io5";
+import { MdArrowForward, MdChevronRight } from "react-icons/md";
 import { useTourCourseDescription } from "@/hooks/useTourCourseLocalization";
 import { getUiText } from "@/lib/uiText";
 import type { AppLanguage } from "@/stores/appLanguageStore";
 import { useMapSheetStore, type MapSheetCourseStopDescription } from "@/stores/mapSheetStore";
 import { useUiModalStore } from "@/stores/uiModalStore";
 import type { MapSheetPlace } from "@/types/place";
+import HomeCourseRouteMap from "./HomeCourseRouteMap";
 import HomeCourseFacts from "./HomeCourseFacts";
 import type { HomeRecommendationText } from "./homeRecommendationText";
 import { useHomeCourseDialog } from "./useHomeCourseDialog";
-import { useHomeCourseStops, type useHomeCoursePreview } from "./useHomeRecommendations";
+import { useHomeCourseStops, type CourseVisit, type useHomeCoursePreview } from "./useHomeRecommendations";
 
 type Props = {
   courseId: string;
@@ -24,7 +27,7 @@ type Props = {
 };
 
 type CourseStopProps = {
-  stop: NonNullable<ReturnType<typeof useHomeCourseStops>["data"]>[number];
+  stop: CourseVisit;
   number: number;
   language: AppLanguage;
   text: HomeRecommendationText;
@@ -38,17 +41,17 @@ function CourseStop({ stop, number, language, text, onPlaceSelect, onUnavailable
   const place = stop.place;
   const content = (
     <>
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm font-bold text-brand-800 dark:bg-brand-900 dark:text-brand-100">{number}</span>
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#123f34] text-sm font-bold text-white dark:bg-[#cee8d6] dark:text-[#123f34]">{number}</span>
       <span className="min-w-0 flex-1">
-        <span className="block break-words text-sm font-bold leading-6 text-slate-900 dark:text-slate-100">{stop.title}</span>
-        {stop.place?.address ? <span className="mt-0.5 block break-words text-xs leading-5 text-slate-500 dark:text-slate-400">{stop.place.address}</span> : null}
-        {description.text ? <span lang={description.lang} className="mt-2 line-clamp-3 text-sm leading-6 text-slate-600 dark:text-slate-300">{description.text}</span> : null}
+        <span className="block break-words text-sm font-bold leading-6 text-[#123f34] dark:text-slate-100">{stop.title}</span>
+        {stop.place?.address ? <span className="mt-0.5 block break-words text-xs leading-5 text-[#576861] dark:text-slate-400">{stop.place.address}</span> : null}
+        {description.text ? <span lang={description.lang} className="mt-2 line-clamp-3 text-sm leading-6 text-[#40554e] dark:text-slate-300">{description.text}</span> : null}
       </span>
     </>
   );
 
   return (
-    <li className="border-b border-slate-100 py-4 first:pt-0 last:border-0 last:pb-0 dark:border-slate-800">
+    <li style={{ animationDelay: `${Math.min(number - 1, 4) * 48 + 100}ms` }} className="border-b border-[#123f34]/15 py-4 first:pt-0 last:border-0 last:pb-0 dark:border-slate-800">
       {place ? (
         <button type="button" aria-label={`${stop.title} · ${text.placeDetails}`} onClick={(event) => onPlaceSelect(place, stop.description, event.currentTarget)} className="flex min-h-14 w-full items-start gap-3 rounded-xl text-left outline-offset-4 transition hover:bg-brand-50/60 focus-visible:outline-2 focus-visible:outline-brand-600 dark:hover:bg-brand-900/30">
           {content}
@@ -66,7 +69,7 @@ function CourseStop({ stop, number, language, text, onPlaceSelect, onUnavailable
   );
 }
 
-/** 소개와 방문 순서를 센터 팝업에서 읽고, 고정된 시작 버튼으로 기존 일정 만들기 흐름에 연결한다. */
+/** 소개와 방문 순서를 전체화면에서 읽고, 고정된 시작 버튼으로 기존 일정 만들기 흐름에 연결한다. */
 export default function HomeCourseDetailsDialog({ courseId, language, text, preview, onClose, onPlaceSelect, onStartCourse }: Props) {
   const titleId = useId();
   const itineraryId = useId();
@@ -78,7 +81,7 @@ export default function HomeCourseDetailsDialog({ courseId, language, text, prev
   const places = stops.flatMap(({ place }) => place ? [place] : []);
   const canStartCourse = stops.length > 0 && places.length === stops.length;
 
-  /** 코스 팝업을 보존한 채 기존 전체 화면 장소 상세를 연다. */
+  /** 코스 상세를 보존한 채 기존 전체 화면 장소 상세를 연다. */
   const handlePlaceSelect: CourseStopProps["onPlaceSelect"] = (place, description, trigger) => {
     suspendForOverlay(trigger);
     onPlaceSelect(place, description);
@@ -95,34 +98,48 @@ export default function HomeCourseDetailsDialog({ courseId, language, text, prev
     });
   };
 
-  /** 팝업을 닫고 확인된 전체 방문지를 기존 장소 목록에 전달한다. */
+  /** 방문지를 순서대로 전달하고 화면 이동은 호출부에 맡긴다. */
   const handleStartCourse = () => {
-    onClose();
-    onStartCourse(places);
+    if (canStartCourse) onStartCourse(places);
   };
 
   return createPortal(
-    <dialog ref={dialogRef} aria-labelledby={titleId} aria-modal="true" onKeyDown={trapFocus} onCancel={(event) => { event.preventDefault(); onClose(); }} className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none border-0 bg-transparent p-0 text-slate-900 outline-none backdrop:bg-slate-950/50 dark:text-slate-100">
-      <div className="flex h-full items-center justify-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-6" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-        <section className="global-modal-panel-enter flex h-[88dvh] max-h-full w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-[#0b211f]">
-          <header className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 dark:border-slate-800">
-            <h2 ref={titleRef} id={titleId} tabIndex={-1} lang={preview.title.lang} className="min-w-0 break-keep pt-1 text-lg font-bold leading-7 tracking-tight outline-none [overflow-wrap:anywhere] sm:text-xl">{preview.title.text}</h2>
-            <button type="button" aria-label={getUiText(language).common.close} onClick={onClose} className="-mr-2 -mt-1 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-500 transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:text-slate-300 dark:hover:bg-white/10"><IoClose aria-hidden="true" /></button>
-          </header>
-          <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch]">
-            <div className="h-44 bg-brand-50 sm:h-52 dark:bg-brand-900/40">
-              {preview.image ? <img key={preview.image} src={preview.image} alt="" onError={() => { if (preview.image) preview.markImageFailed(preview.image); }} className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-brand-700/35 dark:text-brand-200/40"><MdLandscape aria-hidden="true" className="text-7xl" /></div>}
+    <dialog ref={dialogRef} aria-labelledby={titleId} aria-modal="true" onKeyDown={trapFocus} onCancel={(event) => { event.preventDefault(); onClose(); }} className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden border-0 bg-paper p-0 text-[#123f34] outline-none dark:bg-[#0b211f] dark:text-[#faf8f0]">
+      <div className="flex h-full flex-col">
+        <header className="shrink-0 border-b border-current/10 pt-[var(--app-safe-area-top)]">
+          <div className="mx-auto flex min-h-14 max-w-2xl items-center gap-2 px-3">
+            <button type="button" aria-label={getUiText(language).common.back} onClick={onClose} className="grid size-11 place-items-center rounded-full text-xl hover:bg-current/5 focus-visible:outline-2">
+              <IoArrowBack aria-hidden="true" />
+            </button>
+            <span className="font-bold">{language === "ko" ? "추천 코스" : "Recommended course"}</span>
+          </div>
+        </header>
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch]">
+          <article className="mx-auto max-w-2xl">
+            <div className="course-photo overflow-clip h-[clamp(11rem,60vw,22rem)] bg-[#e5ecdf] dark:bg-brand-900/40">
+              {preview.image ? <img key={preview.image} src={preview.image} alt="" onError={() => { if (preview.image) preview.markImageFailed(preview.image); }} className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-brand-700/35 dark:text-brand-200/40"><LuImage aria-hidden="true" className="text-4xl" /></div>}
             </div>
-            <div className="px-5 pb-6 pt-5 sm:px-6">
+            <div className="course-copy px-5 pb-6 pt-5 sm:px-6">
+              <h1 ref={titleRef} id={titleId} tabIndex={-1} lang={preview.title.lang} className="mb-3 break-keep text-[1.75rem] font-bold leading-snug tracking-tight outline-none [overflow-wrap:anywhere] sm:text-4xl">
+                {preview.title.text}
+              </h1>
               <HomeCourseFacts language={language} text={text} facts={preview} />
-              {preview.description.text ? <section className="mt-6">
-                <h3 className="text-base font-bold">{text.courseOverview}</h3>
-                <p lang={preview.description.lang} className="mt-2 whitespace-pre-line break-words text-sm leading-7 text-slate-600 dark:text-slate-300">{preview.description.text}</p>
+              {preview.description.text ? <section className="mt-4">
+                <h2 className="sr-only">{text.courseOverview}</h2>
+                <p lang={preview.description.lang} className="mt-2 whitespace-pre-line break-words text-[15px] leading-7 text-[#40554e] dark:text-slate-300">{preview.description.text}</p>
               </section> : null}
+              {query.data ? (
+                <HomeCourseRouteMap
+                  stops={stops}
+                  label={language === "ko" ? "여행 동선 · 위치 개략도" : "Course route · Approximate locations"}
+                  placeDetails={text.placeDetails}
+                  onPlaceSelect={handlePlaceSelect}
+                />
+              ) : null}
               <section className="mt-7" aria-labelledby={itineraryId} aria-busy={query.isPending}>
                 <div className="mb-4 flex items-baseline justify-between gap-3">
-                  <h3 id={itineraryId} className="text-base font-bold">{text.courseItinerary}</h3>
-                  {stops.length > 0 ? <span className="text-xs text-slate-500 dark:text-slate-400">{text.courseStopCount(stops.length)}</span> : null}
+                  <h2 id={itineraryId} className="text-xl font-bold">{text.courseItinerary}</h2>
+                  {stops.length > 0 ? <span className="text-xs text-[#576861] dark:text-slate-400">{text.courseStopCount(stops.length)}</span> : null}
                 </div>
                 {query.isPending ? <div role="status" className="py-1">
                   <span className="sr-only">{text.stopsLoading}</span>
@@ -134,18 +151,20 @@ export default function HomeCourseDetailsDialog({ courseId, language, text, prev
                   </div>
                 </div> : null}
                 {query.isError ? <div className="space-y-3 py-3">
-                  <p role="status" className="text-sm text-slate-500 dark:text-slate-400">{text.stopsError}</p>
-                  <button type="button" onClick={() => void query.refetch()} className="min-h-11 rounded-xl border border-brand-200 px-4 text-sm font-semibold text-brand-700 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:border-brand-400/25 dark:text-brand-100 dark:hover:bg-brand-900/30">{text.retry}</button>
+                  <p role="status" className="text-sm text-[#576861] dark:text-slate-400">{query.data ? text.cached : text.stopsError}</p>
+                  <button type="button" disabled={query.isFetching} onClick={() => void query.refetch()} className="min-h-11 rounded-xl border border-brand-200 px-4 text-sm font-semibold text-brand-700 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:border-brand-400/25 dark:text-brand-100 dark:hover:bg-brand-900/30">{text.retry}</button>
                 </div> : null}
-                {query.isSuccess ? stops.length > 0 ? <ol>{stops.map((stop, index) => <CourseStop key={stop.description.contentId} stop={stop} number={index + 1} language={language} text={text} onPlaceSelect={handlePlaceSelect} onUnavailable={handleUnavailable} />)}</ol> : <p className="py-3 text-sm text-slate-500 dark:text-slate-400">{text.stopsEmpty}</p> : null}
+                {query.data ? stops.length > 0 ? <ol>{stops.map((stop, index) => <CourseStop key={index} stop={stop} number={index + 1} language={language} text={text} onPlaceSelect={handlePlaceSelect} onUnavailable={handleUnavailable} />)}</ol> : <p className="py-3 text-sm text-[#576861] dark:text-slate-400">{text.stopsEmpty}</p> : null}
               </section>
             </div>
+          </article>
+        </div>
+        <footer className="app-safe-area-footer shrink-0 border-t border-current/10 pt-3">
+          <div className="mx-auto max-w-2xl px-5 sm:px-6">
+            {query.data && stops.length > 0 && !canStartCourse ? <p className="mb-3 text-xs leading-5 text-[#576861] dark:text-slate-400">{text.stopsIncomplete}</p> : null}
+            <button type="button" disabled={!canStartCourse} onClick={handleStartCourse} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-[10px] bg-[#123f34] px-4 py-3 font-bold text-white transition enabled:hover:brightness-110 dark:bg-[#cee8d6] dark:text-[#123f34] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:opacity-50">{text.startCourse}<MdArrowForward aria-hidden="true" className="text-lg" /></button>
           </div>
-          <footer className="shrink-0 border-t border-slate-100 bg-white px-5 py-4 dark:border-slate-800 dark:bg-[#0b211f]">
-            {query.isSuccess && stops.length > 0 && !canStartCourse ? <p className="mb-3 text-xs leading-5 text-slate-500 dark:text-slate-400">{text.stopsIncomplete}</p> : null}
-            <button type="button" disabled={!canStartCourse} onClick={handleStartCourse} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-3 text-sm font-bold text-white transition enabled:hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:opacity-50">{text.startCourse}<MdArrowForward aria-hidden="true" className="text-lg" /></button>
-          </footer>
-        </section>
+        </footer>
       </div>
     </dialog>,
     document.body,

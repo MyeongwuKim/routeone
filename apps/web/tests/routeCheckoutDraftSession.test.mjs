@@ -331,3 +331,47 @@ test("같은 모달에서 카트 장소를 바꿔도 폼을 유지하며 이전 
   assert.equal(harness.store.getState().draft.editor, null);
   assert.equal(harness.store.getState().draft.createAttempt, null);
 });
+
+test("날짜 다음에는 출발지를 고르고 예전 템포 초안은 날짜에서 이어간다", () => {
+  const steps = checkoutFlow.getVisibleCheckoutSteps("cart");
+  assert.deepEqual(steps, ["cart", "schedule", "start-location", "result"]);
+  assert.equal(checkoutFlow.getPreviousCheckoutStep("start-location", steps), "schedule");
+  const saved = createDraft();
+  saved.form.step = "tempo";
+  saved.form.tempo = null;
+  const { context } = createHarness(saved);
+  assert.equal(context.step, "schedule");
+  assert.equal(context.tempo, "balanced");
+  assert.equal(context.tripDays, 2);
+});
+
+test("달력의 여행 기간은 당일, 연말, 윤일, 일광 절약 시간 경계에서 양 끝을 포함한다", () => {
+  for (const [first, last, days] of [
+    ["2027-04-03", "2027-04-03", 1],
+    ["2027-12-31", "2028-01-02", 3],
+    ["2028-02-28", "2028-03-01", 3],
+    ["2027-03-13", "2027-03-15", 3],
+  ]) {
+    assert.equal(checkoutFlow.countTravelDays(checkoutFlow.parseDateValue(first), checkoutFlow.parseDateValue(last)), days);
+  }
+});
+
+test("같은 공유 여행에서 같은 장소를 다른 일차로 다시 가져오면 기간과 출발지를 새로 정한다", () => {
+  const context = { mode: "shared-copy", sourceRouteId: "shared" };
+  const [first] = createDraft().editor.applied.routePlanOverride;
+  const second = { ...first, day: 2, startLocation: { lat: 37.7, lng: 129 } };
+  const stored = createDraft({ context, initialRoutePlan: [first, second] });
+  const same = createHarness(stored, { context, initialRoutePlan: [first, second] });
+  assert.equal(same.session.draft.id, stored.id);
+  const next = createHarness(stored, {
+    context, initialStep: "schedule", initialRoutePlan: [second], initialTripDays: 1,
+    currentLocation: second.startLocation,
+  }).session.draft;
+  assert.notEqual(next.id, stored.id);
+  assert.equal(next.form.tripDays, 1);
+  assert.equal(next.form.step, "schedule");
+  assert.deepEqual(next.form.startLocationSelection.location, second.startLocation);
+  assert.deepEqual(next.initialRoutePlan, [second]);
+  assert.equal(next.editor, null);
+  assert.equal(next.createAttempt, null);
+});

@@ -1,63 +1,45 @@
-/** 일정 만들기에서 여유·보통·알찬 여행 속도를 선택하고 RouteCheckout Context의 tempo를 변경한다. */
+/** 날짜와 함께 선택하는 여행 속도. 선택한 속도의 기본 체류 시간을 표시한다. */
+import { LuFootprints, LuLeaf, LuRabbit } from "react-icons/lu";
 import { useRouteCheckout } from "../../hooks/useRouteCheckout";
 import { useUiText } from "@/lib/uiText";
 
-function PlaceCartTempoStep() {
-  const text = useUiText();
+export default function PlaceCartTempoStep() {
+  const { cart } = useUiText();
   const { tempo, setTempo } = useRouteCheckout();
+  const options = [
+    ["relaxed", cart.tempoRelaxedTitle, cart.tempoRelaxedDescription, LuLeaf],
+    ["balanced", cart.tempoBalancedTitle, cart.tempoBalancedDescription, LuFootprints],
+    ["packed", cart.tempoPackedTitle, cart.tempoPackedDescription, LuRabbit],
+  ] as const;
 
   return (
-    <div className="space-y-4">
-      <p className="text-sm leading-6 break-keep text-slate-500">
-        {text.cart.tempoDescription}
+    <fieldset className="min-w-0 pt-1">
+      <legend className="float-left mb-3 w-full text-sm font-bold text-brand-900 dark:text-brand-100">
+        {cart.tempoTitle}
+      </legend>
+      <div className="relative isolate clear-both grid grid-cols-3 rounded-2xl bg-brand-50">
+        <span aria-hidden className="segment-indicator absolute inset-y-0 left-0 -z-10 w-1/3 rounded-2xl bg-brand-800 dark:bg-brand-600"
+          style={{ transform: `translateX(${options.findIndex(([id]) => id === tempo) * 100}%)` }} />
+        {options.map(([id, title, , Icon]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={tempo === id}
+            onClick={() => setTempo(id)}
+            className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 text-sm font-semibold motion-safe:transition-colors ${
+              tempo === id
+                ? "text-white"
+                : "text-brand-800 dark:text-brand-100"
+            }`}
+          >
+            <Icon aria-hidden size={19} />
+            {title}
+          </button>
+        ))}
+      </div>
+      <p className="mt-3 text-[13px] text-slate-500" aria-live="polite">
+        {options.find(([id]) => id === tempo)?.[2]}
       </p>
-
-      <button
-        type="button"
-        onClick={() => setTempo("relaxed")}
-        className={`w-full rounded-2xl border px-4 py-4 text-left ${
-          tempo === "relaxed" ? "border-brand-500 bg-brand-50" : "border-brand-200 bg-white"
-        }`}
-      >
-        <p className="font-semibold text-slate-900">
-          {text.cart.tempoRelaxedTitle}
-        </p>
-        <p className="mt-1 text-xs text-slate-500">
-          {text.cart.tempoRelaxedDescription}
-        </p>
-      </button>
-
-      <button
-        type="button"
-        onClick={() => setTempo("balanced")}
-        className={`w-full rounded-2xl border px-4 py-4 text-left ${
-          tempo === "balanced" ? "border-brand-500 bg-brand-50" : "border-brand-200 bg-white"
-        }`}
-      >
-        <p className="font-semibold text-slate-900">
-          {text.cart.tempoBalancedTitle}
-        </p>
-        <p className="mt-1 text-xs text-slate-500">
-          {text.cart.tempoBalancedDescription}
-        </p>
-      </button>
-
-      <button
-        type="button"
-        onClick={() => setTempo("packed")}
-        className={`w-full rounded-2xl border px-4 py-4 text-left ${
-          tempo === "packed" ? "border-brand-500 bg-brand-50" : "border-brand-200 bg-white"
-        }`}
-      >
-        <p className="font-semibold text-slate-900">
-          {text.cart.tempoPackedTitle}
-        </p>
-        <p className="mt-1 text-xs text-slate-500">
-          {text.cart.tempoPackedDescription}
-        </p>
-      </button>
-    </div>
+    </fieldset>
   );
 }
-
-export default PlaceCartTempoStep;

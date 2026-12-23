@@ -1,39 +1,38 @@
-/** 공유 경로의 작성자·일정·진행률·태그·장소를 카드로 표시하고 상세 열기, 좋아요와 필터 후보 선택을 연결한다. */
+/** 둘러보기와 좋아요한 여행에서 공유 시점과 동선을 보여주고 상세·좋아요·필터 선택을 연결한다. */
 import { memo, useState } from "react";
-import { FaHeart, FaRegHeart } from "react-icons/fa";
-import {
-  MdAdd,
-  MdOutlineCalendarToday,
-  MdOutlinePlace,
-  MdSell,
-} from "react-icons/md";
+import { LuArrowRight, LuHeart, LuEllipsis } from "react-icons/lu";
+import AccountAvatar from "@/components/account/AccountAvatar";
+import { getAccountDisplayName } from "@/lib/accountDisplay";
 import { useUiText } from "@/lib/uiText";
+import { useAppLanguageStore } from "@/stores/appLanguageStore";
 import { getRouteProgressPercent, getRouteSkippedStopCount } from "@/features/my-route/routeDisplay";
 import {
   getDisplayPlaceOptions,
+  getSharedTripName,
   getDisplayShareTags,
-  getSharedRouteSubtitle,
-  getSharedRouteTitle,
   type SharedRoute,
   type SharedRouteFilterCandidate,
 } from "../sharedRouteCardModel";
-import SharedRouteAuthor from "./SharedRouteAuthor";
+import SharedRouteCover from "./SharedRouteCover";
 
-const VISIBLE_SHARE_TAG_COUNT = 2;
-const VISIBLE_PLACE_CHIP_COUNT = 2;
+/** 공유 시각이 없는 이전 여행은 목록 정렬과 같은 기준으로 표시한다. */
+function getSharedTime(route: SharedRoute, language: string) {
+  const date = route.sharedAt ?? route.updatedAt ?? route.createdAt;
+  const minutes = Math.floor((Date.now() - Date.parse(date)) / 60000);
+  if (!Number.isFinite(minutes)) return null;
+  const formatter = new Intl.RelativeTimeFormat(language);
+  if (minutes < 1) return language === "en" ? "Just now" : "방금 전";
+  if (minutes < 60) return formatter.format(-minutes, "minute");
+  if (minutes < 1440) return formatter.format(-Math.floor(minutes / 60), "hour");
+  return formatter.format(-Math.floor(minutes / 1440), "day");
+}
 
 type SharedRouteCardProps = {
-
   route: SharedRoute;
-
   isLiked: boolean;
-
   isLikePending?: boolean;
-
   onToggleLike: (route: SharedRoute) => void | Promise<void>;
-
   onOpen?: (route: SharedRoute) => void;
-
   onRequestFilter?: (filter: SharedRouteFilterCandidate) => void;
 };
 
@@ -46,237 +45,117 @@ const SharedRouteCard = memo(function SharedRouteCard({
   onRequestFilter,
 }: SharedRouteCardProps) {
   const text = useUiText();
-  const [isTagExpanded, setIsTagExpanded] = useState(false);
-  const [isPlaceExpanded, setIsPlaceExpanded] = useState(false);
-  const isMine = route.isMine;
-  const shareTags = getDisplayShareTags(route, text);
-  const placeOptions = getDisplayPlaceOptions(route, text);
-  const visibleTags = isTagExpanded
-    ? shareTags
-    : shareTags.slice(0, VISIBLE_SHARE_TAG_COUNT);
-  const hiddenTagCount = Math.max(0, shareTags.length - visibleTags.length);
-  const visiblePlaceOptions = isPlaceExpanded
-    ? placeOptions
-    : placeOptions.slice(0, VISIBLE_PLACE_CHIP_COUNT);
-  const hiddenPlaceCount = Math.max(
-    0,
-    placeOptions.length - visiblePlaceOptions.length
-  );
-  const canCollapseTags =
-    isTagExpanded && shareTags.length > VISIBLE_SHARE_TAG_COUNT;
-  const canCollapsePlaces =
-    isPlaceExpanded && placeOptions.length > VISIBLE_PLACE_CHIP_COUNT;
-  const progressPercent = getRouteProgressPercent(route);
-  const skippedStopCount = getRouteSkippedStopCount(route);
+  const language = useAppLanguageStore(state => state.language);
+  const [expanded, setExpanded] = useState(false);
+  const labels = text.sharedRouteCard;
+  const author = getAccountDisplayName(route.owner, text.account.fallbackName);
+  const time = getSharedTime(route, language);
+  const title = getSharedTripName(route, text);
+  const duration = route.tripDays <= 1 ? labels.dayTrip : labels.nightTrip(route.tripDays - 1, route.tripDays);
+  const places = getDisplayPlaceOptions(route, text);
+  const tags = getDisplayShareTags(route, text);
+  const skipped = getRouteSkippedStopCount(route);
+  const visiblePlaces = expanded ? places : places.slice(0, 3);
 
   return (
-    <article
-      role={onOpen ? "button" : undefined}
-      tabIndex={onOpen ? 0 : undefined}
-      onClick={() => onOpen?.(route)}
-      onKeyDown={(event) => {
-        if (!onOpen || (event.key !== "Enter" && event.key !== " ")) {
-          return;
-        }
-
-        event.preventDefault();
-        onOpen(route);
-      }}
-      className={`relative min-h-[156px] overflow-hidden rounded-2xl border bg-clip-padding p-4 shadow-sm ${
-        isMine
-          ? "border-brand-300 bg-brand-50 dark:border-brand-300/45 dark:bg-[#082b28]"
-          : "border-brand-100 bg-white dark:border-brand-400/35 dark:bg-[#071f1d]"
-      } ${onOpen ? "cursor-pointer transition active:scale-[0.99]" : ""}`}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <SharedRouteAuthor owner={route.owner} isMine={isMine} />
-          <p className="mt-2 truncate text-base font-black text-slate-900 dark:text-white">
-            {getSharedRouteTitle(route, text)}
-          </p>
-          <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-slate-500 dark:text-slate-200/80">
-            <MdOutlineCalendarToday className="shrink-0 text-sm dark:text-brand-200" />
-            {getSharedRouteSubtitle(route, text)}
-          </p>
-        </div>
-        {isMine ? (
-          <div className="flex shrink-0 items-center gap-1 rounded-full border border-brand-200 bg-white px-3 py-2 text-xs font-bold text-brand-700 dark:border-brand-400/35 dark:bg-slate-950 dark:text-brand-100">
-            <FaHeart />
+    <article className="relative isolate min-w-0 border-t border-brand-800/15 pt-4 text-brand-900 dark:border-brand-200/20 dark:text-brand-100">
+      <div className="mb-3 flex items-center gap-2">
+        <AccountAvatar user={route.owner} fallbackName={text.account.fallbackName} className="size-8" textClassName="text-xs" />
+        <span className="truncate text-sm font-semibold">{author}</span>
+        {time && (
+          <span className="flex shrink-0 items-center gap-2 text-xs text-brand-800/75 dark:text-brand-100/75">
+            <span aria-hidden>·</span>
+            {time}
+          </span>
+        )}
+        {route.isMine ? (
+          <span className="ml-auto flex min-h-11 shrink-0 items-center gap-1.5 text-sm font-semibold">
+            <span className="sr-only">{labels.myShare}</span>
+            <LuHeart aria-hidden size={19} fill="currentColor" />
             {route.likeCount}
-          </div>
+          </span>
         ) : (
           <button
             type="button"
-            aria-label={text.sharedRouteCard.likeAria(
-              getSharedRouteTitle(route, text)
-            )}
+            aria-label={labels.likeAria(title)}
             aria-pressed={isLiked}
             aria-busy={isLikePending}
-            onClick={(event) => {
-              event.stopPropagation();
-              void onToggleLike(route);
-            }}
-            className={`flex shrink-0 items-center gap-1 rounded-full border px-3 py-2 text-xs font-bold transition ${
-              isLiked
-                ? "border-brand-500 bg-brand-50 text-brand-700 dark:border-brand-300 dark:bg-brand-500/15 dark:text-brand-100"
-                : "border-slate-200 bg-white text-slate-500 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-300"
-            }`}
+            onClick={() => void onToggleLike(route)}
+            className="like-action relative z-10 ml-auto flex min-h-11 min-w-11 shrink-0 items-center justify-end gap-1.5 text-sm font-semibold text-brand-800/80 aria-pressed:text-rose-600 dark:text-brand-100 dark:aria-pressed:text-rose-300"
           >
-            {isLiked ? <FaHeart /> : <FaRegHeart />}
+            <LuHeart aria-hidden size={19} fill={isLiked ? "currentColor" : "none"} />
             {route.likeCount}
           </button>
         )}
       </div>
 
-      {shareTags.length > 0 ? (
-        <div className="mt-3 min-w-0">
-          <div
-            className={`flex min-w-0 items-center gap-1.5 ${
-              isTagExpanded ? "flex-wrap" : "flex-nowrap"
-            }`}
-          >
-            {visibleTags.map((tag) => (
-              <button
-                key={tag}
-                type="button"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onRequestFilter?.({
-                    type: "tag",
-                    value: tag,
-                  });
-                }}
-                className={`inline-flex min-w-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-black ${
-                  isTagExpanded
-                    ? "max-w-full shrink-0"
-                    : "max-w-[9rem] flex-[0_1_auto]"
-                } ${
-                  isMine
-                    ? "bg-white text-brand-700 ring-1 ring-brand-100 dark:bg-slate-950 dark:text-brand-100 dark:ring-brand-400/25"
-                    : "bg-slate-50 text-slate-600 ring-1 ring-slate-100 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-700"
-                } transition hover:border-brand-300 hover:text-brand-700 dark:hover:text-brand-100`}
-              >
-                <MdSell className="shrink-0 text-xs" />
-                <span className="min-w-0 truncate">{tag}</span>
-              </button>
-            ))}
-            {hiddenTagCount > 0 ? (
-              <button
-                type="button"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setIsTagExpanded(true);
-                }}
-                className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-[11px] font-black ${
-                  isMine
-                    ? "bg-white text-brand-700 ring-1 ring-brand-100 dark:bg-slate-950 dark:text-brand-100 dark:ring-brand-400/25"
-                    : "bg-slate-50 text-slate-600 ring-1 ring-slate-100 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-700"
-                }`}
-              >
-                {text.sharedRouteCard.moreTags(hiddenTagCount)}
-              </button>
-            ) : null}
-            {canCollapseTags ? (
-              <button
-                type="button"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setIsTagExpanded(false);
-                }}
-                className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-[11px] font-black ${
-                  isMine
-                    ? "bg-white text-brand-700 ring-1 ring-brand-100 dark:bg-slate-950 dark:text-brand-100 dark:ring-brand-400/25"
-                    : "bg-slate-50 text-slate-600 ring-1 ring-slate-100 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-700"
-                }`}
-              >
-                {text.sharedRouteCard.folded}
-              </button>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-
-      {placeOptions.length > 0 ? (
-        <div className="mt-2 min-w-0">
-          <div
-            className={`flex min-w-0 items-center gap-1.5 ${
-              isPlaceExpanded ? "flex-wrap" : "flex-nowrap"
-            }`}
-          >
-            {visiblePlaceOptions.map((placeOption) => (
-              <button
-                key={`${placeOption.region}:${placeOption.name}`}
-                type="button"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onRequestFilter?.({
-                    type: "place",
-                    value: placeOption.name,
-                    region: placeOption.region,
-                  });
-                }}
-                className={`inline-flex min-w-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-black ${
-                  isPlaceExpanded
-                    ? "max-w-full shrink-0"
-                    : "max-w-[11rem] flex-[0_1_auto]"
-                } ${
-                  isMine
-                    ? "bg-brand-100 text-brand-800 ring-1 ring-brand-200 dark:bg-brand-400/15 dark:text-brand-100 dark:ring-brand-400/25"
-                    : "bg-white text-slate-600 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-700"
-                } transition hover:border-brand-300 hover:text-brand-700 dark:hover:text-brand-100`}
-              >
-                <MdOutlinePlace className="shrink-0 text-xs" />
-                <span className="min-w-0 truncate">{placeOption.name}</span>
-              </button>
-            ))}
-            {hiddenPlaceCount > 0 ? (
-              <button
-                type="button"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setIsPlaceExpanded(true);
-                }}
-                className={`inline-flex shrink-0 items-center gap-0.5 rounded-full px-2.5 py-1 text-[11px] font-black ${
-                  isMine
-                    ? "bg-brand-100 text-brand-800 ring-1 ring-brand-200 dark:bg-brand-400/15 dark:text-brand-100 dark:ring-brand-400/25"
-                    : "bg-white text-slate-600 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-700"
-                  }`}
-              >
-                <MdAdd className="text-xs" />
-                {text.sharedRouteCard.morePlaces(hiddenPlaceCount)}
-              </button>
-            ) : null}
-            {canCollapsePlaces ? (
-              <button
-                type="button"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setIsPlaceExpanded(false);
-                }}
-                className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-[11px] font-black ${
-                  isMine
-                    ? "bg-brand-100 text-brand-800 ring-1 ring-brand-200 dark:bg-brand-400/15 dark:text-brand-100 dark:ring-brand-400/25"
-                    : "bg-white text-slate-600 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-700"
-                }`}
-              >
-                {text.sharedRouteCard.folded}
-              </button>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-
-      {skippedStopCount > 0 ? (
-        <p className="mt-3 text-xs font-bold text-slate-500 dark:text-slate-200/80">
-          {text.myRouteCard.visitedSkippedCount(route.completedStopCount, skippedStopCount)}
-        </p>
-      ) : null}
-      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-        <div
-          className="h-full rounded-full bg-brand-500"
-          style={{ width: `${progressPercent}%` }}
-        />
+      <SharedRouteCover route={route} />
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="min-w-0 truncate text-[21px] font-bold leading-7 tracking-tight">
+          {onOpen ? (
+            <button
+              type="button"
+              className="block w-full truncate text-left after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2"
+              onClick={() => onOpen(route)}
+            >
+              {title}
+            </button>
+          ) : title}
+        </h2>
+        <span className="shrink-0 text-xs font-medium text-brand-800/80 dark:text-brand-100/80">
+          {duration} · {text.myRouteCard.placeCount(Math.max(0, route.totalStopCount - skipped))}
+        </span>
       </div>
+
+      <div className="mt-1 flex items-start gap-1 text-xs font-semibold text-brand-700 dark:text-brand-200">
+        <div className={`flex min-w-0 items-center gap-x-2 ${expanded ? "flex-wrap" : ""}`}>
+          {visiblePlaces.map((place, index) => (
+            <div key={`${place.region}:${place.name}`} className="flex min-w-0 max-w-full items-center gap-2">
+              {index > 0 && <LuArrowRight aria-hidden className="shrink-0 opacity-60" />}
+              <button
+                type="button"
+                className="relative z-10 min-h-10 truncate hover:underline"
+                onClick={() => onRequestFilter?.({ type: "place", value: place.name, region: place.region })}
+              >
+                {place.name}
+              </button>
+            </div>
+          ))}
+        </div>
+        {(tags.length > 0 || places.length > 3) && (
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-label={expanded ? labels.folded : language === "en" ? "Show places and tags" : "장소와 태그 모두 보기"}
+            className="relative z-10 ml-auto flex min-h-10 min-w-11 shrink-0 items-center justify-end"
+            onClick={() => setExpanded(value => !value)}
+          >
+            {expanded ? labels.folded : places.length > 3 ? `+${places.length - 3}` : <LuEllipsis aria-hidden size={18} />}
+          </button>
+        )}
+      </div>
+      {expanded && (
+        <div className="flex flex-wrap gap-x-3 text-xs font-medium text-slate-600 dark:text-slate-300">
+          {tags.map(tag => (
+            <button
+              key={tag}
+              type="button"
+              className="relative z-10 min-h-10 max-w-full truncate hover:underline"
+              onClick={() => onRequestFilter?.({ type: "tag", value: tag })}
+            >
+              #{tag}
+            </button>
+          ))}
+        </div>
+      )}
+      {skipped > 0 && (
+        <p className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+          {text.myRouteCard.visitedSkippedCount(route.completedStopCount, skipped)}
+          <span className="masil-progress w-14">
+            <span style={{ width: `${getRouteProgressPercent(route)}%` }} />
+          </span>
+        </p>
+      )}
     </article>
   );
 });

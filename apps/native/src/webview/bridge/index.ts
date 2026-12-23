@@ -34,6 +34,7 @@ import {
   handleNativeRouteArrivalTestLocationRequest,
 } from "./routeArrivalNotificationBridge";
 import { handleNativeRouteReviewNotificationSyncRequest } from "./routeReviewNotificationBridge";
+import { handleNativeVideoRequest, isNativeVideoRequest } from "./videoBridge";
 import { handleNativeSaveImageRequest } from "./saveImageBridge";
 import type {
   NativeAppInfoContext,
@@ -170,6 +171,11 @@ export async function handleNativeBridgeMessage(
 
   if (isNativeRouteReviewNotificationSyncRequest(message)) {
     await handleNativeRouteReviewNotificationSyncRequest(message, webViewRef);
+    return;
+  }
+
+  if (isNativeVideoRequest(message)) {
+    await handleNativeVideoRequest(message, webViewRef, handlers.activeAuthSessionId);
     return;
   }
 

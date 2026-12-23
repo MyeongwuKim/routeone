@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Image,
   KeyboardAvoidingView,
   Linking,
   Platform,
@@ -172,13 +171,6 @@ export default function NativeLoginStep({
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.brand}>
-          <View style={styles.logoBadge}>
-            <Image
-              accessibilityIgnoresInvertColors
-              source={require("../../../assets/splash-brand-icon.png")}
-              style={styles.logoImage}
-            />
-          </View>
           <Text style={[styles.brandName, { color: colors.brandText }]}>
             {NATIVE_BRAND.name[language]}
           </Text>
@@ -452,22 +444,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 10
   },
-  logoBadge: {
-    width: 210,
-    height: 210,
-    alignItems: "center",
-    justifyContent: "center"
-  },
-  logoImage: {
-    width: 210,
-    height: 210,
-    resizeMode: "contain"
-  },
   brandName: {
-    marginTop: -34,
+    marginBottom: 18,
     fontSize: 32,
-    fontWeight: "900",
-    letterSpacing: 0
+    fontWeight: "700",
+    letterSpacing: -0.5
   },
   authStack: {
     width: "100%",

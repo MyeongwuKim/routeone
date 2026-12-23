@@ -4,15 +4,15 @@
  * 현재 계정이 차단한 사용자 목록을 조회하고 사용자별 차단 해제를 제공한다.
  * 해제 성공 시 해당 사용자를 목록 캐시에서 즉시 제거하고 공개 경로·좋아요 경로·장소 사진 Query를 다시 조회한다.
  */
+import SettingsPageHeader from "@/components/settings/SettingsPageHeader";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
-import { MdArrowBack, MdBlock } from "react-icons/md";
+import { LuBan, LuUserCheck } from "react-icons/lu";
 import {
   BLOCKED_USERS_QUERY_KEY,
   userBlockApi,
 } from "@/api/userBlockApi";
 import AccountAvatar from "@/components/account/AccountAvatar";
-import { AppLoadingCard } from "@/components/feedback/AppLoadingOverlay";
+import EmptyState from "@/components/feedback/EmptyState";
 import { BlockedUsersListSkeleton } from "../components/BlockedUsersSkeleton";
 import {
   LIKED_SHARED_ROUTES_QUERY_KEY,
@@ -25,7 +25,6 @@ import { useUiToastStore } from "@/stores/uiToastStore";
 
 function BlockedUsersPage() {
   const text = useUiText();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const showToast = useUiToastStore((state) => state.showToast);
   const blockedUsersQuery = useQuery({
@@ -68,53 +67,31 @@ function BlockedUsersPage() {
   const blockedUsers = blockedUsersQuery.data?.blockedUsers ?? [];
 
   return (
-    <section className="space-y-4 pb-8 text-slate-900">
-      <header className="flex items-center gap-3">
-        <button
-          type="button"
-          aria-label={text.common.backToMyInfo}
-          onClick={() => navigate("/me")}
-          className="inline-flex size-12 shrink-0 items-center justify-center rounded-full border border-brand-200 bg-brand-50 text-xl text-brand-700 shadow-sm transition hover:bg-brand-100 dark:border-brand-400/30 dark:bg-[#0f3431] dark:text-brand-200"
-        >
-          <MdArrowBack />
-        </button>
-        <div className="min-w-0">
-          <p className="text-xs font-black text-brand-700">
-            {text.routeShell.myInfoTitle}
-          </p>
-          <h1 className="truncate text-lg font-bold text-slate-900 dark:text-white">
-            {text.userBlock.pageTitle}
-          </h1>
-        </div>
-      </header>
+    <section className="flex min-h-full flex-col gap-4 pb-4 text-slate-900 dark:text-slate-100">
+      <SettingsPageHeader title={text.userBlock.pageTitle} />
 
-      <div className="rounded-2xl border border-brand-100 bg-white p-4 text-sm font-semibold leading-6 text-slate-600 shadow-sm dark:border-brand-400/25 dark:bg-slate-950/40 dark:text-slate-300">
+      <div className="text-[13px] leading-5 text-slate-600 dark:text-slate-300">
         {text.userBlock.pageDescription}
       </div>
 
       {blockedUsersQuery.isPending ? (
         <BlockedUsersListSkeleton />
       ) : blockedUsersQuery.isError ? (
-        <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4 text-sm font-semibold text-rose-700 dark:border-rose-400/30 dark:bg-rose-950/30 dark:text-rose-200">
+        <div className="text-[13px] text-rose-700 dark:text-rose-200" role="alert">
           <p>{text.userBlock.loadError}</p>
           <button
             type="button"
             onClick={() => void blockedUsersQuery.refetch()}
-            className="mt-3 rounded-full bg-rose-600 px-4 py-2 text-xs font-bold text-white"
+            className="mt-2 min-h-11 rounded-xl bg-brand-700 px-4 text-base font-medium text-white"
           >
             {text.common.retry}
           </button>
         </div>
       ) : blockedUsers.length === 0 ? (
-        <AppLoadingCard
-          title={text.userBlock.emptyTitle}
-          description={text.userBlock.emptyDescription}
-          animation="empty"
-          compact
-        />
+        <EmptyState icon={LuBan} title={text.userBlock.emptyTitle} />
       ) : (
-        <ul className="overflow-hidden rounded-2xl border border-brand-100 bg-white shadow-sm dark:border-brand-400/25 dark:bg-slate-950/40">
-          {blockedUsers.map((user, index) => {
+        <ul className="divide-y divide-brand-700/10 dark:divide-white/10">
+          {blockedUsers.map((user) => {
             const displayName = getAccountDisplayName(
               user,
               text.account.fallbackName
@@ -125,9 +102,7 @@ function BlockedUsersPage() {
             return (
               <li
                 key={user.id}
-                className={`flex items-center gap-3 px-4 py-3 ${
-                  index > 0 ? "border-t border-brand-50" : ""
-                }`}
+                className="flex items-center gap-3 py-3"
               >
                 <AccountAvatar
                   user={user}
@@ -135,7 +110,7 @@ function BlockedUsersPage() {
                   className="size-11 ring-2"
                   textClassName="text-base"
                 />
-                <span className="min-w-0 flex-1 truncate text-sm font-bold text-slate-900 dark:text-white">
+                <span className="min-w-0 flex-1 truncate text-base font-medium text-slate-900 dark:text-white">
                   {displayName}
                 </span>
                 <button
@@ -143,9 +118,9 @@ function BlockedUsersPage() {
                   aria-label={text.userBlock.unblockAria(displayName)}
                   disabled={isPending}
                   onClick={() => unblockMutation.mutate(user.id)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-black text-slate-600 transition hover:bg-slate-50 disabled:cursor-wait disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-2 text-base font-medium text-brand-700 hover:bg-brand-50 disabled:cursor-wait disabled:opacity-50 dark:text-brand-200 dark:hover:bg-brand-400/10"
                 >
-                  <MdBlock />
+                  <LuUserCheck aria-hidden="true" />
                   {text.userBlock.unblock}
                 </button>
               </li>

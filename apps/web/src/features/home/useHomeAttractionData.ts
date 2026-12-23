@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { saveHomeSnapshot, useHomeCacheReady } from "./homePublicCache";
 import { festivalApi } from "@/api/festivalApi";
 import { createFestivalAttraction } from "@/lib/festivalAttraction";
 import type { ServiceArea } from "@/data/serviceAreas";
@@ -19,11 +20,11 @@ import {
   fetchTourAttractions,
   fetchLclsSystemNameMap,
   fetchTouristConcentrationPoints,
-  type GangwonAttraction,
 } from "@/lib/visitKoreaTourApi";
 import { TOUR_API_SERVICE_KEY } from "@/pages/HomePage.constants";
 import { useAppLanguageStore } from "@/stores/appLanguageStore";
 import {
+  withRegionalFestivals,
   applyHomeAttractionLocalization,
   buildHomeAttractionData,
   hasHomeAttractionLocalizedText,
@@ -94,10 +95,12 @@ export function useHomeAttractionData(
     const todayYmd = festivalDateWindow.startDateKey.replaceAll("-", "");
     const festivals = result.festivals.map(festival => createFestivalAttraction(festival, todayYmd));
 
-    return localizeTourPlaces(festivals, appLanguage, {
+    const localized = await localizeTourPlaces(festivals, appLanguage, {
       waitForFresh: true,
     });
-  }, [appLanguage, festivalDateWindow, serviceArea.tourAreaCode]);
+    void saveHomeSnapshot(festivalQueryKey, localized);
+    return localized;
+  }, [appLanguage, festivalDateWindow, festivalQueryKey, serviceArea.tourAreaCode]);
 
   const loadLclsNameByCode = useCallback(async () => {
     try {
@@ -123,7 +126,7 @@ export function useHomeAttractionData(
     () =>
       [
         "tour-attractions",
-        "source-first-v3",
+        "places-v4",
         serviceArea.id,
         selectedSigunguCode,
         festivalDateWindow.startDateKey,
@@ -144,9 +147,14 @@ export function useHomeAttractionData(
     boundaryError,
   } = useServiceRegionBoundaries(serviceArea);
 
+  const canLoadAttractions = Boolean(TOUR_API_SERVICE_KEY) && isAttractionQueryEnabled;
+  const canLoadFestivals = Boolean(TOUR_API_SERVICE_KEY) && serviceArea.hasFestivalSource;
+  const attractionsReady = useHomeCacheReady(attractionQueryKey, canLoadAttractions);
+  const festivalsReady = useHomeCacheReady(festivalQueryKey, canLoadFestivals);
+
   const attractionsQuery = useQuery<HomeAttractionQueryData>({
     queryKey: attractionQueryKey,
-    enabled: Boolean(TOUR_API_SERVICE_KEY) && isAttractionQueryEnabled,
+    enabled: canLoadAttractions && attractionsReady,
     queryFn: async () => {
       const loadingRequestId = attractionLoadingRequestIdRef.current + 1;
       attractionLoadingRequestIdRef.current = loadingRequestId;
@@ -155,7 +163,7 @@ export function useHomeAttractionData(
         (region) => region.sigunguCode === selectedSigunguCode
       );
       const signguCode = selectedRegion?.adminCode ?? "";
-      const [lclsNameByCode, attractions, festivals, concentrationPoints] =
+      const [lclsNameByCode, attractions, concentrationPoints] =
         await Promise.all([
           loadLclsNameByCode(),
           fetchTourAttractions(
@@ -167,23 +175,6 @@ export function useHomeAttractionData(
             },
             "ko"
           ),
-          serviceArea.hasFestivalSource
-            ? queryClient
-                .fetchQuery({
-                  queryKey: festivalQueryKey,
-                  queryFn: loadFestivals,
-                  staleTime: 1000 * 60 * 60 * 6,
-                })
-                .then((items) =>
-                  selectedSigunguCode
-                    ? items.filter(
-                        (festival) =>
-                          festival.tourApiSigunguCode === selectedSigunguCode
-                      )
-                    : items
-                )
-                .catch(() => [] as GangwonAttraction[])
-            : Promise.resolve([] as GangwonAttraction[]),
           fetchTouristConcentrationPoints(TOUR_API_SERVICE_KEY, {
             areaCode: serviceArea.tatsAreaCode,
             signguCode,
@@ -207,7 +198,7 @@ export function useHomeAttractionData(
 
       const attractionData = buildHomeAttractionData({
         attractions,
-        festivals,
+        festivals: [],
         concentrationPoints,
         lclsNameByCode: resolvedLclsNameByCode,
         sigunguCode: selectedSigunguCode,
@@ -217,6 +208,7 @@ export function useHomeAttractionData(
       if (attractionLoadingRequestIdRef.current === loadingRequestId) {
         setAttractionLoadingPhase("idle");
       }
+      void saveHomeSnapshot(attractionQueryKey, attractionData);
       return attractionData;
     },
     staleTime: 1000 * 60 * 60 * 12,
@@ -288,12 +280,16 @@ export function useHomeAttractionData(
 
   const festivalsQuery = useQuery({
     queryKey: festivalQueryKey,
-    enabled:
-      Boolean(TOUR_API_SERVICE_KEY) && serviceArea.hasFestivalSource,
+    enabled: canLoadFestivals && festivalsReady,
     queryFn: loadFestivals,
     staleTime: 1000 * 60 * 60 * 6,
     gcTime: 1000 * 60 * 60 * 24,
   });
+
+  const attractionData = useMemo(
+    () => withRegionalFestivals(attractionsQuery.data, serviceArea.hasFestivalSource ? festivalsQuery.data : undefined),
+    [attractionsQuery.data, festivalsQuery.data, serviceArea.hasFestivalSource]
+  );
 
   const festivalCountBySigunguCode = useMemo(() => {
     const countByCode = new Map<string, number>();
@@ -333,13 +329,13 @@ export function useHomeAttractionData(
   }, [attractionsQuery.data]);
 
   return {
-    attractionData: attractionsQuery.data,
+    attractionData,
     attractionError: !TOUR_API_SERVICE_KEY
       ? text.home.missingTourKey
-      : attractionsQuery.error instanceof Error
+      : !attractionsQuery.data && attractionsQuery.error instanceof Error
         ? attractionsQuery.error.message
         : null,
-    attractionLoadingPhase: attractionsQuery.isError
+    attractionLoadingPhase: attractionsQuery.data || attractionsQuery.isError
       ? "idle"
       : attractionLoadingPhase,
     boundaryBySigunguCode,
@@ -350,9 +346,9 @@ export function useHomeAttractionData(
       ? festivalsQuery.data ?? []
       : [],
     isFestivalDataReady:
-      !serviceArea.hasFestivalSource || festivalsQuery.isSuccess,
-    isAttractionLoading: attractionsQuery.isFetching,
-    isAttractionFetching: attractionsQuery.isFetching,
+      !serviceArea.hasFestivalSource || Boolean(festivalsQuery.data),
+    isAttractionLoading: canLoadAttractions && attractionsQuery.isPending,
+    isAttractionFetching: canLoadAttractions && attractionsQuery.isPending,
     isBoundaryDataReady,
     isUpdatingPlaceLabelsRef,
     topRankByAttractionId,

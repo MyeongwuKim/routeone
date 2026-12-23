@@ -1,13 +1,15 @@
 /**
- * 진입 경로: 내 정보 → 다녀온 루트 또는 알림의 완료된 일정
+ * 진입 경로: 내 여행·내 정보 → 다녀온 루트 또는 완료 일정 알림·지난 일정 딥링크
  *
  * 종료된 여행을 페이지 단위로 조회해 현재 언어로 표시하고, 선택한 DAY의 방문 기록과 인증 사진을 상세 팝업에서 보여준다.
  * URL의 routeId·dayId·stopId로 알림 대상 일정을 열며, 팝업을 닫을 때 알림함 복귀 여부까지 처리한다.
  *
- * 목록에서 여행 대표 카드를 편집하고 DAY 상세에서는 기존 기록 카드를 만든다. 각 편집·생성 Hook이 저장·공유를 맡는다.
+ * 여행 시작 월별로 본인의 방문 사진을 모아 보여주고 사진을 선택하면 해당 방문지에 초점을 맞춘다.
+ * 목록과 DAY 상세는 같은 추억 만들기 메뉴를 연다. 기간 결산은 목록의 페이지 범위와 독립적으로 조회한다.
  * ‘다녀오지 않음’ 처리는 경로 삭제 후
  * 내 경로·방문 사진·체류 통계·알림 캐시를 갱신한다.
  */
+import SettingsPageHeader from "@/components/settings/SettingsPageHeader";
 import {
   useEffect,
   useMemo,
@@ -21,25 +23,23 @@ import {
   type InfiniteData,
 } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import {
-  MdArrowBack,
-  MdHistory,
-  MdPhotoLibrary,
-} from "react-icons/md";
+import { LuGalleryVertical, LuHistory, LuImages } from "react-icons/lu";
+import { useAppLanguageStore } from "@/stores/appLanguageStore";
 import { NOTIFICATION_INBOX_QUERY_KEY } from "@/api/notificationApi";
 import { routeApi } from "@/api/routeApi";
+import EmptyState from "@/components/feedback/EmptyState";
 import { AppLoadingCard } from "@/components/feedback/AppLoadingOverlay";
 import RouteListSkeleton from "@/components/feedback/RouteListSkeleton";
 import DayRoutePopup from "@/features/my-route/components/DayRoutePopup";
-import MyRouteCard from "@/features/my-route/components/MyRouteCard";
+import MyRouteHistoryAlbum from "./MyRouteHistoryAlbum";
 import { useLocalizedMyRoutes } from "@/features/my-route/hooks/useLocalizedMyRoutes";
 import {
   MY_ROUTE_HISTORY_QUERY_KEY,
   MY_ROUTES_QUERY_KEY,
 } from "@/features/my-route/myRouteCache";
-import { getRouteCompletionPosterStats } from "@/features/my-route/routeCompletionPoster";
-import { useRoutePosterPreview } from "../hooks/useRoutePosterPreview";
-import RoutePosterPreview from "../components/RoutePosterPreview";
+import { getCompletedPosterDayGroups } from "@/features/my-route/routeCompletionPoster";
+import { useAuthUserStore } from "@/stores/authUserStore";
+import TravelMemoryDialog from "../components/TravelMemoryDialog";
 import TravelCardEditor from "../components/TravelCardEditor";
 import { useTravelCardEditor } from "../hooks/useTravelCardEditor";
 import {
@@ -54,6 +54,7 @@ import type {
   MyRouteHistoryConnectionQuery,
   MyRoutesQuery,
 } from "@/generated/graphql";
+import { useHistoryBack } from "@/features/my-route/hooks/useHistoryBack";
 import { useUiText } from "@/lib/uiText";
 import { useUiModalStore } from "@/stores/uiModalStore";
 import { useUiToastStore } from "@/stores/uiToastStore";
@@ -92,9 +93,12 @@ function canCompletePastRoute(route: MyRoute, todayKey = getTodayDateKey()) {
 
 function MyRouteHistoryPage() {
   const text = useUiText();
+  const english = useAppLanguageStore(state => state.language === "en");
+  const [compact, setCompact] = useState(false);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { fromMyRoute, backLabel, handleBack } = useHistoryBack();
   const openModal = useUiModalStore((state) => state.openModal);
   const showToast = useUiToastStore((state) => state.showToast);
   const [selectedHistoryRoute, setSelectedHistoryRoute] = useState<{
@@ -103,9 +107,13 @@ function MyRouteHistoryPage() {
     focusedStopId?: string | null;
     returnToNotificationInbox?: boolean;
   } | null>(null);
-  const posterController = useRoutePosterPreview();
+  const owner = useAuthUserStore(state => state.user?.id);
+  const [memory, setMemory] = useState<{ route?: MyRoute; dayIndex?: number; owner: string } | null>(null);
+  const createLabel = english ? "Create a memory" : "추억 만들기";
+  useEffect(() => useAuthUserStore.subscribe((state, prev) => {
+    if (state.user?.id !== prev.user?.id) setMemory(null);
+  }), []);
   const travelCardController = useTravelCardEditor();
-  const { generatingRouteId: posterGeneratingRouteId, createPoster: handleCreatePoster } = posterController;
   const todayKey = useMemo(() => getTodayDateKey(), []);
   const loadMoreTriggerRef = useRef<HTMLDivElement>(null);
   const historyRoutesQuery = useInfiniteQuery({
@@ -215,6 +223,11 @@ function MyRouteHistoryPage() {
         }
       : null;
   }, [historyRoutes, selectedHistoryRoute]);
+  // 생성할 수 없는 날짜에서 미리보기가 다른 날의 첫 카드로 열리지 않게 한다.
+  const posterDays = useMemo(
+    () => selectedRouteDay ? getCompletedPosterDayGroups(selectedRouteDay.route) : [],
+    [selectedRouteDay]
+  );
   const canCompleteSelectedHistoryRoute = selectedRouteDay
     ? canCompletePastRoute(selectedRouteDay.route)
     : false;
@@ -316,10 +329,11 @@ function MyRouteHistoryPage() {
     isNextHistoryPageError,
   ]);
 
-  const handleSelectHistoryDay = (route: MyRoute, day: MyRouteDay) => {
+  const handleSelectHistoryDay = (route: MyRoute, day: MyRouteDay, focusedStopId?: string) => {
     setSelectedHistoryRoute({
       routeId: route.id,
       dayId: day.id,
+      focusedStopId,
     });
   };
   const handleCloseSelectedHistoryRoute = () => {
@@ -358,41 +372,28 @@ function MyRouteHistoryPage() {
   };
 
   return (
-    <section className="flex h-full min-h-0 flex-col gap-4 pb-4 text-slate-900 dark:text-slate-100">
-      <header className="flex items-center gap-3">
-        <button
-          type="button"
-          aria-label={text.common.backToMyInfo}
-          onClick={() => navigate("/me")}
-          className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-brand-200 bg-brand-50 text-xl text-brand-700 shadow-sm transition hover:bg-brand-100 dark:border-brand-400/30 dark:bg-[#0f3431] dark:text-brand-200 dark:shadow-[0_10px_24px_rgba(0,0,0,0.22)] dark:hover:bg-[#13423e]"
-        >
-          <MdArrowBack />
-        </button>
-        <div className="min-w-0">
-          <p className="text-xs font-black text-brand-700 dark:text-brand-200">
-            {text.routeHistory.eyebrow}
-          </p>
-          <h1 className="truncate text-lg font-bold text-slate-900 dark:text-white">
-            {text.routeHistory.title}
-          </h1>
-        </div>
-      </header>
-
-      <div className="rounded-2xl border border-brand-100 bg-white p-4 shadow-sm dark:border-brand-400/25 dark:bg-[#071f1d] dark:shadow-[0_16px_34px_rgba(0,0,0,0.28)]">
-        <div className="flex items-center gap-3">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-xl text-brand-700 dark:bg-brand-400/15 dark:text-brand-100">
-            <MdHistory />
-          </span>
-          <div className="min-w-0">
-            <p className="text-sm font-bold text-slate-900 dark:text-white">
-              {text.routeHistory.description}
-            </p>
-            <p className="mt-0.5 text-xs font-semibold text-slate-500 dark:text-slate-200/75">
-              {text.routeHistory.loadedCount(sourceHistoryRoutes.length)}
-            </p>
+    <section className="flex h-full min-h-0 flex-col gap-3 pb-4 text-slate-900 dark:text-slate-100">
+      <SettingsPageHeader
+        title={text.routeHistory.title}
+        back={{ label: backLabel, onClick: handleBack }}
+        action={historyRoutes.length > 0 && (
+          <div className="flex items-center">
+          {owner && <button type="button" onClick={() => setMemory({ owner })}
+            className="min-h-11 px-2 text-sm font-semibold text-brand-800 dark:text-brand-100">
+            {english ? "Recap" : "여행 결산"}
+          </button>}
+          <button
+            type="button"
+            aria-label={english ? "Compact photos" : "사진 축소"}
+            aria-pressed={compact}
+            onClick={() => setCompact(value => !value)}
+            className="ml-auto -mr-2 flex size-11 shrink-0 items-center justify-center rounded-full text-xl hover:bg-brand-100/60 dark:hover:bg-brand-400/10"
+          >
+            {compact ? <LuImages aria-hidden /> : <LuGalleryVertical aria-hidden />}
+          </button>
           </div>
-        </div>
-      </div>
+        )}
+      />
 
       {historyRoutesQuery.isError && sourceHistoryRoutes.length === 0 ? (
         <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4 text-sm font-semibold text-rose-700 dark:border-rose-400/30 dark:bg-rose-950/30 dark:text-rose-200">
@@ -416,36 +417,26 @@ function MyRouteHistoryPage() {
       !isHistoryLocalizationLoading &&
       !historyRoutesQuery.isError &&
       sourceHistoryRoutes.length === 0 ? (
-        <div className="flex min-h-0 flex-1 flex-col justify-center">
-          <AppLoadingCard
-            title={text.routeHistory.emptyTitle}
-            description={text.routeHistory.emptyDescription}
-            footerText={text.routeHistory.emptyFooter}
-            animation="empty"
-            compact
-            className="shadow-sm"
-          />
-        </div>
+        <EmptyState
+          icon={LuHistory}
+          title={text.routeHistory.emptyTitle}
+          description={text.routeHistory.emptyDescription}
+          action={fromMyRoute && <button type="button" onClick={handleBack}>{backLabel}</button>}
+        />
       ) : null}
 
       {historyRoutes.length > 0 ? (
-        <div className="space-y-3 px-px pb-1 pt-1">
-          {historyRoutes.map((route) => (
-            <MyRouteCard
-              key={route.id}
-              route={route}
-              variant="history"
-              hideTimelineBadge
-              onSelectDay={handleSelectHistoryDay}
-              onRequestDeleteRoute={handleRequestNotVisited}
-              historyAction={route.isMine && getRouteCompletionPosterStats(route).canCreate ? (
-                <button type="button" onClick={() => void travelCardController.open(route)}
-                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-brand-50 px-4 text-sm font-bold text-brand-800 transition hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:bg-brand-400/15 dark:text-brand-100 dark:hover:bg-brand-400/25">
-                  <MdPhotoLibrary aria-hidden="true" className="text-lg" />{travelCardController.text.create}
-                </button>
-              ) : undefined}
-            />
-          ))}
+        <div className="space-y-6 pb-1 pt-2">
+          <MyRouteHistoryAlbum
+            routes={historyRoutes}
+            compact={compact}
+            english={english}
+            onSelectDay={handleSelectHistoryDay}
+            onRequestDelete={handleRequestNotVisited}
+            canEdit={route => canCompletePastRoute(route, todayKey)}
+            createLabel={createLabel}
+            onCreate={route => owner && setMemory({ owner, route })}
+          />
 
           {hasNextHistoryPage ? (
             <div ref={loadMoreTriggerRef} className="h-8" aria-hidden="true" />
@@ -457,7 +448,6 @@ function MyRouteHistoryPage() {
                 title={text.routeHistory.nextLoadingTitle}
                 animation="running"
                 compact
-                className="shadow-sm"
               />
             </div>
           ) : null}
@@ -488,27 +478,28 @@ function MyRouteHistoryPage() {
           allowVisitCompletion={canCompleteSelectedHistoryRoute}
           visitCompletionMode="retrospective"
           enableVerificationPhotoPreview
-          readOnlyPosterAction={
-            getRouteCompletionPosterStats(selectedRouteDay.route).canCreate
+          getReadOnlyPosterAction={dayIndex =>
+            posterDays.some(day => day.dayIndex === dayIndex)
               ? {
-                  label:
-                    posterGeneratingRouteId === selectedRouteDay.route.id
-                      ? text.routeHistory.making
-                      : text.routeHistory.dayCard,
-                  ariaLabel: `${getRouteTitle(
-                    selectedRouteDay.route,
-                    text
-                  )} ${text.routeHistory.posterTitle}`,
-                  disabled: posterGeneratingRouteId === selectedRouteDay.route.id,
-                  onClick: () => handleCreatePoster(selectedRouteDay.route, selectedRouteDay.day.dayIndex),
+                  label: createLabel,
+                  ariaLabel: `${getRouteTitle(selectedRouteDay.route, text)} DAY ${dayIndex} ${createLabel}`,
+                  disabled: Boolean(travelCardController.session),
+                  onClick: () => owner && setMemory({ owner, route: selectedRouteDay.route, dayIndex }),
                 }
               : undefined
           }
         />
       ) : null}
 
-      <RoutePosterPreview controller={posterController} />
-      <TravelCardEditor controller={travelCardController} onOpenDayCards={route => void handleCreatePoster(route)} />
+      {memory && owner === memory.owner && (
+        <TravelMemoryDialog route={memory.route} dayIndex={memory.dayIndex} english={english}
+          onClose={() => setMemory(null)}
+          onCard={() => {
+            setMemory(null);
+            if (memory.route) void travelCardController.open(memory.route, memory.dayIndex);
+          }} />
+      )}
+      <TravelCardEditor controller={travelCardController} />
     </section>
   );
 }

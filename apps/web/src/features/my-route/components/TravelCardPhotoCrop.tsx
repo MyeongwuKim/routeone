@@ -1,5 +1,5 @@
 import { useRef, useState, type PointerEvent } from "react";
-import { MdCrop, MdFitScreen } from "react-icons/md";
+import { LuChevronDown, LuCrop, LuMaximize, LuSlidersHorizontal } from "react-icons/lu";
 import type { TravelCardPhoto } from "../models/travelCard";
 import { resolveRoutePosterPhotoSource } from "../routeCompletionPoster";
 import type { TravelCardFrame } from "../services/travelCardRenderer";
@@ -22,8 +22,8 @@ type Props = {
   text: ReturnType<typeof getTravelCardText>;
   onChange: (crop: Crop) => void;
 };
-const rangeClass = "min-w-0 flex-1 accent-brand-700 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-600 dark:accent-brand-300";
-const buttonClass = "inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-bold text-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:opacity-40 dark:text-brand-100";
+const rangeClass = "min-w-0 flex-1 accent-brand-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-600 dark:accent-brand-300";
+const buttonClass = "inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-1 text-xs font-bold text-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:opacity-40 dark:text-brand-100";
 
 /**
  * 사진 한 장의 이동·핀치·슬라이더 조작을 맡고 위치와 배율은 상위 편집본에만 보관한다.
@@ -31,6 +31,7 @@ const buttonClass = "inline-flex min-h-11 items-center justify-center gap-1.5 wh
  */
 export default function TravelCardPhotoCrop({ photo, frame, disabled, text, onChange }: Props) {
   const [naturalSize, setNaturalSize] = useState<{ width: number; height: number } | null>(null);
+  const cropFrame = useRef<HTMLDivElement>(null);
   const pointers = useRef(new Map<number, Point>());
   const gesture = useRef<Gesture | null>(null);
   const layout = naturalSize ? getTravelCardPhotoLayout(naturalSize, frame, photo) : null;
@@ -45,9 +46,10 @@ export default function TravelCardPhotoCrop({ photo, frame, disabled, text, onCh
     onChange(normalized);
   }
 
-  function beginGesture(element: HTMLDivElement, crop: Crop) {
-    if (!naturalSize) return;
-    const bounds = element.getBoundingClientRect();
+  function beginGesture(crop: Crop) {
+    if (!naturalSize || !cropFrame.current) return;
+    // 좁은 세로 사진은 바깥에서도 핀치를 시작하되 좌표는 실제 출력 틀을 기준으로 계산한다.
+    const bounds = cropFrame.current.getBoundingClientRect();
     gesture.current = { points: new Map(pointers.current), bounds, crop, lastCrop: crop, layout: getTravelCardPhotoLayout(naturalSize, bounds, crop) };
   }
 
@@ -55,7 +57,7 @@ export default function TravelCardPhotoCrop({ photo, frame, disabled, text, onCh
     if (blocked || (event.pointerType === "mouse" && event.button !== 0) || pointers.current.size >= 2) return;
     event.preventDefault();
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    beginGesture(event.currentTarget, gesture.current?.lastCrop ?? photo);
+    beginGesture(gesture.current?.lastCrop ?? photo);
     event.currentTarget.setPointerCapture(event.pointerId);
   }
 
@@ -85,39 +87,47 @@ export default function TravelCardPhotoCrop({ photo, frame, disabled, text, onCh
   // 두 손가락에서 하나가 남으면 현재 구도를 이동 기준으로 삼고, 취소·캡처 상실도 같은 경로로 정리한다.
   function endPointer(event: PointerEvent<HTMLDivElement>) {
     if (!pointers.current.delete(event.pointerId)) return;
-    if (pointers.current.size) beginGesture(event.currentTarget, gesture.current?.lastCrop ?? photo);
+    if (pointers.current.size) beginGesture(gesture.current?.lastCrop ?? photo);
     else gesture.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   }
 
-  return <div className="space-y-3">
-    <div className="flex items-center justify-between gap-2">
-      <h4 className="text-sm font-bold">{text.position}</h4>
+  return <div className="space-y-1">
+    {/* 크롭 바깥 여백에서는 사진을 움직이지 않고 세로로 패널을 스크롤할 수 있다. */}
+    <div className="mx-auto w-[calc(100%_-_48px)] max-w-[400px] touch-none select-none rounded-xl bg-brand-800/5 dark:bg-white/5"
+      style={{ cursor: blocked ? "default" : "grab" }}
+      onPointerDown={startPointer} onPointerMove={movePointer} onPointerUp={endPointer} onPointerCancel={endPointer} onLostPointerCapture={endPointer}>
+      <div ref={cropFrame} className="relative mx-auto overflow-hidden rounded-xl" data-travel-card-crop=""
+        style={{ aspectRatio: `${frame.width}/${frame.height}`, maxWidth: 208 * frame.width / frame.height, background: TRAVEL_CARD_PHOTO_BACKGROUND }}>
+        <img src={resolveRoutePosterPhotoSource(photo.url)} draggable={false} alt={photo.label}
+          onLoad={event => { const image = event.currentTarget; if (image.naturalWidth && image.naturalHeight) setNaturalSize({ width: image.naturalWidth, height: image.naturalHeight }); }}
+          className="pointer-events-none absolute max-w-none select-none" style={layout ? { left: `${layout.x / frame.width * 100}%`, top: `${layout.y / frame.height * 100}%`, width: `${layout.width / frame.width * 100}%`, height: `${layout.height / frame.height * 100}%` } : { width: "100%", height: "100%", objectFit: "cover" }} />
+      </div>
+    </div>
+    <p className="py-1 text-center text-xs leading-relaxed text-slate-600 dark:text-slate-300">{text.positionHint}</p>
+    <div className="grid grid-cols-3 gap-1">
+      <button type="button" className={`${buttonClass} bg-brand-50 hover:bg-brand-100 dark:bg-white/5 dark:hover:bg-white/10`} disabled={blocked} onClick={() => update({ zoom: layout?.minZoom, focal: { x: 0.5, y: 0.5 } })}><LuMaximize aria-hidden="true" className="text-base" />{text.fit}</button>
+      <button type="button" className={`${buttonClass} bg-brand-50 hover:bg-brand-100 dark:bg-white/5 dark:hover:bg-white/10`} disabled={blocked} onClick={() => update({ zoom: 1, focal: { x: 0.5, y: 0.5 } })}><LuCrop aria-hidden="true" className="text-base" />{text.fill}</button>
       <button type="button" className={buttonClass} disabled={blocked} onClick={() => update({ zoom: layout?.zoom, focal: { x: 0.5, y: 0.5 } })}>{text.reset}</button>
     </div>
-    <div className="relative mx-auto overflow-hidden rounded-xl" data-travel-card-crop="" style={{ aspectRatio: `${frame.width}/${frame.height}`, width: "100%", maxWidth: Math.min(400, 240 * frame.width / frame.height), background: TRAVEL_CARD_PHOTO_BACKGROUND, touchAction: "none", cursor: blocked ? "default" : "grab" }}
-      onPointerDown={startPointer} onPointerMove={movePointer} onPointerUp={endPointer} onPointerCancel={endPointer} onLostPointerCapture={endPointer}>
-      <img src={resolveRoutePosterPhotoSource(photo.url)} draggable={false} alt={photo.label}
-        onLoad={event => { const image = event.currentTarget; if (image.naturalWidth && image.naturalHeight) setNaturalSize({ width: image.naturalWidth, height: image.naturalHeight }); }}
-        className="pointer-events-none absolute max-w-none select-none" style={layout ? { left: `${layout.x / frame.width * 100}%`, top: `${layout.y / frame.height * 100}%`, width: `${layout.width / frame.width * 100}%`, height: `${layout.height / frame.height * 100}%` } : { width: "100%", height: "100%", objectFit: "cover" }} />
-    </div>
-    <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">{text.positionHint}</p>
-    <div className="grid grid-cols-2 gap-2">
-      <button type="button" className={`${buttonClass} bg-brand-50 hover:bg-brand-100 dark:bg-white/5 dark:hover:bg-white/10`} disabled={blocked} onClick={() => update({ zoom: layout?.minZoom, focal: { x: 0.5, y: 0.5 } })}><MdFitScreen aria-hidden="true" className="text-lg" />{text.fit}</button>
-      <button type="button" className={`${buttonClass} bg-brand-50 hover:bg-brand-100 dark:bg-white/5 dark:hover:bg-white/10`} disabled={blocked} onClick={() => update({ zoom: 1, focal: { x: 0.5, y: 0.5 } })}><MdCrop aria-hidden="true" className="text-lg" />{text.fill}</button>
-    </div>
-    <div className="grid gap-2">
+    <div className="grid gap-1">
       <label className="flex min-h-11 items-center gap-3 text-xs font-semibold">
         <span className="w-16 shrink-0">{text.zoom}</span>
         <input type="range" min={Math.round((layout?.minZoom ?? 1) * 100)} max={MAX_TRAVEL_CARD_PHOTO_ZOOM * 100} step={1} value={Math.round((layout?.zoom ?? 1) * 100)} disabled={blocked}
           aria-valuetext={`${Math.round((layout?.zoom ?? 1) * 100)}%`} onChange={event => update({ ...photo, zoom: Number(event.target.value) / 100 })} className={rangeClass} />
         <span aria-hidden="true" className="w-10 text-right font-medium tabular-nums text-brand-800 dark:text-brand-100">{Math.round((layout?.zoom ?? 1) * 100)}%</span>
       </label>
-      {(["x", "y"] as const).map(axis => <label key={axis} className="flex min-h-11 items-center gap-3 text-xs font-semibold">
-        <span className="w-16 shrink-0">{axis === "x" ? text.horizontal : text.vertical}</span>
-        <input type="range" min={0} max={100} step={1} value={Math.round(photo.focal[axis] * 100)} disabled={blocked}
-          onChange={event => update({ zoom: layout?.zoom, focal: { ...photo.focal, [axis]: Number(event.target.value) / 100 } })} className={rangeClass} />
-      </label>)}
+      <details open className="group">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg text-xs font-bold text-brand-800 focus-visible:outline-2 focus-visible:outline-brand-600 dark:text-brand-100 [&::-webkit-details-marker]:hidden">
+          <LuSlidersHorizontal aria-hidden="true" size={16} />{text.position}
+          <LuChevronDown aria-hidden="true" size={16} className="ml-auto group-open:rotate-180 motion-safe:transition-transform" />
+        </summary>
+        {(["x", "y"] as const).map(axis => <label key={axis} className="flex min-h-11 items-center gap-3 text-xs font-semibold">
+          <span className="w-16 shrink-0">{axis === "x" ? text.horizontal : text.vertical}</span>
+          <input type="range" min={0} max={100} step={1} value={Math.round(photo.focal[axis] * 100)} disabled={blocked}
+            onChange={event => update({ zoom: layout?.zoom, focal: { ...photo.focal, [axis]: Number(event.target.value) / 100 } })} className={rangeClass} />
+        </label>)}
+      </details>
     </div>
   </div>;
 }

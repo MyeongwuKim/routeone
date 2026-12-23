@@ -14,7 +14,18 @@ export type HomeSelection = {
   regionCodes: string[];
 };
 
-export type HomeTourCourse = HomeTourCoursesQuery["homeTourCourses"]["courses"][number];
+export type HomeTourCourse = HomeTourCoursesQuery["homeTourCourses"]["courses"][number] & {
+  sourcePage?: number;
+  district?: string;
+  stopCount?: number;
+  scenery?: number[];
+};
+
+/** 공식 테마가 없는 코스도 제목과 실제 방문지 이름으로 풍경을 분류한다. */
+export function courseScenery(names: string) {
+  return [/바다|해변|해수욕장|항구|해안|동해|등대|해돋이|물회|서핑/, /숲|산림|자연휴양|목장|산책로|수목원|국립공원|설악산|오대산|고원|등산/, /강변|호수|호반|계곡|폭포|소양강|경포호|강물|한강|동강|한탄강/]
+    .flatMap((pattern, index) => pattern.test(names) ? [index + 1] : []);
+}
 
 const ENGLISH_COURSE_UNITS: Record<string, string> = {
   킬로미터: "km",

@@ -8,7 +8,7 @@ import {
 } from "@prisma/client";
 import { runTransactionWithRetry } from "../../lib/transaction.js";
 import { UserFacingError } from "../../graphql/userFacingError.js";
-import { normalizeFestivalRegionCode } from "./festivalRegions.js";
+import { isFestivalAlertRegion, normalizeFestivalRegionCode } from "./festivalRegions.js";
 
 const MAX_FESTIVAL_REGION_COUNT = 2;
 const EXPO_PUSH_TOKEN_PATTERN =
@@ -36,7 +36,7 @@ function normalizeRegionCodes(regionCodes: string[]) {
 
   if (
     normalized.length > MAX_FESTIVAL_REGION_COUNT ||
-    normalized.includes(null)
+    !normalized.every(isFestivalAlertRegion)
   ) {
     throw new UserFacingError("축제 알림 지역은 지원 지역 중 최대 2곳까지 선택할 수 있습니다.");
   }
@@ -127,6 +127,10 @@ export async function updateNotificationSettings(
   if (input.festivalEnabled === false && input.festivalRegionCodes == null) {
     festivalRegionCodes = [];
     festivalEnabled = false;
+  }
+
+  if (input.festivalEnabled === true && input.festivalRegionCodes == null) {
+    normalizeRegionCodes(current.festivalRegionCodes);
   }
 
   if (festivalEnabled && festivalRegionCodes.length === 0) {

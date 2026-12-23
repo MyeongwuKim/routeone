@@ -2,11 +2,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  MdCelebration,
-  MdChevronRight,
-  MdExpandLess,
-  MdExpandMore,
-} from "react-icons/md";
+  LuPartyPopper,
+  LuChevronRight,
+  LuChevronUp,
+  LuChevronDown,
+} from "react-icons/lu";
 import { festivalApi } from "@/api/festivalApi";
 import { normalizeFestivalRegionCodes, resolveFestivalRegion } from "@/lib/festivalRegions";
 import { createFestivalAttraction } from "@/lib/festivalAttraction";
@@ -240,26 +240,26 @@ function FestivalNotificationItem({
   return (
     <article
       id={`notification-${item.notificationKey}`}
-      className={`overflow-hidden rounded-lg border bg-white shadow-sm transition dark:bg-[#071f1d] ${
+      className={`py-5 transition ${
         isFocused
-          ? "border-brand-500 ring-2 ring-brand-200 dark:border-brand-300 dark:ring-brand-400/25"
-          : "border-brand-100 dark:border-brand-400/25"
+          ? "rounded-lg bg-brand-100 ring-2 ring-brand-500 dark:bg-brand-400/10 dark:ring-brand-300"
+          : ""
       }`}
     >
-      <div className="flex items-start gap-3 px-4 py-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-xl text-rose-500 dark:bg-rose-400/15 dark:text-rose-200">
-          <MdCelebration aria-hidden="true" />
+      <div className="flex items-start gap-3">
+        <span aria-hidden="true" className="mt-0.5 shrink-0 text-xl text-brand-700 dark:text-brand-200">
+          <LuPartyPopper aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-black text-brand-700 dark:bg-brand-400/15 dark:text-brand-100">
+            <span className="text-[13px] font-medium text-brand-700 dark:text-brand-100">
               {kindLabel}
             </span>
-            <span className="text-[11px] font-bold text-slate-400 dark:text-slate-300">
+            <span className="text-[13px] text-slate-600 dark:text-slate-300">
               {text.notifications.formatDate(item.dateKey)}
             </span>
           </div>
-          <h2 className="mt-1.5 text-sm font-black text-slate-900 dark:text-white">
+          <h2 className="mt-1.5 text-base font-medium text-slate-900 dark:text-white">
             {text.notifications.summaryTitle(
               regionLabel,
               item.festivalTitles.length
@@ -268,7 +268,7 @@ function FestivalNotificationItem({
         </div>
       </div>
 
-      <div className="border-t border-brand-50 dark:border-brand-400/15">
+      <div className="mt-2 pl-8">
         {visibleFestivalIndexes.map((festivalIndex) => {
           const sourceFestivalTitle = item.festivalTitles[festivalIndex];
           const festivalTitle =
@@ -294,17 +294,17 @@ function FestivalNotificationItem({
               aria-busy={isOpening}
               disabled={isOpening}
               onClick={() => void handleOpenFestival(festivalIndex)}
-              className="flex w-full items-center gap-3 border-b border-slate-100 px-4 py-3 text-left transition last:border-b-0 hover:bg-brand-50/70 active:bg-brand-100/70 disabled:cursor-wait disabled:bg-brand-50/70 dark:border-brand-400/10 dark:hover:bg-brand-400/10 dark:disabled:bg-brand-400/10"
+              className="flex w-full items-center gap-3 py-3 text-left transition hover:bg-brand-50/70 active:bg-brand-100/70 disabled:cursor-wait disabled:bg-brand-50/70 dark:border-brand-400/10 dark:hover:bg-brand-400/10 dark:disabled:bg-brand-400/10"
             >
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[11px] font-black text-slate-500 dark:bg-slate-900 dark:text-slate-200">
+              <span className="shrink-0 text-[13px] font-medium text-slate-600 dark:text-slate-200">
                 {festivalIndex + 1}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-bold text-slate-700 dark:text-slate-100">
+                <span className="block text-base font-medium text-slate-700 dark:text-slate-100">
                   {festivalTitle}
                 </span>
                 {festivalPeriod ? (
-                  <span className="mt-1 block text-xs font-semibold text-brand-700 dark:text-brand-200">
+                  <span className="mt-1 block text-[13px] text-brand-700 dark:text-brand-200">
                     {festivalPeriod}
                   </span>
                 ) : null}
@@ -312,7 +312,7 @@ function FestivalNotificationItem({
               {isOpening ? (
                 <span className="size-4 shrink-0 animate-spin rounded-full border-2 border-brand-100 border-t-brand-600 dark:border-brand-400/20 dark:border-t-brand-200" />
               ) : (
-                <MdChevronRight className="shrink-0 text-xl text-slate-300 dark:text-slate-500" />
+                <LuChevronRight className="shrink-0 text-xl text-brand-700 dark:text-brand-200" />
               )}
             </button>
           );
@@ -320,17 +320,17 @@ function FestivalNotificationItem({
       </div>
 
       {item.festivalTitles.length > FESTIVAL_PREVIEW_COUNT ? (
-        <div className="flex justify-end border-t border-brand-50 bg-slate-50/70 px-3 py-2 dark:border-brand-400/15 dark:bg-slate-950/30">
+        <div className="flex justify-end">
           <button
             type="button"
             aria-expanded={isExpanded}
             onClick={() => setIsExpanded((current) => !current)}
-            className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-bold text-slate-500 transition hover:text-slate-700 dark:text-slate-300 dark:hover:text-white"
+            className="inline-flex min-h-11 items-center gap-1 px-2 py-1.5 text-[13px] font-medium text-slate-500 transition hover:text-slate-700 dark:text-slate-300 dark:hover:text-white"
           >
             {isExpanded
               ? text.notifications.collapse
               : text.notifications.showMore(hiddenFestivalCount)}
-            {isExpanded ? <MdExpandLess /> : <MdExpandMore />}
+            {isExpanded ? <LuChevronUp /> : <LuChevronDown />}
           </button>
         </div>
       ) : null}

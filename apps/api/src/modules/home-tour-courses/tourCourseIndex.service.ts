@@ -1,3 +1,4 @@
+import { GANGWON_ONLY } from "../../serviceScope.js";
 import { UserFacingError } from "../../graphql/userFacingError.js";
 import { FESTIVAL_AREAS } from "../notifications/festivalRegions.js";
 import { findTourCourseRegions, getTourCourseSearchCircle, loadTourCourseBoundaries } from "./tourCourseRegions.js";
@@ -66,7 +67,7 @@ async function loadPage(areaCode: string, regionCode: string, page: number): Pro
 export async function getHomeTourCoursePage({ areaCode, sigunguCode, sigunguCodes, page }: CoursePageInput) {
   const regionCodes = [...new Set([...(sigunguCodes ?? []), ...(sigunguCode == null ? [] : [sigunguCode])])];
   const area = FESTIVAL_AREAS.find((candidate) => candidate.areaCode === areaCode);
-  if (!area || regionCodes.some((code) => !area.regions.some((region) => region[1] === code))) {
+  if (!area || (GANGWON_ONLY && areaCode !== "32") || regionCodes.some((code) => !area.regions.some((region) => region[1] === code))) {
     throw new UserFacingError("여행 코스 지역이 올바르지 않아요.");
   }
   if (!Number.isSafeInteger(page) || page < 1) {

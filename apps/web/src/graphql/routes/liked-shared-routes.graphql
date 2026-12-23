@@ -12,6 +12,7 @@ query LikedSharedRoutes {
         contentId
         contentTypeId
         title
+        imageUrl
         address
         categoryLabel
         categoryName

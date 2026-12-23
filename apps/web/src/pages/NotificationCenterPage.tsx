@@ -12,13 +12,12 @@ import {
   useQueryClient,
   type InfiniteData,
 } from "@tanstack/react-query";
-import { IoClose } from "react-icons/io5";
 import {
   useLocation,
   useNavigate,
   useSearchParams,
 } from "react-router-dom";
-import { MdNotificationsNone } from "react-icons/md";
+import { LuBell, LuX } from "react-icons/lu";
 import {
   notificationApi,
   NOTIFICATION_INBOX_FIRST_PAGE_QUERY_KEY,
@@ -26,7 +25,8 @@ import {
   NOTIFICATION_INBOX_PAGE_SIZE,
   type NotificationInboxPageParam,
 } from "@/api/notificationApi";
-import { AppLoadingCard } from "@/components/feedback/AppLoadingOverlay";
+import AppStatusIcon from "@/components/feedback/AppStatusIcon";
+import EmptyState from "@/components/feedback/EmptyState";
 import FestivalNotificationItem from "@/features/notifications/components/FestivalNotificationItem";
 import ScheduleNotificationItem from "@/features/notifications/components/ScheduleNotificationItem";
 import {
@@ -309,7 +309,7 @@ function NotificationCenterPage() {
           {[0, 1, 2].map((item) => (
             <div
               key={item}
-              className="h-44 animate-pulse rounded-lg border border-brand-100 bg-white dark:border-brand-400/25 dark:bg-[#071f1d]"
+              className="h-28 motion-safe:animate-pulse rounded-lg bg-brand-100/60 dark:bg-[#071f1d]"
             />
           ))}
         </section>
@@ -320,9 +320,9 @@ function NotificationCenterPage() {
       return (
         <section className="flex h-full min-h-72 flex-col items-center justify-center px-6 text-center">
           <span className="flex size-14 items-center justify-center rounded-full bg-rose-50 text-3xl text-rose-500 dark:bg-rose-400/15 dark:text-rose-200">
-            <MdNotificationsNone />
+            <LuBell />
           </span>
-          <h2 className="mt-4 text-base font-black text-slate-900 dark:text-white">
+          <h2 className="mt-4 text-lg font-semibold text-slate-900 dark:text-white">
             {text.notifications.loadError}
           </h2>
           <button
@@ -338,20 +338,18 @@ function NotificationCenterPage() {
 
     if (orderedItems.length === 0 && !hasNextPage && !isFetchingNextPage) {
       return (
-        <section className="flex h-full min-h-72 flex-col justify-center">
-          <AppLoadingCard
+        <section className="flex min-h-full flex-col">
+          <EmptyState
+            icon={LuBell}
             title={text.notifications.emptyTitle}
             description={text.notifications.emptyDescription}
-            animation="empty"
-            compact
-            className="shadow-sm"
           />
         </section>
       );
     }
 
     return (
-      <section className="space-y-3 px-px">
+      <section className="divide-y divide-brand-900/10 dark:divide-brand-400/20">
         {orderedItems.map((item) =>
           item.type === "FESTIVAL_SUMMARY" ? (
             <FestivalNotificationItem
@@ -378,7 +376,7 @@ function NotificationCenterPage() {
             aria-busy="true"
             className="flex justify-center py-3"
           >
-            <span className="size-5 animate-spin rounded-full border-2 border-brand-100 border-t-brand-600 dark:border-brand-400/20 dark:border-t-brand-200" />
+            <AppStatusIcon compact />
           </div>
         ) : null}
 
@@ -389,7 +387,7 @@ function NotificationCenterPage() {
               type="button"
               onClick={() => void fetchNextPage()}
               disabled={isFetchingNextPage}
-              className="mt-3 rounded-full bg-rose-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-rose-700 disabled:cursor-wait disabled:opacity-60"
+              className="mt-3 rounded-full bg-rose-600 px-4 py-2 text-[13px] font-medium text-white transition hover:bg-rose-700 disabled:cursor-wait disabled:opacity-60"
             >
               {text.common.retry}
             </button>
@@ -404,38 +402,26 @@ function NotificationCenterPage() {
       role="dialog"
       aria-modal="true"
       aria-labelledby="notification-center-title"
-      className={`full-page-popup-enter fixed inset-0 ${UI_LAYER_CLASS.searchOverlay} bg-slate-50 text-slate-900 dark:bg-[#071718] dark:text-slate-100`}
+      className={`full-page-popup-enter fixed inset-0 ${UI_LAYER_CLASS.searchOverlay} bg-paper text-slate-900 dark:bg-slate-950 dark:text-slate-100`}
     >
-      <div className="flex h-full flex-col">
-        <header className="border-b border-slate-200 bg-white/95 px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] shadow-sm backdrop-blur dark:border-brand-400/20 dark:bg-[#0b211f]/95">
-          <div className="flex items-center gap-2">
-            <div className="flex h-12 min-w-0 flex-1 items-center px-2">
-              <div className="min-w-0">
-                <h1
-                  id="notification-center-title"
-                  className="truncate text-lg font-black text-slate-900 dark:text-white"
-                >
-                  {text.notifications.title}
-                </h1>
-                <p className="mt-0.5 truncate text-xs font-semibold text-slate-500 dark:text-slate-300">
-                  {text.notifications.description}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              aria-label={text.notifications.close}
-              onClick={handleClose}
-              className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-xl text-slate-500 shadow-[0_8px_18px_rgba(15,23,42,0.06)] transition hover:bg-slate-50 hover:text-slate-700 dark:border-brand-400/25 dark:bg-slate-950/60 dark:text-slate-200 dark:shadow-[0_10px_24px_rgba(0,0,0,0.22)] dark:hover:bg-[#102a27]"
-            >
-              <IoClose />
-            </button>
-          </div>
+      <div className="mx-auto flex h-full max-w-md flex-col">
+        <header className="flex items-center justify-between gap-2 border-b border-brand-900/10 pl-5 pr-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] dark:border-brand-400/20">
+          <h1 id="notification-center-title" className="text-2xl font-bold">
+            {text.notifications.title}
+          </h1>
+          <button
+            type="button"
+            aria-label={text.notifications.close}
+            onClick={handleClose}
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-2xl text-brand-700 hover:bg-brand-100 dark:text-brand-200 dark:hover:bg-brand-400/10"
+          >
+            <LuX aria-hidden="true" />
+          </button>
         </header>
 
         <div
           ref={inboxScrollRef}
-          className="scrollbar-hide min-h-0 flex-1 overflow-y-auto bg-slate-50 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 dark:bg-[#071718]"
+          className="scrollbar-hide min-h-0 flex-1 overflow-y-auto px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3"
         >
           {renderInboxContent()}
         </div>

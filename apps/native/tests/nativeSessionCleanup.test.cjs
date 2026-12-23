@@ -53,6 +53,9 @@ function createCleanupHarness() {
   vm.runInNewContext(cleanupCode, {
     exports,
     require: (specifier) => {
+      if (specifier === "@/webview/bridge/videoBridge") {
+        return { clearNativeVideoTransfer: () => events.push("clear-video") };
+      }
       if (specifier === "@/auth/nativeAuthStorage") {
         return {
           clearNativeSessionCleanupPending: async () => {
@@ -125,7 +128,7 @@ test("유효한 세션이고 미완료 표식이 없으면 위치 감시를 유�
     await harness.exports.reconcileNativeSessionCleanup(true),
     false
   );
-  assert.deepEqual(harness.events, []);
+  assert.deepEqual(harness.events, ["clear-video"]);
 });
 
 test("세션 정리는 표식·위치 감시·인증·표식 순서로 처리한다", async () => {
@@ -134,6 +137,7 @@ test("세션 정리는 표식·위치 감시·인증·표식 순서로 처리한
   await harness.exports.clearNativeSessionForAccountChange();
 
   assert.deepEqual(harness.events, [
+    "clear-video",
     `set:${CLEANUP_KEY}`,
     "clear-route-targets",
     "clear-festival-notifications",
@@ -164,6 +168,7 @@ test("위치 감시 해제 도중 실패하면 표식을 남기고 다음 부팅
     true
   );
   assert.deepEqual(harness.events, [
+    "clear-video",
     `set:${CLEANUP_KEY}`,
     "clear-route-targets",
     "clear-festival-notifications",

@@ -5,6 +5,9 @@ import { createServer } from "vite";
 
 let server;
 let cards;
+let renderer;
+let layout;
+const styles = ["magazine", "film", "polaroid", "postcard"];
 
 before(async () => {
   server = await createServer({
@@ -15,6 +18,8 @@ before(async () => {
     server: { middlewareMode: true, hmr: false, ws: false },
     optimizeDeps: { noDiscovery: true, include: [] },
   });
+  renderer = await server.ssrLoadModule("/src/features/my-route/services/travelCardRenderer.ts");
+  layout = await server.ssrLoadModule("/src/features/my-route/utils/travelCardPhotoLayout.ts");
   cards = await server.ssrLoadModule("/src/features/my-route/models/travelCard.ts");
 });
 
@@ -39,6 +44,8 @@ test("여러 DAY의 실제 방문 사진을 순서대로 대표 카드 한 장�
   const original = structuredClone(route);
   const draft = cards.createTravelCardDraft(route, "ko");
   assert.equal(draft.routeId, "trip-1");
+  assert.equal(draft.style, "magazine");
+  assert.equal(draft.background, "paper");
   assert.deepEqual(draft.photos.map(photo => photo.id), ["a", "b", "c", "d"]);
   assert.deepEqual(draft.candidates.map(photo => photo.id), ["a", "b", "c", "d"]);
   assert.equal(draft.title, "나의 여행 기록");
@@ -79,5 +86,77 @@ test("날짜가 없거나 잘못된 이전 여행은 날짜를 만들어 내지 
     const draft = cards.createTravelCardDraft(route, "ko");
     assert.equal(draft.dateLabel, "");
     assert.equal(draft.photos.length, 4);
+  }
+});
+
+test("스타일을 생략하면 기존 매거진의 대표 사진과 전체 보기 여백을 유지한다", () => {
+  const frames = renderer.getTravelCardPhotoFrames;
+  assert.deepEqual(frames(4), frames(4, "magazine"));
+  assert.deepEqual(frames(4)[0], { x: 54, y: 54, width: 972, height: 580 });
+  assert.deepEqual(frames(1)[0], { x: 54, y: 54, width: 972, height: 906 });
+  assert.equal(layout.TRAVEL_CARD_PHOTO_BACKGROUND, "#fffcf5");
+});
+
+test("모든 스타일에서 1~4장의 프레임이 겹치지 않고 제목 위에 배치된다", () => {
+  for (const style of styles) {
+    assert.deepEqual(renderer.getTravelCardPhotoFrames(0, style), []);
+    for (let count = 1; count <= 4; count++) {
+      const frames = renderer.getTravelCardPhotoFrames(count, style);
+      assert.equal(frames.length, count);
+      frames.forEach(({ x, y, width, height }, index) => {
+        assert.ok([x, y, width, height].every(Number.isInteger));
+        assert.ok(x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= 1080 && y + height <= 976);
+        for (const other of frames.slice(0, index)) {
+          assert.ok(x >= other.x + other.width || x + width <= other.x || y >= other.y + other.height || y + height <= other.y);
+        }
+      });
+    }
+  }
+});
+
+test("스타일·배경이 바뀌어도 PNG는 크롭과 같은 좌표·배율로 사진을 그린다", async t => {
+  const draws = [];
+  const papers = new Set();
+  const context = {
+    measureText: text => ({ width: text.length * 20 }),
+    fillRect(x, y, w, h) {
+      if (w === 1080 && h === 1350) papers.add(this.fillStyle);
+    },
+    drawImage: (_, ...rect) => draws.push(rect),
+  };
+  for (const method of "save restore beginPath closePath moveTo lineTo stroke fill rect clip arc translate rotate fillText strokeRect setLineDash bezierCurveTo".split(" ")) {
+    context[method] = () => {};
+  }
+  const canvas = { getContext: () => context, toDataURL: () => "data:image/png,card" };
+  const { document, Image } = globalThis;
+  t.after(() => {
+    if (document === undefined) delete globalThis.document;
+    else globalThis.document = document;
+    if (Image === undefined) delete globalThis.Image;
+    else globalThis.Image = Image;
+  });
+  globalThis.document = { fonts: { load: async () => [] }, createElement: () => canvas };
+  globalThis.Image = class {
+    naturalWidth = 1200;
+    naturalHeight = 800;
+    async decode() {}
+  };
+  const draft = cards.createTravelCardDraft(makeRoute(), "ko");
+  const photos = draft.photos.map((photo, index) => ({
+    ...photo, url: "data:image/png,test", focal: { x: 0.2, y: 0.8 }, zoom: [0, 1, 2, 3][index],
+  }));
+  for (const style of styles) {
+    papers.clear();
+    for (const background of ["paper", "sea", "forest", "sunset"]) {
+      draws.length = 0;
+      const card = await renderer.renderTravelCard({ ...draft, photos, style, background, caption: "A day in 강릉" });
+      assert.deepEqual(card.errors, {});
+      const expected = renderer.getTravelCardPhotoFrames(4, style).map((frame, index) => {
+        const crop = layout.getTravelCardPhotoLayout({ width: 1200, height: 800 }, frame, photos[index]);
+        return [frame.x + crop.x, frame.y + crop.y, crop.width, crop.height];
+      });
+      assert.deepEqual(draws, expected);
+    }
+    assert.equal(papers.size, 4);
   }
 });

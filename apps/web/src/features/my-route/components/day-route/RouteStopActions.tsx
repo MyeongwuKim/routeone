@@ -6,13 +6,13 @@
  * 사진 유무에 따라 같은 자리의 버튼만 바꾸고 GPS 테스트는 별도 줄에 표시한다.
  */
 import {
-  MdGpsFixed,
-  MdHourglassTop,
-  MdImage,
-  MdLockOutline,
-  MdMap,
-  MdPublic,
-} from "react-icons/md";
+  LuCrosshair,
+  LuHourglass,
+  LuImage,
+  LuLock,
+  LuMap,
+  LuGlobe,
+} from "react-icons/lu";
 import { useUiText } from "@/lib/uiText";
 
 export type RouteStopPhotoAction = {
@@ -51,7 +51,7 @@ function RouteStopActions({
 }: RouteStopActionsProps) {
   const text = useUiText();
   const actionClass =
-    "inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-xs font-black transition active:scale-[0.99] disabled:opacity-50";
+    "inline-flex min-h-12 min-w-0 items-center justify-center gap-1.5 rounded-2xl px-2 py-2 text-sm font-bold motion-safe:transition motion-safe:active:scale-[0.99] disabled:opacity-50";
 
   return (
     <div className="mt-3 space-y-2">
@@ -65,12 +65,12 @@ function RouteStopActions({
               event.stopPropagation();
               photoAction.onClick();
             }}
-            className={`${actionClass} border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-100`}
+            className={`${actionClass} text-brand-800 hover:bg-brand-100/50 dark:text-brand-100 dark:hover:bg-white/10`}
           >
             {isPhotoSaving ? (
-              <span className="size-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent" />
+              <span className="size-4 shrink-0 motion-safe:animate-spin rounded-full border-2 border-current border-t-transparent" />
             ) : photoAction.photoUrl ? (
-              <span className="relative size-5 shrink-0 rounded-md bg-white ring-1 ring-white/80">
+              <span className="relative size-8 shrink-0 rounded-md bg-white ring-1 ring-white/80">
                 <img
                   src={photoAction.photoUrl}
                   alt=""
@@ -86,7 +86,7 @@ function RouteStopActions({
                           ? text.dayRoute.photoPendingReview
                           : text.dayRoute.photoPrivate
                     }
-                    className={`absolute -bottom-0.5 -right-0.5 flex size-3 items-center justify-center rounded-full text-[8px] text-white ring-1 ring-white dark:ring-[#0b211f] ${
+                    className={`absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full text-xs text-white ring-1 ring-white dark:ring-[#0b211f] ${
                       photoAction.publicationStatus === "public"
                         ? "bg-emerald-700"
                         : photoAction.publicationStatus === "pending"
@@ -95,19 +95,19 @@ function RouteStopActions({
                     }`}
                   >
                     {photoAction.publicationStatus === "public" ? (
-                      <MdPublic />
+                      <LuGlobe />
                     ) : photoAction.publicationStatus === "pending" ? (
-                      <MdHourglassTop />
+                      <LuHourglass />
                     ) : (
-                      <MdLockOutline />
+                      <LuLock />
                     )}
                   </span>
                 ) : null}
               </span>
             ) : (
-              <MdImage className="shrink-0 text-base" />
+              <LuImage className="shrink-0 text-base" />
             )}
-            <span className="min-w-0 break-keep">{photoAction.label}</span>
+            <span className="min-w-0 break-keep [overflow-wrap:anywhere]">{photoAction.label}</span>
           </button>
         ) : null}
         <button
@@ -119,12 +119,12 @@ function RouteStopActions({
           }}
           className={`${actionClass} ${
             isActiveDestination
-              ? "border-brand-600 bg-brand-600 text-white shadow-sm"
-              : "border-brand-200 bg-brand-50 text-brand-700 dark:border-brand-400/30 dark:bg-brand-400/10 dark:text-brand-100"
+              ? "bg-brand-800 text-white"
+              : "bg-brand-100/60 text-brand-800 dark:bg-brand-400/15 dark:text-brand-100"
           }`}
         >
-          <MdMap className="shrink-0 text-base" />
-          <span className="min-w-0 break-keep">{text.dayRoute.placeDirections}</span>
+          <LuMap className="shrink-0 text-base" />
+          <span className="min-w-0 break-keep [overflow-wrap:anywhere]">{text.dayRoute.placeDirections}</span>
         </button>
       </div>
       {onOpenGpsTest ? (
@@ -136,13 +136,13 @@ function RouteStopActions({
               event.stopPropagation();
               onOpenGpsTest();
             }}
-            className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[11px] font-black ring-1 transition active:scale-95 ${
+            className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 min-h-11 text-[13px] font-bold ring-1 motion-safe:transition motion-safe:active:scale-95 ${
               isGpsTestLocationActive
                 ? "bg-violet-600 text-white ring-violet-600"
                 : "bg-violet-50 text-violet-700 ring-violet-200 dark:bg-violet-400/10 dark:text-violet-100 dark:ring-violet-400/30"
             }`}
           >
-            <MdGpsFixed className="text-sm" />
+            <LuCrosshair className="text-sm" />
             {isGpsTestLocationActive
               ? text.dayRoute.gpsTestActiveButton
               : text.dayRoute.gpsTestButton}

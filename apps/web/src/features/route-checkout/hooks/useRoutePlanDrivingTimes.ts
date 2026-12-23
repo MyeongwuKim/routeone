@@ -1,4 +1,5 @@
 /** 일정의 출발지→첫 장소와 장소 간 자동차 이동시간을 조회해 DAY별 시간 계산에 제공한다. */
+import { closedVisitCount, drivingAlternative, mealConflicts } from "../utils/routeDrivingReview";
 import { useMemo } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { fetchDrivingRouteFromCurrentLocation } from "@/lib/naverDirectionsApi";
@@ -15,6 +16,7 @@ type RouteTravelSegment = {
 };
 
 type UseRoutePlanDrivingTimesOptions = {
+  allowReorder?: boolean;
 
   routePlan: PlannedRouteDay[];
 
@@ -129,11 +131,43 @@ function applyRouteTravelMinutes({
   });
 }
 
+// 순서 변경 전후의 실측값이 모두 있고 초과 시간과 영업시간 위반 건수가 늘지 않을 때만 새 순서를 채택한다.
+// 쿼리 캐시에는 장소 스냅샷을 저장하지 않고 순열과 구간 시간만 남긴다.
+async function resolveDrivingOrder(
+  day: PlannedRouteDay, segments: RouteTravelSegment[], start: number, end: number, auto: boolean
+) {
+  const minutes = await fetchRouteTravelMinutes(segments);
+  const original = { order: day.items.map((_, i) => i), minutes };
+  if (!auto || minutes.includes(null)) return original;
+  const resolve = (target: PlannedRouteDay, legs: RouteTravelSegment[], times: Array<number | null>) =>
+    applyRouteTravelMinutes({ routePlan: [target], segments: legs, resolvedTravelMinutes: times,
+      dailyStartMinutes: start, dailyEndMinutes: end })[0];
+  const measured = resolve(day, segments, minutes);
+  const other = drivingAlternative(measured, start, end);
+  if (!other) return original;
+
+  const key = ({ from, to }: RouteTravelSegment) => [from.lat, from.lng, to.lat, to.lng].join(",");
+  const known = new Map(segments.map((leg, i) => [key(leg), minutes[i]]));
+  const legs = buildRouteTravelSegments([other]);
+  const missing = legs.filter((leg) => !known.has(key(leg)));
+  const extra = await fetchRouteTravelMinutes(missing);
+  if (extra.includes(null)) return original;
+  missing.forEach((leg, i) => known.set(key(leg), extra[i]));
+  const times = legs.map((leg) => known.get(key(leg))!);
+  const checked = resolve(other, legs, times);
+  const finish = (d: PlannedRouteDay) => d.items[d.items.length - 1].endMinutes;
+  if (finish(checked) > Math.max(end, finish(measured)) ||
+      closedVisitCount(checked) > closedVisitCount(measured) ||
+      mealConflicts(checked).length >= mealConflicts(measured).length) return original;
+  return { order: other.items.map((item) => day.items.findIndex((stop) => stop.id === item.id)), minutes: times };
+}
+
 /**
  * 좌표가 있는 구간을 DAY와 itemIndex로 구분해 Query로 조회하고 분 단위로 변환한다.
  * 개별 구간 실패는 null로 남겨 다른 구간 계산을 유지하며, 조회 결과로 각 DAY의 도착·종료 시각을 다시 계산한다.
  */
 export function useRoutePlanDrivingTimes({
+  allowReorder = false,
   routePlan,
   dailyStartMinutes,
   dailyEndMinutes,
@@ -147,6 +181,10 @@ export function useRoutePlanDrivingTimes({
       queryKey: [
         "route-checkout-day-driving-times",
         routePlan[index].day,
+        allowReorder ? [routePlan[index].date, dailyStartMinutes, dailyEndMinutes, routePlan[index].items.map(
+          ({ id, place, stayMinutes }) => [id, place.contentTypeId, place.contentTypeLabel, stayMinutes,
+            place.operatingHours, place.restDate]
+        )] : null,
         segments.map((segment) => [
           segment.from.lat,
           segment.from.lng,
@@ -154,23 +192,25 @@ export function useRoutePlanDrivingTimes({
           segment.to.lng,
         ]),
       ],
-      queryFn: () => fetchRouteTravelMinutes(segments),
+      queryFn: () => resolveDrivingOrder(routePlan[index], segments, dailyStartMinutes, dailyEndMinutes, allowReorder),
       enabled: segments.length > 0,
       staleTime: 1000 * 60 * 5,
       gcTime: 1000 * 60 * 30,
       retry: false,
     })),
   });
-  const resolvedRoutePlan = routePlan.flatMap((day, index) =>
-    applyRouteTravelMinutes({
-      routePlan: [day],
-      segments: segmentsByDay[index],
-      resolvedTravelMinutes:
-        travelMinutesQueries[index].data ?? EMPTY_TRAVEL_MINUTES,
+  const resolvedRoutePlan = routePlan.flatMap((day, index) => {
+    const data = travelMinutesQueries[index].data;
+    const ordered = data && allowReorder
+      ? { ...day, items: data.order.map((i) => day.items[i]) } : day;
+    return applyRouteTravelMinutes({
+      routePlan: [ordered],
+      segments: buildRouteTravelSegments([ordered]),
+      resolvedTravelMinutes: data?.minutes ?? EMPTY_TRAVEL_MINUTES,
       dailyStartMinutes,
       dailyEndMinutes,
-    })
-  );
+    });
+  });
   const loadingDayNumbers = routePlan.flatMap((day, index) =>
     segmentsByDay[index].length > 0 && travelMinutesQueries[index].isPending
       ? [day.day]
@@ -178,7 +218,7 @@ export function useRoutePlanDrivingTimes({
   );
   const fallbackDayNumbers = routePlan.flatMap((day, index) =>
     travelMinutesQueries[index].isError ||
-    travelMinutesQueries[index].data?.some((minutes) => minutes == null)
+    travelMinutesQueries[index].data?.minutes.some((minutes) => minutes == null)
       ? [day.day]
       : []
   );

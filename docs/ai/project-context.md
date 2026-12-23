@@ -7,8 +7,8 @@
 | 웹 라우팅과 탭 | `apps/web/src/router/AppRouter.tsx`, `apps/web/src/layouts/BottomTabLayout.tsx` |
 | `/home` 추천 코스 | `apps/web/src/pages/HomeRecommendationPage.tsx`, `apps/web/src/features/home/recommendations/` |
 | `/home/map` 장소 탐색 | `apps/web/src/pages/HomePage.tsx`, `apps/web/src/features/home/map/`, `apps/web/src/features/home/components/HomePlaceList.tsx` |
-| `/home/language` 언어 선택 | `apps/web/src/pages/LanguageSettingsPage.tsx`, `apps/web/src/stores/appLanguageStore.ts` |
-| 일정 만들기·`/my-route`·`/shared-route`·루트 기록과 찜 | [일정과 루트](route-flows.md) |
+| `/home/language`·`/me/language` 언어 선택 | `apps/web/src/pages/LanguageSettingsPage.tsx`, `apps/web/src/stores/appLanguageStore.ts` |
+| 일정 만들기·`/my-route` 내 여행·`/shared-route` 둘러보기·여행 기록과 좋아요한 여행 | [일정과 루트](route-flows.md) |
 | `/me` 내 정보, `/login`, `/notifications`, 계정과 지역 설정 | [계정과 앱 공통 기능](account-platform-flows.md#인증과-내-정보) |
 | 방문 사진, 사용자 차단, 콘텐츠 신고 | [계정과 앱 공통 기능](account-platform-flows.md#사진-신고-차단) |
 | API 서버와 추천 코스 | `apps/api/src/server.ts`, `apps/api/src/modules/home-tour-courses/` |
@@ -17,18 +17,26 @@
 
 웹 기능은 대체로 `pages` → `features`·`stores` → `api`·`graphql`로 이어진다. 서버 요청의 공통 처리는 `apps/web/src/lib/graphqlClient.ts`, Fastify 진입은 `apps/api/src/app.ts`, GraphQL 계약과 로그인 사용자 연결은 `apps/api/src/schema.ts`와 `apps/api/src/context.ts`에서 확인한다. 영속 모델은 `apps/api/prisma/schema.prisma`의 MongoDB 모델이 기준이다. 도메인 규칙은 `apps/api/src/modules/`에서 해당 resolver가 위임하는 서비스를 찾는다.
 
-공통 탭 높이와 본문 여백은 `BottomTabLayout.tsx`, 탭 제목은 `components/layout/RoutePageHeader.tsx`, 색상과 포커스 표시는 `index.css`에서 맞춘다. 한국어 안내는 해요체와 “해 주세요”를 사용하고, 자동 일정은 “루트”, 관광공사 원본은 “코스”로 구분한다. 짧은 버튼은 한 줄을 유지하고, 목록의 긴 제목은 생략하되 원문을 접근 가능한 이름이나 상세 화면에 남긴다. 반응형 변경은 390×844와 1440×900에서 확인한다.
+공통 탭 높이와 본문 여백은 `BottomTabLayout.tsx`, 내 여행과 둘러보기 제목은 `components/layout/RoutePageHeader.tsx`, 마이 제목은 `pages/MyInfoPage.tsx`, 웹 기본 글꼴(Pretendard)과 색상, 포커스 표시는 `index.css`에서 맞춘다. 라이트 모드의 기본 화면 배경은 `bg-paper`(#FFFEFA), 옅은 선택 영역은 `bg-brand-50`을 사용한다. 목록이 비었을 때는 `components/feedback/EmptyState.tsx`를 제목과 필터 아래의 목록 영역에 배치한다. 로딩과 오류는 별도로 처리한다. 한국어 안내는 해요체와 “해 주세요”를 사용하고, 자동 일정은 “루트”, 관광공사 원본은 “코스”로 구분한다. 짧은 버튼은 한 줄을 유지하고, 목록의 긴 제목은 생략하되 원문을 접근 가능한 이름이나 상세 화면에 남긴다. 반응형 변경은 390×844와 1440×900에서 확인한다.
 
 ## 추천 코스와 지도
+
+- 웹과 API는 `apps/api/src/serviceScope.ts`의 `SERVICE_SCOPE`를 함께 읽는다. 기본값 `"gangwon"`은 강원 18개 시군을 열고 `"all"`은 등록된 16개 시도를 연다. 변경 시 API와 웹을 함께 다시 빌드하고 앱의 WebView 번들도 갱신한다. 웹 `data/serviceAreas.ts`에서 선택지는 `SERVICE_AREA_LIST`, 과거 여행의 지역명 복원은 `REGISTERED_AREAS`를 사용한다.
+- 홈에서 `GangwonRegionPicker.tsx`는 `gangwonMapPaths.ts`의 표시용 지도와 목록으로 시군을 선택한다. 추천 방문지는 행정 코드, 관광공사 지역 코드, 좌표 경계 순서로 강원 여부를 확인한다. 지도 관광지의 강원 시군 조회는 `apps/web/src/lib/visitKoreaTourApi.ts`에서 법정동 코드를 사용한다.
+- 홈 표지 선택은 `HomeRecommendationPage.tsx`, 앞뒤 카드 표시와 가로 제스처는 `HomeCourseStack.tsx`가 담당한다. 표지 위에서 세로로 스크롤한 뒤 상세를 열고 돌아오면 같은 카드와 위치가 유지되어야 한다.
 
 - `useHomeRecommendations.ts`는 선택 지역의 코스 목록을 API의 `homeTourCourses` GraphQL 쿼리로 받는다. API의 `tourCourseSource.ts`는 관광공사 코스 원본을 조회할 때 `VISITKOREA_SERVICE_KEY` 또는 `TOUR_API_SERVICE_KEY`를 사용한다.
 - 배포 API에는 위 서버용 키 중 하나가 필요하다. 로컬은 키가 없으면 웹 `.env`의 `VITE_VISITKOREA_SERVICE_KEY`를 보완해 읽지만 `NODE_ENV=production`에서는 읽지 않는다. 추천 조회 실패는 서버 로그의 `Tour course source` 오류를 확인한다. `service key is missing`은 키 설정 누락, `request failed`는 요청 예외이며 허용된 연결·DNS·TLS 오류 코드를 함께 남긴다. HTTP 오류는 상태 코드가, 비정상 응답은 `invalid response`가 표시된다. 원본 오류 메시지와 키가 포함된 URL은 남기지 않는다.
 - 코스 원본은 선택 시·도 또는 시·군·구의 경계를 감싸는 원을 계산하고 locationBasedList2에서 요청 페이지 50개만 조회한다. 원 안의 인접 지역 코스는 대표 좌표와 행정 경계를 비교해 제외한다. 여러 시·군·구 선택 시 각 지역 페이지를 병합하고 중복 ID를 제거한다. 지역·페이지별 성공 결과를 메모리에 1시간 저장하며 동시 요청을 공유하고 갱신 실패 시 이전 결과를 유지한다. totalCount는 원형 조회의 후보 수이며 hasNextPage는 원본의 다음 페이지 존재 여부를 나타낸다. 서버 기동 시 전국 목록 수집은 하지 않는다. 한 지역 페이지의 재시도 제한은 총 10초, 시도별 4초다.
 - 웹의 `visitKoreaTourApi.ts`는 TourAPI의 `detailInfo2`에서 방문 순서와 방문지별 설명, `detailCommon2`에서 전체 소개와 개별 장소 상세, `detailIntro2`에서 거리·시간·테마를 조회한다. `homeRecommendations.ts`는 방문지 전체를 지도에 연결할 수 있는 코스만 표시한다. 코스가 안 보이면 목록 응답, 방문지 ID와 상세 응답, 조회 오류를 따로 확인한다.
-- `HomeRecommendedCourseCard.tsx`는 목록 높이를 유지한 채 `HomeCourseDetailsDialog.tsx`를 센터 팝업으로 연다. 팝업에 코스 소개·방문 순서·방문지별 설명과 고정된 일정 시작 버튼을 표시한다. 장소 상세나 안내를 열 때는 코스 팝업을 잠시 숨기고, 닫으면 `useHomeCourseDialog.ts`가 읽던 스크롤과 방문지 버튼 포커스를 복원한다.
+- 홈에서 코스를 선택하면 목록을 유지하고 `HomeCourseDetailsDialog.tsx`를 전체 화면 상세 페이지로 연다. URL의 `course`와 `coursePage`로 새로고침 후에도 해당 코스를 찾는다. `HomeCourseRouteMap.tsx`와 `useHomeCourseMap.ts`는 상세가 화면에 가까워질 때 네이버 지도를 준비한다. 방문 순서를 직선으로 표시하며 타일이나 좌표 변환이 준비되지 않으면 위치 개략도를 유지한다. 장소 상세를 닫으면 `useHomeCourseDialog.ts`가 읽던 스크롤과 포커스를 복원한다.
 - 언어 선택은 홈에서 로그인 없이 가능하다. 코스 제목·소개와 방문지별 설명은 `apps/web/src/hooks/useTourCourseLocalization.ts`를, 방문지 이름·주소는 `apps/web/src/lib/placeLocalization.ts`와 API의 `apps/api/src/modules/places/placeLocalization.service.ts`를 먼저 확인한다.
 - 지원 지역 판정은 `apps/web/src/features/home/map/serviceRegionSelection.ts`를 확인한다. 경계 JSON은 웹 `apps/web/public/service-region-boundary.json`과 API `apps/api/src/assets/service-region-boundary.json`에 각각 있다. API의 빌드 단계는 API 소스 내부 파일을 `dist/assets`로 복사한다. `apps/api`만 빌드 소스로 사용할 때도 이 파일을 읽을 수 있어야 한다.
+- 장소 상세의 반려동물·영유아 정보는 `usePlaceSheetData.ts`에서 소개 정보와 별도로 `detailPetTour2`, `detailInfo2`를 조회한다. `visitKoreaTourApi.ts`와 `placeSheetModel.ts`에서 시설 유무와 동반 조건을 구분한다. `PlaceVisitInfo.tsx`는 이용 시간·반려동물·영유아 세 칸을 유지하고 빈 응답은 정보 없음, 요청 중은 확인 중, 실패는 재시도로 구분한다. 상충하는 동반 안내와 부가 조회 실패는 `apps/web/tests/placeVisitNotes.test.mjs`에서 확인한다.
+- `features/home/homePublicCache.ts`는 공개 관광지, 축제, 추천 첫 페이지, 열어 본 코스의 방문지만 IndexedDB에 저장한다. 서비스 범위와 조회 키별로 최대 24시간 이내의 응답을 복원하며 전체 보관 한도는 32건이다. 지도 타일과 계정 정보는 저장하지 않는다. 복원 시 원래 조회 시각을 유지해 관광지 12시간, 축제 6시간, 코스 1시간이 지나면 이전 내용을 보여 주면서 갱신한다. 축제는 현재 시군에 맞춰 표시할 때만 합친다.
+- 캐시 검증 시 같은 지역 재진입, 지역·언어 변경, 만료 후 갱신 실패와 수동 재시도, 정상 빈 응답 이후 재진입을 구분한다. `apps/web/tests/homeAttractionModel.test.mjs`와 `apps/web/tests/homeCourseMap.test.mjs`에서 복원 조건과 마커 배치를 확인한다.
 - 홈 지도 데이터의 조회·번역 Effect·캐시 갱신은 `features/home/useHomeAttractionData.ts`, 관광지·축제의 중복 제거·혼잡도 순위와 번역 결과 병합은 React에 의존하지 않는 `homeAttractionModel.ts`에서 확인한다. `apps/web/tests/homeAttractionModel.test.mjs`는 원문·이미지 보존과 순위 규칙을 검증한다.
+- `HomePage.tsx`에서 지도 목록과 장소 검색 결과의 표시 데이터를 함께 만든다. 지도 검색은 장바구니를 변경하고 일정 편집에서 연 검색은 선택한 구간에 장소를 추가한다.
 - 장소 상세 길찾기는 현재 자동차만 노출한다. `apps/web/src/features/walking/walkingCoverage.ts`의 `WALKING_DIRECTIONS_ENABLED`는 `false`이며, 별도 도보 버튼·이동수단 선택을 숨기고 남아 있는 도보 선택도 `PlaceBottomSheet.tsx`에서 자동차 기준으로 바꿔 조회·표시한다. 도보 데이터가 서비스 지역 전체를 지원하지 않아 일시 중지한 상태다.
 - 길찾기 조회는 `apps/web/src/features/place-sheet/hooks/usePlaceSheetData.ts`, 보관 중인 도보 범위와 경로 계산은 `apps/web/src/features/walking/`에서 확인한다. GPS 좌표를 얻는 동작, 서비스 지역 판정, 도보 데이터 지원 범위는 서로 다른 조건이다.
 - 도보 Worker는 인라인 번들로 실행하고, 강릉 보행로 JSON은 웹에서 필요할 때 조회한다. 네이티브의 `apps/native/scripts/sync-web-build.mjs`는 같은 JSON을 data: URL로 포함한다. Worker와 데이터 로딩을 바꾸면 `apps/web/tests/walkingRouting.test.mjs`와 `walkingNativeBundle.test.mjs`로 실제 경로 계산과 data: 모듈 패키징을 함께 확인한다.

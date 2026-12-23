@@ -11,6 +11,7 @@ import {
   formatRouteMapDate,
   getInitialStartPreviewLocation,
   getRouteDayKey,
+  getVisitedMapDay,
   getRouteSegmentDisplayColor,
   routeMapViewReducer,
   type RouteDisplayVariant,
@@ -58,10 +59,7 @@ export type SelectedRouteSegmentView = {
 } | null;
 
 function countRoutePlaces(routePlan: PlannedRouteDay[]) {
-  return routePlan.reduce(
-    (totalCount, routeDay) => totalCount + routeDay.items.length,
-    0
-  );
+  return new Set(routePlan.flatMap(day => day.items.map(item => item.place.id))).size;
 }
 
 function serializeRoutePoint(point: RouteMapPoint) {
@@ -167,6 +165,7 @@ export function usePlaceCartRouteMapPopup({
                 ? formatRouteMapDate(displayDay.date)
                 : text.dayRoute.placeCount(displayDay.items.length),
               day: displayDay,
+              completedItemIds,
             },
           ];
 
@@ -175,10 +174,10 @@ export function usePlaceCartRouteMapPopup({
         id: option.id,
         label: option.label,
         summary: option.summary,
-        day: createStartPreviewRouteDay(option.day),
+        day: createStartPreviewRouteDay(onRequestCheckout ? getVisitedMapDay(option) : option.day),
       }))
       .filter((option) => option.day.items.length > 0);
-  }, [createStartPreviewRouteDay, dayOptions, displayDay, displayDayKey, text]);
+  }, [completedItemIds, createStartPreviewRouteDay, dayOptions, displayDay, displayDayKey, onRequestCheckout, text]);
   const checkoutRoutePlan = useMemo(
     () => checkoutDayOptions.map((option) => option.day),
     [checkoutDayOptions]

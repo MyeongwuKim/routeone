@@ -22,7 +22,7 @@ function AccountAvatar({
 
   return (
     <span
-      className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand-100 font-black text-brand-700 ring-4 ring-white/80 dark:bg-brand-400/20 dark:text-brand-100 dark:ring-brand-950/40 ${className} ${textClassName}`}
+      className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand-100 font-semibold text-brand-700 dark:bg-brand-400/20 dark:text-brand-100 ${className} ${textClassName}`}
       aria-hidden="true"
     >
       {getAccountAvatarFallback(user, fallbackName)}

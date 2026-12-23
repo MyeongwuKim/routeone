@@ -1,0 +1,23 @@
+/* WebView와 넓은 화면 모두 실제 피드 너비에 맞춰 열 수를 정한다. */
+.shared-route-stories {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .shared-route-overview {
+    animation: shared-route-reveal 260ms cubic-bezier(.2, .8, .2, 1);
+  }
+
+  .shared-route-stories > article:nth-child(-n+3) {
+    animation: shared-route-reveal 240ms ease-out backwards;
+  }
+  .shared-route-stories > article:nth-child(2) { animation-delay: 50ms; }
+  .shared-route-stories > article:nth-child(3) { animation-delay: 100ms; }
+
+  @keyframes shared-route-reveal {
+    from {
+      opacity: .55;
+      transform: translateY(12px);
+    }
+  }
+}

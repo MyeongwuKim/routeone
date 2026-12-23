@@ -1,0 +1,30 @@
+/* 최초 진입에만 사진을 펼친다. 장소 상세에서 복귀할 때는 읽던 위치를 유지한다. */
+@media (prefers-reduced-motion: no-preference) {
+  .course-enter[open] {
+    animation: course-open 220ms ease-out;
+  }
+  .course-enter .course-photo {
+    animation: course-unfold 430ms cubic-bezier(.18,.74,.24,1);
+  }
+  .course-enter .course-photo img {
+    animation: course-settle 520ms cubic-bezier(.18,.74,.24,1);
+  }
+  .course-enter .course-copy {
+    animation: course-rise 360ms 65ms cubic-bezier(.18,.74,.24,1) backwards;
+  }
+  .course-enter .course-copy ol > li {
+    animation: course-rise 320ms ease-out backwards;
+  }
+}
+@keyframes course-open {
+  from { opacity: 0; }
+}
+@keyframes course-unfold {
+  from { transform: translateY(22px) scale(.915); border-radius: 22px; }
+}
+@keyframes course-settle {
+  from { transform: scale(1.09); }
+}
+@keyframes course-rise {
+  from { opacity: 0; transform: translateY(16px); }
+}

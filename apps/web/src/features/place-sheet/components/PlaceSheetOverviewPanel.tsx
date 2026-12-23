@@ -1,12 +1,15 @@
-
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
+import { LuMapPin } from "react-icons/lu";
 import { AppLoadingCard } from "@/components/feedback/AppLoadingOverlay";
 import PlaceResultCard from "@/components/place/PlaceResultCard";
 import { useTourCourseDescription } from "@/hooks/useTourCourseLocalization";
 import { localizePlaceCategoryLabel, type UiText } from "@/lib/uiText";
 import type { NearbyTouristPlace } from "@/lib/visitKoreaTourApi";
 import type { AppLanguage } from "@/stores/appLanguageStore";
-import type { MapSheetCourseStopDescription, MapSheetDirectionOrigin } from "@/stores/mapSheetStore";
+import type {
+  MapSheetCourseStopDescription,
+  MapSheetDirectionOrigin,
+} from "@/stores/mapSheetStore";
 import type { MapSheetPlace } from "@/types/place";
 import type { PlaceSheetData } from "../hooks/usePlaceSheetData";
 import {
@@ -16,6 +19,7 @@ import {
   type PlaceSheetCoordinates,
   type PlaceDirectionMode,
 } from "../placeSheetModel";
+import PlaceVisitInfo from "./PlaceVisitInfo";
 import PlaceDirectionsSection from "./PlaceDirectionsSection";
 import {
   NearbyPlacesSkeleton,
@@ -27,8 +31,8 @@ import {
 const PlaceTrendChart = lazy(() => import("./PlaceTrendChart"));
 
 type PlaceSheetOverviewPanelProps = {
-
   appLanguage: AppLanguage;
+  visitorPhotos: React.ReactNode;
 
   /** 추천 코스에서 전달한 방문지 설명. 일반 장소 상세에서는 비어 있다. */
   courseStopDescription: MapSheetCourseStopDescription | null;
@@ -53,19 +57,57 @@ type PlaceSheetOverviewPanelProps = {
   /** 개요 정보와 길찾기 도착지로 표시할 장소 */
   selectedPlace: MapSheetPlace;
 
+  directionsRef: React.RefObject<HTMLDivElement | null>;
   showDirections: boolean;
 
   text: UiText;
 };
 
+/** 실제 네 줄을 넘긴 소개문에만 펼치기를 제공한다. 화면 폭과 글꼴 변경도 반영한다. */
+function PlaceDescription({ value, text }: { value: string; text: UiText }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [long, setLong] = useState(false);
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const measure = () =>
+      setLong(node.scrollHeight > 4 * parseFloat(getComputedStyle(node).lineHeight) + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [value]);
+  return (
+    <>
+      <p
+        ref={ref}
+        className={`whitespace-pre-line break-words text-[15px] leading-7 text-slate-700 dark:text-slate-200 ${expanded ? "" : "line-clamp-4"}`}
+      >
+        {value}
+      </p>
+      {long && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+          className="min-h-11 text-sm font-bold text-brand-700 dark:text-brand-200"
+        >
+          {expanded ? text.placeSheet.collapseOverview : text.placeSheet.expandOverview}
+        </button>
+      )}
+    </>
+  );
+}
+
 function PlaceTrendChartFallback() {
   return (
-    <section className="rounded-3xl border border-brand-200 bg-white p-4 shadow-sm dark:border-brand-400/30 dark:bg-slate-900/70">
+    <section className="border-t border-brand-100 pt-5 dark:border-brand-400/20">
       <div className="mb-3 flex items-center justify-between gap-3">
         <SkeletonBar className="h-4 w-28" />
         <SkeletonBar className="h-8 w-32" />
       </div>
-      <div className="rounded-2xl border border-brand-100 bg-white px-3 py-3 dark:border-brand-400/25 dark:bg-slate-950/40">
+      <div className="py-2">
         <SkeletonBar className="h-44 w-full" rounded="rounded-xl" />
       </div>
       <SkeletonBar className="mt-3 h-3 w-3/4" />
@@ -75,6 +117,7 @@ function PlaceTrendChartFallback() {
 
 function PlaceSheetOverviewPanel({
   appLanguage,
+  visitorPhotos,
   courseStopDescription,
   routeMode,
   onRouteModeChange,
@@ -87,6 +130,7 @@ function PlaceSheetOverviewPanel({
   isVisible,
   onSelectNearbyPlace,
   selectedPlace,
+  directionsRef,
   showDirections,
   text,
 }: PlaceSheetOverviewPanelProps) {
@@ -100,9 +144,7 @@ function PlaceSheetOverviewPanel({
     concentrationTrendError,
     concentrationTrendPoints,
     detailInfoCenter,
-    detailOperatingHours,
     detailOverview,
-    detailRestDate,
     isConcentrationTrendLoading,
     isNearbyTouristLoading,
     isRouteLoading,
@@ -115,73 +157,43 @@ function PlaceSheetOverviewPanel({
     routeError,
     routePathPoints,
   } = data;
-
   return (
     <div
-      className={`px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 transition-all duration-200 ${
-        isVisible
-          ? "min-h-0 opacity-100"
-          : "pointer-events-none h-0 overflow-hidden opacity-0"
+      className={`px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-5 motion-safe:transition-opacity motion-safe:duration-200 ${
+        isVisible ? "min-h-0 opacity-100" : "pointer-events-none h-0 overflow-hidden opacity-0"
       }`}
     >
-      <div className="space-y-4">
+      <div className="space-y-6">
+        <PlaceVisitInfo key={selectedPlace.id} data={data} text={text} />
+        {detailInfoCenter && <PlaceInfoRow label={text.placeSheet.contact} value={detailInfoCenter} icon="call" />}
         {courseDescription.text ? (
-          <section className="rounded-3xl border border-brand-200/80 bg-white p-4 shadow-sm dark:border-brand-400/30 dark:bg-slate-900/70">
-            <h2 className="text-sm font-bold text-brand-700 dark:text-brand-200">{text.placeSheet.courseStopHeading}</h2>
-            <p lang={courseDescription.lang} className="mt-2 break-words text-sm leading-6 text-slate-700 dark:text-slate-200">
+          <section className="border-t border-brand-100 pt-5 dark:border-brand-400/20">
+            <h2 className="text-sm font-bold text-brand-700 dark:text-brand-200">
+              {text.placeSheet.courseStopHeading}
+            </h2>
+            <p
+              lang={courseDescription.lang}
+              className="mt-2 break-words text-sm leading-6 text-slate-700 dark:text-slate-200"
+            >
               {courseDescription.text}
             </p>
           </section>
         ) : null}
-        <div className="rounded-3xl border border-brand-200/80 bg-white px-4 py-4 shadow-sm dark:border-brand-400/30 dark:bg-slate-900/70">
-          <div className="mb-3 flex items-center justify-between">
-            <p className="font-trip text-sm text-brand-700">PLACE OVERVIEW</p>
-            <span className="rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-semibold text-brand-700 dark:bg-brand-400/15 dark:text-brand-200">
+        {!isSelectedPlaceDetailReady ? (
+          <OverviewSkeleton />
+        ) : detailOverview ? (
+          <div>
+            <h2 className="mb-2 text-lg font-bold text-brand-900 dark:text-brand-100">
               {text.placeSheet.detailTitle}
-            </span>
+            </h2>
+            <PlaceDescription key={selectedPlace.id} value={detailOverview} text={text} />
           </div>
-          {!isSelectedPlaceDetailReady ? (
-            <OverviewSkeleton />
-          ) : detailOverview ? (
-            <p className="whitespace-pre-line rounded-2xl border border-brand-100 bg-brand-50/45 px-3 py-3 text-sm leading-7 text-slate-700 dark:border-brand-400/25 dark:bg-slate-950/45 dark:text-slate-200">
-              {detailOverview}
-            </p>
-          ) : (
-            <div className="rounded-2xl border border-dashed border-brand-200 bg-white/75 px-3 py-4 text-center text-sm text-slate-500 dark:border-brand-400/30 dark:bg-slate-950/35 dark:text-slate-300">
-              {text.placeSheet.noOverview}
-            </div>
-          )}
-          {detailOperatingHours || detailRestDate || detailInfoCenter ? (
-            <div className="mt-3 grid gap-2">
-              <PlaceInfoRow
-                label={text.placeSheet.operatingHours}
-                value={detailOperatingHours}
-                icon="time"
-              />
-              <PlaceInfoRow
-                label={text.placeSheet.closedDays}
-                value={detailRestDate}
-                icon="calendar"
-              />
-              <PlaceInfoRow
-                label={text.placeSheet.contact}
-                value={detailInfoCenter}
-                icon="call"
-              />
-            </div>
-          ) : null}
-        </div>
+        ) : null}
 
-        <Suspense fallback={<PlaceTrendChartFallback />}>
-          <PlaceTrendChart
-            points={concentrationTrendPoints}
-            isLoading={isConcentrationTrendLoading}
-            errorMessage={concentrationTrendError}
-            isTouristAttraction={isTouristAttraction}
-          />
-        </Suspense>
+        {visitorPhotos}
 
         {showDirections ? (
+          <div ref={directionsRef} tabIndex={-1} className="outline-none">
           <PlaceDirectionsSection
             appLanguage={appLanguage}
             routeMode={routeMode}
@@ -200,14 +212,25 @@ function PlaceSheetOverviewPanel({
             selectedPlace={selectedPlace}
             text={text}
           />
+          </div>
         ) : null}
 
-        <section className="rounded-3xl border border-brand-200 bg-white p-4 shadow-sm dark:border-brand-400/30 dark:bg-slate-900/70">
-          <div className="mb-3 flex items-center justify-between">
-            <p className="font-trip text-sm text-brand-700">
+        <Suspense fallback={<PlaceTrendChartFallback />}>
+          <PlaceTrendChart
+            isDarkMode={isDarkMode}
+            points={concentrationTrendPoints}
+            isLoading={isConcentrationTrendLoading}
+            errorMessage={concentrationTrendError}
+            isTouristAttraction={isTouristAttraction}
+          />
+        </Suspense>
+
+        <section className="border-t border-brand-100 pt-5 dark:border-brand-400/20">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-lg font-bold text-brand-900 dark:text-brand-100">
               {text.placeSheet.nearbyTitle}
             </p>
-            <span className="rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-semibold text-brand-700 dark:bg-brand-400/15 dark:text-brand-200">
+            <span className="rounded-full bg-brand-100 px-2 py-0.5 text-xs font-semibold text-brand-700 dark:bg-brand-400/15 dark:text-brand-200">
               {text.placeSheet.nearbyBadge}
             </span>
           </div>
@@ -221,7 +244,7 @@ function PlaceSheetOverviewPanel({
                 const distanceLabel = formatNearbyDistance(place.distanceM);
                 const categoryLabel = localizePlaceCategoryLabel(
                   getNearbyPlaceCategoryLabel(place),
-                  text
+                  text,
                 );
                 const categoryIcon = getNearbyPlaceCategoryIcon(place);
 
@@ -248,13 +271,11 @@ function PlaceSheetOverviewPanel({
             <AppLoadingCard
               title={text.placeSheet.nearbyEmpty}
               animation="empty"
+              emptyIcon={LuMapPin}
               compact
-              className="shadow-sm"
             />
           )}
-          <p className="mt-3 text-xs leading-5 text-slate-500">
-            {text.placeSheet.nearbyFootnote}
-          </p>
+          <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">{text.placeSheet.nearbyFootnote}</p>
         </section>
       </div>
     </div>

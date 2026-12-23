@@ -10,6 +10,8 @@ import {
   createRouteEditorState,
   resolveRouteEditorSnapshot,
   routeEditorReducer,
+  routeEditDelta,
+  type RouteEditSnapshot,
   type RouteEditorAction,
   type RouteEditorState,
 } from "../models/routeResultEditorState";
@@ -22,10 +24,12 @@ import type {
 
 type UseRouteResultEditorParams = {
 
+  /** 편집 모드 밖에서 확정한 체류시간·출발지·장소 변경은 한 번에 적용한다. */
+  applyImmediately?: boolean;
   savedPlaces: SavedPlaceItem[];
   /** 편집 draft를 만들고 변경 여부를 비교할 기준 일정 */
   initialRoutePlan?: PlannedRouteDay[] | null;
-  /** 결과 단계를 떠나기 전의 적용 기준과 미적용 변경. 처음 마운트할 때만 복원한다. */
+  /** 결과 단계를 떠나기 전의 직전 적용본과 현재 적용본, 미적용 변경. 처음 마운트할 때만 복원한다. */
   initialEditorState?: RouteEditorState | null;
   /** 초기 복원 및 이후 편집 상태를 상위 일정 초안에 전달한다. 이동시간 조회 결과는 포함하지 않는다. */
   onEditorStateChange?: (state: RouteEditorState) => void;
@@ -65,6 +69,7 @@ function isSameStartLocation(
  */
 export function useRouteResultEditor({
   savedPlaces,
+  applyImmediately = false,
   initialRoutePlan = null,
   initialEditorState = null,
   onEditorStateChange,
@@ -80,10 +85,10 @@ export function useRouteResultEditor({
   const [editorState, dispatchEditor] = useReducer(routeEditorReducer, null, () =>
     createRouteEditorState(initialRoutePlan, initialEditorState)
   );
+  const { applied, draft, previous } = editorState;
   useEffect(() => {
     onEditorStateChange?.(editorState);
   }, [editorState, onEditorStateChange]);
-  const { applied, draft } = editorState;
   const dispatchWhenEditable = (action: RouteEditorAction) => {
     if (!isRouteSaveInFlight()) {
       dispatchEditor(action);
@@ -153,46 +158,45 @@ export function useRouteResultEditor({
     fallbackDayNumbers: routeTravelFallbackDays,
   } = useRoutePlanDrivingTimes({
     routePlan: estimatedRoutePlan,
+    allowReorder: !draft.routePlanOverride && !draft.manualInsertions.length && !initialRoutePlan,
     dailyStartMinutes,
     dailyEndMinutes,
   });
 
-  const appliedRoutePlan = useMemo(() => {
-    return resolveRouteEditorSnapshot(
-      {
-        stayOverrides: applied.stayOverrides,
-        manualInsertions: applied.manualInsertions,
-        removedPlaceIds: applied.removedPlaceIds,
-        routePlanOverride: applied.routePlanOverride,
-      },
-      {
-        savedPlaces,
-        travelStartDate,
-        tripDays,
-        dailyStartMinutes,
-        dailyEndMinutes,
-        tempo,
-        isScheduleValid,
-        currentLocation,
-      }
-    );
-  }, [
-    applied.manualInsertions,
-    applied.removedPlaceIds,
-    applied.routePlanOverride,
-    applied.stayOverrides,
-    dailyEndMinutes,
-    dailyStartMinutes,
-    isScheduleValid,
-    currentLocation,
-    savedPlaces,
-    tempo,
-    travelStartDate,
-    tripDays,
+  // 편집 중에는 마지막 적용본, 완료 후에는 실행 취소로 돌아갈 일정을 비교한다.
+  const comparison = isRouteEditDirty ? applied : previous;
+  const comparisonEstimate = useMemo(() => comparison
+    ? resolveRouteEditorSnapshot(comparison, {
+        savedPlaces, travelStartDate, tripDays, dailyStartMinutes,
+        dailyEndMinutes, tempo, isScheduleValid, currentLocation,
+      })
+    : [], [
+    comparison, savedPlaces, travelStartDate, tripDays, dailyStartMinutes,
+    dailyEndMinutes, tempo, isScheduleValid, currentLocation,
   ]);
+  // 수동 일정도 동일한 차량 이동시간 캐시를 사용해 추정치와 실측치가 섞이지 않게 한다.
+  const baseline = useRoutePlanDrivingTimes({
+    routePlan: comparisonEstimate,
+    allowReorder: !comparison?.routePlanOverride && !comparison?.manualInsertions.length && !initialRoutePlan,
+    dailyStartMinutes,
+    dailyEndMinutes,
+  });
+  const comparisonRoutePlan = baseline.isLoading ? [] : baseline.routePlan;
+  const delta = comparison && !baseline.isLoading && !isRouteTravelLoading
+    ? routeEditDelta(comparisonRoutePlan, routePlan)
+    : null;
+
+  const edit = (action: RouteEditorAction) => {
+    if (isRouteSaveInFlight()) return;
+    dispatchEditor(action);
+    if (applyImmediately && !isRouteEditDirty) dispatchEditor({ type: "apply-draft" });
+  };
 
   const handleChangeStayMinutes = (placeId: string, minutes: number) => {
-    dispatchWhenEditable({ type: "change-stay-minutes", placeId, minutes });
+    if (routePlan.some(day => day.items.some(item =>
+      item.place.id === placeId && item.stayMinutes === minutes
+    ))) return;
+    edit({ type: "change-stay-minutes", placeId, minutes });
   };
 
   const handleInsertPlace = (
@@ -234,7 +238,7 @@ export function useRouteResultEditor({
       };
     });
 
-    dispatchWhenEditable({
+    edit({
       type: "insert-place",
       placeId: place.id,
       routePlanOverride: nextRoutePlan,
@@ -243,7 +247,7 @@ export function useRouteResultEditor({
 
   const handleRemoveRoutePlace = (placeId: string) => {
     if (routePlan.length > 0) {
-      dispatchWhenEditable({
+      edit({
         type: "remove-place-from-plan",
         placeId,
         routePlanOverride: routePlan.map((day) => ({
@@ -252,12 +256,12 @@ export function useRouteResultEditor({
         })),
       });
     } else {
-      dispatchWhenEditable({ type: "remove-place-from-empty-plan", placeId });
+      edit({ type: "remove-place-from-empty-plan", placeId });
     }
   };
 
   const handleReorderRoutePlan = (nextRoutePlan: PlannedRouteDay[]) => {
-    dispatchWhenEditable({
+    edit({
       type: "reorder-route-plan",
       routePlanOverride: nextRoutePlan,
     });
@@ -291,7 +295,7 @@ export function useRouteResultEditor({
   };
 
   const handleApplyRouteEdits = () => {
-    dispatchWhenEditable({ type: "apply-draft" });
+    if (isRouteEditDirty && !isRouteTravelLoading) dispatchWhenEditable({ type: "apply-draft" });
   };
 
   const handleCancelRouteEdits = () => {
@@ -299,8 +303,19 @@ export function useRouteResultEditor({
   };
 
   return {
+    draft,
+    restoreOrderDraft: (snapshot: RouteEditSnapshot) =>
+      dispatchWhenEditable({ type: "restore-order-draft", draft: snapshot }),
     routePlan,
-    appliedRoutePlan,
+    appliedRoutePlan: isRouteEditDirty ? comparisonRoutePlan : routePlan,
+    comparisonRoutePlan,
+    delta,
+    canUndo: Boolean(previous) && !isRouteEditDirty,
+    undoRouteEdits: () => {
+      if (!isRouteEditDirty && !isRouteTravelLoading) {
+        dispatchWhenEditable({ type: "undo-apply" });
+      }
+    },
     isRouteEditDirty,
     isRouteTravelLoading,
     hasRouteTravelFallback,

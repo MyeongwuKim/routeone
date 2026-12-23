@@ -4,7 +4,11 @@ import { isServiceAreaId, type ServiceAreaId } from "@/data/serviceAreas";
 import type { AppLanguage } from "@/stores/appLanguageStore";
 import { EMPTY_SHARED_ROUTE_FILTERS, type SharedRouteFilters } from "../sharedRouteFilters";
 
+import type { SharedRouteSortKey } from "../sharedRouteListModel";
+
 type SharedRouteSelection = {
+  sortKey: SharedRouteSortKey;
+  setSortKey: (sortKey: SharedRouteSortKey) => void;
   areaId: ServiceAreaId | null;
   applied: { language: AppLanguage; filters: SharedRouteFilters } | null;
   selectArea: (areaId: ServiceAreaId | null) => void;
@@ -18,6 +22,8 @@ type SharedRouteSelection = {
 type PersistedSharedRouteArea = Pick<SharedRouteSelection, "areaId">;
 
 const createSelectionState: StateCreator<SharedRouteSelection> = (set) => ({
+  sortKey: "shared-desc",
+  setSortKey: (sortKey) => set({ sortKey }),
   areaId: null,
   applied: null,
   selectArea: (areaId) => set({ areaId, applied: null }),
@@ -35,7 +41,7 @@ export function createSharedRouteSelectionStore() {
   return createStore(createSelectionState);
 }
 
-/** 공개 피드의 시·도는 앱 재실행 때 복원하고, 적용 필터는 앱 세션 동안 유지한다. */
+/** 공개 피드의 시·도는 앱 재실행 때 복원하고, 정렬과 적용 필터는 앱 세션 동안 유지한다. */
 export const sharedRouteFeedSelectionStore = createStore<SharedRouteSelection>()(
   persist(createSelectionState, {
     name: "routeone-shared-route-area",

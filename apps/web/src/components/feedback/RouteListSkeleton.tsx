@@ -23,7 +23,7 @@ function joinClassNames(...classNames: Array<string | undefined>) {
 
 function RouteSummarySkeleton() {
   return (
-    <article className="animate-pulse overflow-hidden rounded-2xl border border-brand-100 bg-white p-4 shadow-sm dark:border-brand-400/25 dark:bg-[#071f1d] dark:shadow-[0_16px_34px_rgba(0,0,0,0.28)]">
+    <article className="motion-safe:animate-pulse overflow-hidden rounded-2xl bg-paper p-4 dark:bg-[#071f1d] dark:shadow-[0_16px_34px_rgba(0,0,0,0.28)]">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex gap-2">
@@ -50,26 +50,16 @@ function RouteSummarySkeleton() {
 
 function SharedRouteSkeleton() {
   return (
-    <article className="min-h-[156px] animate-pulse rounded-2xl border border-brand-100 bg-white p-4 shadow-sm dark:border-brand-400/35 dark:bg-[#071f1d]">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="h-4 w-3/4 rounded-full bg-slate-200 dark:bg-slate-700" />
-          <div className="mt-2 h-3 w-1/2 rounded-full bg-slate-100 dark:bg-slate-800" />
-        </div>
-        <div className="h-9 w-16 shrink-0 rounded-full bg-brand-50 dark:bg-brand-400/15" />
+    <article aria-hidden className="space-y-3 border-t border-brand-800/15 pt-4 motion-safe:animate-pulse dark:border-brand-200/20">
+      <div className="flex h-11 items-center gap-2">
+        <div className="size-8 rounded-full bg-brand-100 dark:bg-slate-700" />
+        <div className="h-3 w-24 rounded-full bg-brand-50 dark:bg-slate-800" />
+        <div className="ml-auto size-5 rounded-full bg-brand-100 dark:bg-slate-700" />
       </div>
-      <div className="mt-4 flex flex-wrap gap-1.5">
-        <div className="h-7 w-20 rounded-full bg-slate-50 dark:bg-slate-900" />
-        <div className="h-7 w-16 rounded-full bg-slate-50 dark:bg-slate-900" />
-        <div className="h-7 w-24 rounded-full bg-slate-50 dark:bg-slate-900" />
-      </div>
-      <div className="mt-2 flex flex-wrap gap-1.5">
-        <div className="h-7 w-24 rounded-full bg-brand-50 dark:bg-brand-400/15" />
-        <div className="h-7 w-20 rounded-full bg-brand-50 dark:bg-brand-400/15" />
-      </div>
-      <div className="mt-4 h-2 rounded-full bg-slate-100 dark:bg-slate-800">
-        <div className="h-full w-2/3 rounded-full bg-brand-200 dark:bg-brand-400/35" />
-      </div>
+      <div className="aspect-[1.76] max-h-96 rounded-2xl bg-brand-50 dark:bg-slate-800" />
+      <div className="h-6 w-2/3 rounded-lg bg-brand-100 dark:bg-slate-700" />
+      <div className="h-3 w-1/3 rounded-full bg-brand-50 dark:bg-slate-800" />
+      <div className="my-5 h-4 w-5/6 rounded-full bg-brand-50 dark:bg-slate-800" />
     </article>
   );
 }
@@ -77,6 +67,16 @@ function SharedRouteSkeleton() {
 function RouteCardSkeleton({ variant = "my-route" }: RouteCardSkeletonProps) {
   if (variant === "shared") {
     return <SharedRouteSkeleton />;
+  }
+
+  if (variant === "history") {
+    return (
+      <article aria-hidden className="space-y-4 motion-safe:animate-pulse">
+        <div className="aspect-[1.74] rounded-2xl bg-brand-50 dark:bg-slate-800" />
+        <div className="h-6 w-2/3 rounded-lg bg-brand-100 dark:bg-slate-700" />
+        <div className="h-3 w-1/3 rounded-full bg-brand-50 dark:bg-slate-800" />
+      </article>
+    );
   }
 
   return <RouteSummarySkeleton />;
@@ -95,7 +95,7 @@ export default function RouteListSkeleton({
   return (
     <div
       aria-busy="true"
-      className={joinClassNames("space-y-3 px-px pb-1 pt-1", className)}
+      className={joinClassNames(variant !== "my-route" ? "space-y-8" : "space-y-3 px-px pb-1 pt-1", className)}
     >
       {items.map((item) => (
         <RouteCardSkeleton key={item} variant={variant} />

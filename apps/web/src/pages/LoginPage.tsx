@@ -25,10 +25,10 @@ import { APP_DISPLAY_NAMES, useAppLanguageStore } from "@/stores/appLanguageStor
 import { useAuthUserStore } from "@/stores/authUserStore";
 import { useUiToastStore } from "@/stores/uiToastStore";
 
-function getAuthErrorMessage(error: unknown) {
+function getAuthErrorMessage(error: unknown, english: boolean) {
   return error instanceof Error
     ? error.message
-    : "로그인에 실패했어요. 다시 시도해 주세요.";
+    : english ? "Couldn’t log in. Please try again." : "로그인에 실패했어요. 다시 시도해 주세요.";
 }
 
 function LoginPage() {
@@ -36,6 +36,7 @@ function LoginPage() {
   const location = useLocation();
   const { returnTo, backgroundLocation } = getLoginNavigation(location.state);
   const language = useAppLanguageStore((state) => state.language);
+  const english = language === "en";
   const text = useUiText();
   const queryClient = useQueryClient();
   const showToast = useUiToastStore((state) => state.showToast);
@@ -49,10 +50,10 @@ function LoginPage() {
   useEffect(() => {
     isLoginScreenActiveRef.current = true;
     if (consumeAuthSessionExpired()) {
-      showToast("로그인 세션이 종료되었어요. 다시 로그인해 주세요.", 3200);
+      showToast(english ? "Your session has expired. Please log in again." : "로그인 세션이 종료되었어요. 다시 로그인해 주세요.", 3200);
     }
     return () => { isLoginScreenActiveRef.current = false; };
-  }, [showToast]);
+  }, [english, showToast]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -89,36 +90,34 @@ function LoginPage() {
       void queryClient.invalidateQueries({
         queryKey: ["my-routes"],
       });
-      showToast(`${payload.loginWithPassword.user.displayName ?? accountId} 계정으로 로그인했어요.`);
+      const name = payload.loginWithPassword.user.displayName ?? accountId;
+      showToast(english ? `Logged in as ${name}.` : `${name} 계정으로 로그인했어요.`);
       navigate(returnTo, {
         replace: true,
       });
     } catch (error) {
-      if (isLoginScreenActiveRef.current) showToast(getAuthErrorMessage(error), 2600);
+      if (isLoginScreenActiveRef.current) showToast(getAuthErrorMessage(error, english), 2600);
     } finally {
       if (isLoginScreenActiveRef.current) setIsSubmitting(false);
     }
   };
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-brand-50 px-5 py-8 text-slate-900">
-      <section className="w-full max-w-md rounded-2xl border border-brand-200 bg-white p-5 shadow-sm">
-        <div className="flex items-center gap-3">
-          <img src={`${import.meta.env.BASE_URL}masil-icon.png`} alt="" className="size-12 rounded-xl" />
-          <div>
-            <p className="font-trip text-sm text-brand-700">{APP_DISPLAY_NAMES[language]}</p>
-            <h1 className="text-xl font-bold text-slate-900">로그인</h1>
-          </div>
-        </div>
+    <main className="flex min-h-dvh items-center justify-center bg-paper px-6 pt-[calc(env(safe-area-inset-top)+2rem)] pb-[calc(env(safe-area-inset-bottom)+2rem)] text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <section className="w-full max-w-sm">
+        <header className="space-y-1 pb-3">
+          <p className="text-sm font-semibold text-brand-700 dark:text-brand-300">{APP_DISPLAY_NAMES[language]}</p>
+          <h1 className="text-2xl font-bold tracking-tight text-brand-800 dark:text-brand-100">{text.auth.login}</h1>
+        </header>
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-3">
+        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <label className="block">
-            <span className="text-xs font-semibold text-slate-500">아이디</span>
+            <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">{english ? "Account ID" : "아이디"}</span>
             <input
               value={accountId}
               onChange={(event) => setAccountId(event.target.value)}
               autoComplete="username"
-              className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-semibold outline-none focus:border-brand-500"
+              className="mt-1.5 w-full rounded-xl border border-brand-200 bg-white dark:border-slate-600 dark:bg-slate-900 px-3 py-3 text-base font-medium outline-none focus:border-brand-700 focus:ring-2 focus:ring-brand-500/20"
               placeholder="masil"
               required
               minLength={3}
@@ -126,16 +125,16 @@ function LoginPage() {
           </label>
 
           <label className="block">
-            <span className="text-xs font-semibold text-slate-500">비밀번호</span>
-            <div className="mt-1 flex items-center rounded-xl border border-slate-200 bg-white px-3 focus-within:border-brand-500">
+            <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">{english ? "Password" : "비밀번호"}</span>
+            <div className="mt-1.5 flex items-center rounded-xl border border-brand-200 bg-white dark:border-slate-600 dark:bg-slate-900 px-3 focus-within:border-brand-700 focus-within:ring-2 focus-within:ring-brand-500/20">
               <MdPassword className="mr-2 text-lg text-slate-400" />
               <input
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 type="password"
                 autoComplete="current-password"
-                className="min-w-0 flex-1 py-3 text-sm font-semibold outline-none"
-                placeholder="4자 이상"
+                className="min-w-0 flex-1 py-3 text-base font-medium outline-none"
+                placeholder={english ? "At least 4 characters" : "4자 이상"}
                 required
                 minLength={4}
               />
@@ -143,30 +142,32 @@ function LoginPage() {
           </label>
 
           <label className="block">
-            <span className="text-xs font-semibold text-slate-500">닉네임</span>
+            <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">{english ? "Nickname" : "닉네임"}</span>
             <input
               value={displayName}
               onChange={(event) => setDisplayName(event.target.value)}
               autoComplete="nickname"
-              className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-semibold outline-none focus:border-brand-500"
-              placeholder="선택"
+              className="mt-1.5 w-full rounded-xl border border-brand-200 bg-white dark:border-slate-600 dark:bg-slate-900 px-3 py-3 text-base font-medium outline-none focus:border-brand-700 focus:ring-2 focus:ring-brand-500/20"
+              placeholder={english ? "Optional" : "선택"}
             />
           </label>
 
           <button
             type="submit"
             disabled={isSubmitting}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-brand-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-40"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-700 hover:bg-brand-800 px-4 py-3 text-base font-bold text-white disabled:opacity-40"
           >
             <MdLogin className="text-lg" />
-            {isSubmitting ? "처리 중..." : "계정 만들기 / 로그인"}
+            {isSubmitting
+              ? (english ? "Please wait…" : "처리 중...")
+              : (english ? "Create account / Log in" : "계정 만들기 / 로그인")}
           </button>
           {backgroundLocation ? (
             <button
               type="button"
               onClick={() => navigate(-1)}
               disabled={isSubmitting}
-              className="w-full rounded-2xl border border-brand-200 px-4 py-3 text-sm font-bold text-slate-600 disabled:opacity-40"
+              className="w-full rounded-xl hover:bg-brand-100 dark:hover:bg-slate-800 dark:text-slate-200 px-4 py-3 text-sm font-bold text-slate-600 disabled:opacity-40"
             >
               {text.common.cancel}
             </button>

@@ -1,9 +1,7 @@
 /** 앱 시작과 웹 번들 준비 과정에서 시스템 시작 화면과 같은 크기의 심벌과 진행 상태를 표시한다. */
-import { useEffect, useRef } from "react";
+import DownloadWave from "./DownloadWave";
+import LaunchSymbol from "./LaunchSymbol";
 import {
-  Animated,
-  ActivityIndicator,
-  Image,
   StyleSheet,
   Text,
   useColorScheme,
@@ -16,11 +14,10 @@ type RouteOneLaunchScreenProps = {
   progress: number;
   message: string;
   showProgress?: boolean;
-  tagline?: string;
+  showMessage?: boolean;
   indeterminate?: boolean;
 };
 
-const LAUNCH_LOGO_SIZE = 240;
 
 export default function RouteOneLaunchScreen({
   language,
@@ -28,60 +25,19 @@ export default function RouteOneLaunchScreen({
   message,
   showProgress = true,
   indeterminate = false,
-  tagline = "오늘은 어디로 마실 갈까요?"
+  showMessage = false
 }: RouteOneLaunchScreenProps) {
   const colorScheme = useColorScheme();
   const backgroundColor = colorScheme === "dark"
     ? NATIVE_BRAND.darkBackground
     : NATIVE_BRAND.background;
   const normalizedProgress = Math.max(0, Math.min(1, progress));
-  const animatedProgress = useRef(
-    new Animated.Value(normalizedProgress)
-  ).current;
-
-  useEffect(() => {
-    Animated.timing(animatedProgress, {
-      toValue: normalizedProgress,
-      duration: 280,
-      useNativeDriver: false
-    }).start();
-  }, [animatedProgress, normalizedProgress]);
-
-  const progressWidth = animatedProgress.interpolate({
-    inputRange: [0, 1],
-    outputRange: ["0%", "100%"]
-  });
-
   return (
     <View style={[styles.screen, { backgroundColor }]}>
-      <View style={styles.brand}>
-        <Image
-          accessibilityIgnoresInvertColors
-          source={require("../../../assets/splash-brand-icon.png")}
-          style={styles.logo}
-        />
-        <Text style={styles.name}>{NATIVE_BRAND.name[language]}</Text>
-        <Text style={styles.tagline}>{tagline}</Text>
-      </View>
-
-      {showProgress ? (
+      <LaunchSymbol dark={colorScheme === "dark"} language={language} />
+      {showProgress || showMessage ? (
         <View style={styles.progressArea}>
-          <View
-            accessibilityRole="progressbar"
-            accessibilityValue={indeterminate ? undefined : {
-              min: 0,
-              max: 100,
-              now: Math.round(normalizedProgress * 100)
-            }}
-            style={styles.progressTrack}
-          >
-            <Animated.View
-              style={[
-                styles.progressFill,
-                { width: progressWidth }
-              ]}
-            />
-          </View>
+          {showProgress && <DownloadWave label={message} value={indeterminate ? null : normalizedProgress} />}
           <View style={styles.progressCaption}>
             <Text
               numberOfLines={1}
@@ -89,9 +45,7 @@ export default function RouteOneLaunchScreen({
             >
               {message}
             </Text>
-            {indeterminate ? (
-              <ActivityIndicator color={NATIVE_BRAND.apricot} size="small" />
-            ) : (
+            {showProgress && !indeterminate && (
               <Text style={styles.percentage}>
                 {Math.round(normalizedProgress * 100)}%
               </Text>
@@ -109,51 +63,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 28
   },
-  brand: {
-    position: "absolute",
-    top: "50%",
-    left: 0,
-    right: 0,
-    alignItems: "center",
-    transform: [{ translateY: -LAUNCH_LOGO_SIZE / 2 }]
-  },
-  logo: {
-    width: LAUNCH_LOGO_SIZE,
-    height: LAUNCH_LOGO_SIZE,
-    resizeMode: "contain"
-  },
-  name: {
-    marginTop: -30,
-    color: NATIVE_BRAND.mint,
-    fontSize: 31,
-    fontWeight: "800",
-    letterSpacing: 0
-  },
-  tagline: {
-    marginTop: 7,
-    color: "rgba(230, 246, 238, 0.8)",
-    fontSize: 13,
-    fontWeight: "600",
-    letterSpacing: 0
-  },
   progressArea: {
     position: "absolute",
     bottom: 54,
     alignSelf: "center",
     width: "100%",
     maxWidth: 320
-  },
-  progressTrack: {
-    width: "100%",
-    backgroundColor: "rgba(230, 246, 238, 0.22)",
-    height: 7,
-    overflow: "hidden",
-    borderRadius: 4
-  },
-  progressFill: {
-    height: "100%",
-    backgroundColor: NATIVE_BRAND.mint,
-    borderRadius: 4
   },
   progressCaption: {
     minHeight: 22,

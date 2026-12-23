@@ -1,3 +1,4 @@
+import { GANGWON_ONLY } from "../src/serviceScope.ts";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test from "node:test";
@@ -77,7 +78,7 @@ function assertStop(stop, visibleProof) {
 test("public detail, lists and nested stops exclude GPS while owner detail retains it", async (t) => {
   const server = new ApolloServer({ typeDefs, resolvers });
   t.after(() => server.stop());
-  const { prisma, state } = fixture({ visibility: "PUBLIC", sharedAt: now, likeCount: 0, saveCount: 0, createdAt: now, updatedAt: now });
+  const { prisma, state } = fixture({ visibility: "PUBLIC", primaryRegionCode: "51150", sharedAt: now, likeCount: 0, saveCount: 0, createdAt: now, updatedAt: now });
   const detail = `{ route(id: "route") { ${fields} } } ${stopFields}`;
   const feed = `{ sharedRoutes { ${fields} } sharedRouteConnection { nodes { ${fields} } } } ${stopFields}`;
   const liked = `{ likedRouteConnection { nodes { ${fields} } } } ${stopFields}`;
@@ -110,6 +111,24 @@ test("public detail, lists and nested stops exclude GPS while owner detail retai
   assert.equal(publicDetail.errors, undefined, JSON.stringify(publicDetail.errors));
   assert.deepEqual(publicDetail.data.route.days[0].stops[0].place.lat, placePin.lat);
   for (const key of Object.keys(proof)) assert.equal(Object.hasOwn(publicDetail.data.route.days[0].stops[0], key), false);
+});
+
+test("타 지역 공유 여행은 강원 태그가 있어도 탐색에서 제외하고 찜과 상세에는 유지한다", async (t) => {
+  const server = new ApolloServer({ typeDefs, resolvers });
+  t.after(() => server.stop());
+  const { prisma } = fixture({ visibility: "PUBLIC", primaryRegionCode: "11680", shareTags: ["강원"] });
+  const result = await request(server, prisma, `{
+    sharedRoutes { id }
+    sharedRouteConnection { nodes { id } }
+    likedRouteConnection { nodes { id } }
+    route(id: "route") { id }
+  }`, anotherUser);
+  assert.equal(result.errors, undefined);
+  const route = { id: "route" };
+  assert.deepEqual(result.data.sharedRoutes, GANGWON_ONLY ? [] : [route]);
+  assert.deepEqual(result.data.sharedRouteConnection.nodes, GANGWON_ONLY ? [] : [route]);
+  assert.deepEqual(result.data.likedRouteConnection.nodes, [route]);
+  assert.deepEqual(result.data.route, route);
 });
 
 test("publishing validates all DAYs, stores only confirmed public starts and preserves the private itinerary", async (t) => {

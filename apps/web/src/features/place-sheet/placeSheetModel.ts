@@ -5,7 +5,7 @@ import {
   getReadablePlaceCategoryName,
 } from "@/lib/placeCategory";
 import type { UiText } from "@/lib/uiText";
-import type { NearbyTouristPlace } from "@/lib/visitKoreaTourApi";
+import type { NearbyTouristPlace, TourVisitNote } from "@/lib/visitKoreaTourApi";
 import type { MapSheetPlace } from "@/types/place";
 
 export type PlaceSheetCoordinates = {
@@ -153,6 +153,29 @@ export function buildGoogleImageSearchUrl(keyword: string, text: UiText) {
   return `https://www.google.com/search?${params.toString()}`;
 }
 
+/** 조건문 일부만 번역하면 부정이나 예외가 손실될 수 있어 전체 문구가 일치할 때만 번역한다. */
+export function formatVisitNotes(notes: TourVisitNote[], text: UiText) {
+  const groups = new Map<TourVisitNote["kind"], Set<string>>();
+  const { visitLabels, visitTranslations } = text.placeSheet;
+  for (const { kind, value } of notes) {
+    const values = groups.get(kind) ?? new Set<string>();
+    values.add(Object.hasOwn(visitTranslations, value) ? visitTranslations[value] : value);
+    groups.set(kind, values);
+  }
+  // 출처마다 입장 여부가 다르면 한쪽만 골라 확정하지 않는다.
+  const policies = notes.filter(note => note.kind === "pets").map(note => note.value.replace(/\s/g, ""));
+  const denied = policies.some(value => /^(?:불가|동반불가|입장불가|출입금지|불가능)$/.test(value));
+  const allowed = policies.some(value => /^(?:가능|(?:일부구역|전구역)?동반가능)$/.test(value));
+  const conflict = (denied && allowed) ||
+    (policies.includes("전구역동반가능") && policies.includes("일부구역동반가능"));
+  if (conflict) {
+    groups.set("pets", new Set([text.placeSheet.petConflict, ...(groups.get("pets") ?? [])]));
+  }
+  return Array.from(groups, ([kind, values]) => ({
+    kind, label: visitLabels[kind], value: [...values].join("\n"),
+  }));
+}
+
 export function localizeTourDetailValue(value: string, text: UiText) {
   const trimmedValue = value.trim();
 
@@ -260,4 +283,41 @@ export function createMapSheetPlaceFromNearbyPlace({
     icon: categoryIcon,
     images: dedupePlaceImageUrls([place.firstImage, place.secondImage]),
   };
+}
+
+/** 영업·동반 조건은 요약하되 긴 문구를 잘라서 허용 여부가 뒤바뀌지 않도록 한다. */
+export function getVisitTiles(data: {
+  detailOperatingHours: string;
+  detailRestDate: string;
+  visitNotes: ReturnType<typeof formatVisitNotes>;
+  visitStatus: Record<"hours" | "pets" | "family", "pending" | "failed" | "ready">;
+}, text: UiText) {
+  const { visit, closedDays } = text.placeSheet;
+  const note = (kind: TourVisitNote["kind"]) => data.visitNotes.find(item => item.kind === kind)?.value ?? "";
+  const combined = note("companions");
+  const amenities = data.visitNotes
+    .filter(item => item.kind === "stroller" || item.kind === "kidsFacility")
+    .map(item => `${item.label} · ${item.value}`);
+  const tile = (key: keyof typeof data.visitStatus, main: string, extras: string[]) => {
+    const status = data.visitStatus[key];
+    const short = main.length <= 14 && !main.includes("\n");
+    const details = [short ? "" : main, ...extras].filter(Boolean);
+    const fallback = status === "ready" ? visit.empty : visit[status];
+    return {
+      key,
+      summary: main ? (short ? main : visit.info) : fallback,
+      details: [...new Set(details)],
+      unavailable: !main,
+    };
+  };
+  return [
+    tile("hours", data.detailOperatingHours, [
+      data.detailRestDate && `${closedDays} · ${data.detailRestDate}`,
+    ]),
+    tile("pets", note("pets") || combined || note("petRules"), [
+      note("pets") && combined,
+      (note("pets") || combined) && note("petRules"),
+    ]),
+    tile("family", note("family") || combined, [note("family") && combined, ...amenities]),
+  ];
 }

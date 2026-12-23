@@ -1,6 +1,6 @@
 /** 선택 장소의 상세·혼잡도·주변 장소·방문 통계·사진·길찾기 데이터를 조회하고 화면 모델로 조합한다. */
 import { useEffect, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { placeLocalizationApi } from "@/api/placeLocalizationApi";
 import { useAuthSession } from "@/hooks/useAuthSession";
 import { routeApi } from "@/api/routeApi";
@@ -20,6 +20,7 @@ import {
   fetchNearbyTouristPlaces,
   fetchLclsSystemNameMap,
   fetchTourPlaceDetail,
+  fetchTourVisitNotes,
   fetchTouristConcentrationPoints,
 } from "@/lib/visitKoreaTourApi";
 import type { AppLanguage } from "@/stores/appLanguageStore";
@@ -29,6 +30,7 @@ import {
   formatDistance,
   formatDurationMinutes,
   formatStayMinutes,
+  formatVisitNotes,
   getNearbyPlaceCategoryLabel,
   getOfficialEnglishDetailValue,
   isExcludedNearbyPlace,
@@ -185,10 +187,27 @@ export function usePlaceSheetData({
     updateSelectedPlace,
   ]);
 
+  // 두 출처가 각각 도착하는 대로 표시하며 기본 상세의 로딩 여부에는 포함하지 않는다.
+  const visitQueries = useQueries({
+    queries: (["detailPetTour2", "detailInfo2"] as const).map(operation => ({
+      queryKey: ["place-visit-notes", operation, selectedPlaceKey],
+      enabled: isOpen && Boolean(selectedPlace?.contentId) && hasTourApiServiceKey,
+      queryFn: ({ signal }: { signal: AbortSignal }) => fetchTourVisitNotes(
+        TOUR_API_SERVICE_KEY,
+        selectedPlace?.contentId ?? "",
+        selectedPlace?.contentTypeId ?? "",
+        operation,
+        signal
+      ),
+      staleTime: 1000 * 60 * 60 * 24,
+      retry: false,
+    })),
+  });
+
   const detailQuery = useQuery({
     queryKey: [
       "place-detail",
-      "localized-detail-v4",
+      "localized-detail-v6",
       selectedPlaceKey,
       appLanguage,
     ],
@@ -265,6 +284,8 @@ export function usePlaceSheetData({
       return {
         overview,
         images: loadedImages,
+        introUnavailable: detail.introUnavailable,
+        visitNotes: detail.visitNotes,
         operatingHours,
         restDate,
         infoCenter,
@@ -469,9 +490,29 @@ export function usePlaceSheetData({
     detailQuery.data?.infoCenter ?? "",
     text
   );
+  const canQuery = hasTourApiServiceKey && Boolean(selectedPlace?.contentId);
+  const introFailed = detailQuery.isError || detailQuery.data?.introUnavailable;
+  // 각 칸이 사용하는 출처만 확인한다. 반려동물 API 장애가 영유아 표시를 막지 않는다.
+  function readStatus(sources: typeof visitQueries) {
+    if (!selectedPlace?.contentId) return "ready" as const;
+    if (!hasTourApiServiceKey || introFailed || sources.some(query => query.isError)) return "failed" as const;
+    if (detailQuery.isPending || sources.some(query => query.isPending)) return "pending" as const;
+    return "ready" as const;
+  }
+  const visitStatus = {
+    hours: readStatus([]),
+    pets: readStatus(visitQueries),
+    family: readStatus(visitQueries.slice(1)),
+  };
+  const retryVisitInfo = () => {
+    if (introFailed) void detailQuery.refetch();
+    visitQueries.forEach(query => {
+      if (query.isError) void query.refetch();
+    });
+  };
   const detailHoursBadgeValue = detailOperatingHours || detailRestDate;
   const isSelectedPlaceDetailReady =
-    !hasTourApiServiceKey ||
+    !canQuery ||
     (Boolean(selectedPlaceKey) && (detailQuery.isSuccess || detailQuery.isError));
   const activeImageList = useMemo(
     () =>
@@ -542,6 +583,13 @@ export function usePlaceSheetData({
         ? concentrationTrendQuery.error.message
         : null,
     concentrationTrendPoints: concentrationTrendQuery.data ?? [],
+    visitNotes: formatVisitNotes([
+      ...(detailQuery.data?.visitNotes ?? []),
+      ...visitQueries.flatMap(query => query.data ?? []),
+    ], text),
+    visitStatus,
+    retryVisitInfo: canQuery ? retryVisitInfo : undefined,
+    retryingVisitInfo: detailQuery.isFetching || visitQueries.some(query => query.isFetching),
     detailHoursBadgeValue,
     detailInfoCenter,
     detailOperatingHours,

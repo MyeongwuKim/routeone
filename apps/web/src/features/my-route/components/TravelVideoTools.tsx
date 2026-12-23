@@ -1,0 +1,122 @@
+import { useEffect, useRef, useState } from "react";
+import SettingsSwitch from "@/components/settings/SettingsSwitch";
+import type { TravelVideoDraft, TravelVideoStyle } from "../models/travelVideo";
+import { drawTravelVideo } from "../services/travelVideoRenderer";
+import TravelVideoPhotos from "./TravelVideoPhotos";
+
+const styles = { magazine: "Magazine", cinematic: "Cinematic", diary: "Film Diary" };
+const frames = { magazine: 2.36, cinematic: 2.1, diary: 2.6 };
+const tabs = ["style", "photo", "text", "scenes"] as const;
+
+type Props = {
+  draft: TravelVideoDraft;
+  images?: ReadonlyMap<string, HTMLImageElement>;
+  edit: (changes: Partial<TravelVideoDraft>) => void;
+  picking: boolean;
+  setPicking: (value: boolean) => void;
+  busy: boolean;
+};
+
+/** 썸네일은 실제 여행의 첫 장면을 한 번만 그린다. 선택한 스타일만 위에서 재생한다. */
+function StyleSample({ draft, style, images }: Pick<Props, "draft" | "images"> & { style: TravelVideoStyle }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const ctx = canvas.current?.getContext("2d");
+    if (!ctx || !images) return;
+    drawTravelVideo(ctx, { ...draft, style }, images, frames[style], 25);
+  }, [draft, images, style]);
+  return <canvas ref={canvas} width="180" height="320" className="size-full object-cover" aria-hidden />;
+}
+
+export default function TravelVideoTools({ draft, edit, images, picking, setPicking, busy }: Props) {
+  const { english } = draft;
+  const [tab, setTab] = useState<(typeof tabs)[number]>("style");
+  const labels = english ? ["Style", "Photos", "Text", "Scenes"] : ["스타일", "사진", "문구", "장면"];
+  const switches = [
+    ["showMap", english ? "Map" : "지도"],
+    ["showPlaces", english ? "Place names" : "방문 장소"],
+    ["showStats", english ? "Trip statistics" : "여행 통계"],
+  ] as const;
+  return (
+    <fieldset disabled={busy} className="video-tools min-h-0 min-w-0">
+      <div className="relative grid shrink-0 grid-cols-4">
+        {tabs.map((id, i) => (
+          <button
+            key={id}
+            disabled={picking}
+            aria-pressed={id === tab}
+            onClick={() => setTab(id)}
+            className="min-h-11 text-sm font-bold text-slate-500 aria-pressed:text-brand-800 dark:text-slate-400 dark:aria-pressed:text-brand-100"
+          >
+            {labels[i]}
+          </button>
+        ))}
+        <span
+          className="segment-indicator absolute bottom-0 left-0 h-0.5 w-1/4 bg-brand-800 dark:bg-brand-200"
+          style={{ transform: `translateX(${tabs.indexOf(tab) * 100}%)` }}
+        />
+      </div>
+      <div key={tab} className="min-h-0 flex-1 overflow-auto overscroll-contain px-4 py-3">
+        {tab === "style" && (
+          <div className="grid grid-cols-3 gap-3">
+            {(Object.keys(styles) as TravelVideoStyle[]).map((style) => (
+              <button
+                key={style}
+                aria-pressed={draft.style === style}
+                className="video-sample min-w-0 text-xs font-semibold text-slate-600 aria-pressed:text-brand-800 dark:text-slate-300 dark:aria-pressed:text-brand-100"
+                onClick={() => {
+                  if (draft.style !== style) edit({ style });
+                }}
+              >
+                <span className="mb-2 block overflow-hidden rounded-xl bg-brand-50 dark:bg-white/10">
+                  <StyleSample draft={draft} style={style} images={images} />
+                </span>
+                {styles[style]}
+              </button>
+            ))}
+          </div>
+        )}
+        {tab === "photo" && (
+          <TravelVideoPhotos
+            draft={draft}
+            picking={picking}
+            setPicking={setPicking}
+            change={(photos) => edit({ photos })}
+          />
+        )}
+        {tab === "text" &&
+          (["title", "caption"] as const).map((key) => (
+            <label key={key} className="mb-3 block text-sm font-bold">
+              {key === "title"
+                ? english
+                  ? "Title"
+                  : "영상 제목"
+                : english
+                  ? "Caption (optional)"
+                  : "한 줄 기록 (선택)"}
+              <input
+                maxLength={key === "title" ? 38 : 64}
+                value={draft[key]}
+                required={key === "title"}
+                onChange={(e) => edit({ [key]: e.target.value })}
+                className="mt-1 block min-h-11 w-full rounded-xl bg-brand-50 px-3 text-base font-normal dark:bg-white/10"
+              />
+            </label>
+          ))}
+        {tab === "scenes" &&
+          switches.map(([key, label]) => (
+            <button
+              key={key}
+              role="switch"
+              aria-checked={draft[key]}
+              className="flex min-h-12 w-full items-center justify-between text-sm font-bold"
+              onClick={() => edit({ [key]: !draft[key] })}
+            >
+              {label}
+              <SettingsSwitch checked={draft[key]} />
+            </button>
+          ))}
+      </div>
+    </fieldset>
+  );
+}

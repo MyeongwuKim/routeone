@@ -1,5 +1,5 @@
 /** 알림 설정을 조회하는 동안 실제 설정 화면과 같은 헤더와 행 배치의 로딩 뼈대를 표시한다. */
-import { MdArrowBack } from "react-icons/md";
+import { LuArrowLeft } from "react-icons/lu";
 import { useNavigate } from "react-router-dom";
 import { useUiText } from "@/lib/uiText";
 
@@ -45,31 +45,27 @@ export default function NotificationSettingsSkeleton() {
           type="button"
           aria-label={text.common.backToMyInfo}
           onClick={() => navigate("/me")}
-          className="inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-brand-200 bg-brand-50 text-xl text-brand-700 shadow-sm transition hover:bg-brand-100 dark:border-brand-400/30 dark:bg-[#0f3431] dark:text-brand-200"
+          className="-ml-2 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-xl text-brand-700 transition hover:bg-brand-100 dark:text-brand-200 dark:hover:bg-brand-400/10"
         >
-          <MdArrowBack />
+          <LuArrowLeft aria-hidden="true" />
         </button>
         <div className="min-w-0">
-          <p className="text-xs font-black leading-4 text-brand-700 dark:text-brand-200">
-            {text.routeShell.appSettings}
-          </p>
-          <h1 className="truncate text-base font-bold leading-6 text-slate-900 dark:text-white">
+          <h1 className="text-2xl font-bold">
             {text.routeShell.notificationSettingsTitle}
           </h1>
         </div>
       </header>
 
-      <section className="overflow-hidden rounded-lg border border-brand-100 bg-white shadow-sm dark:border-brand-400/25 dark:bg-[#071f1d]">
-        <div className="border-b border-brand-50 px-4 py-3 dark:border-brand-400/15">
-          <p className="text-xs font-black text-brand-700 dark:text-brand-200">
-            {text.notificationSettings.sectionTitle}
-          </p>
-        </div>
+      <section>
+        <h2 className="text-lg font-semibold">
+          {text.notificationSettings.sectionTitle}
+        </h2>
 
         {SETTING_ROW_SKELETONS.map((row, index) => (
           <div key={row.key}>
-            <div className="flex w-full items-center gap-3 px-4 py-4">
-              <div className="skeleton-shimmer size-10 shrink-0 rounded-lg bg-brand-50 dark:bg-brand-400/10" />
+            {index === 1 && <h2 className="pt-5 text-lg font-semibold">{text.notificationSettings.tripSectionTitle}</h2>}
+            <div className="flex w-full items-center gap-3 py-4">
+              <div className="skeleton-shimmer size-5 shrink-0 rounded-full bg-brand-100 dark:bg-brand-400/10" />
               <div className="min-w-0 flex-1">
                 <div
                   className={`skeleton-shimmer h-4 ${row.titleWidth} rounded-full bg-slate-200 dark:bg-slate-700`}
@@ -88,7 +84,7 @@ export default function NotificationSettingsSkeleton() {
               )}
             </div>
             {index < SETTING_ROW_SKELETONS.length - 1 ? (
-              <div className="border-b border-brand-50 dark:border-brand-400/15" />
+              <div className="border-b border-brand-900/10 dark:border-brand-400/15" />
             ) : null}
           </div>
         ))}

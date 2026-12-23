@@ -11,11 +11,14 @@ export function escapePosterText(value: string | number) {
 export function fitPosterText(value: string, maxUnits: number) {
   let units = 0;
   let result = "";
-  for (const char of value.trim()) {
-    const nextUnits = char.charCodeAt(0) <= 0x7f ? 0.58 : 1;
-    if (units + nextUnits > maxUnits) return result.trimEnd() + "…";
+  // 말줄임표까지 프레임 안에 들어가도록 마지막 한 글자 폭을 남긴다.
+  let shortened = "";
+  for (const char of value.normalize().trim()) {
+    const nextUnits = /[MWmw]/.test(char) ? 1 : /[A-Z]/.test(char) ? 0.8 : char.charCodeAt(0) <= 0x7f ? 0.64 : 1;
+    if (units + nextUnits > maxUnits) return shortened.trimEnd() + "…";
     units += nextUnits;
     result += char;
+    if (units <= maxUnits - 1) shortened = result;
   }
   return result;
 }

@@ -6,6 +6,7 @@ on:
       - develop
     paths:
       - "apps/web/**"
+      - "apps/api/src/serviceScope.ts"
       - "apps/native/app.config.ts"
       - "apps/native/app-versions.json"
       - "config/web-bundle-runtime.json"

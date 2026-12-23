@@ -9,6 +9,7 @@ import ts from "typescript";
 
 let server;
 let routePlanBuilder;
+let review;
 let routeMapModel;
 let routeResultEditorState;
 let placeDuplicate;
@@ -39,6 +40,7 @@ before(async () => {
     server: { middlewareMode: true, hmr: false, ws: false },
     optimizeDeps: { noDiscovery: true, include: [] },
   });
+  review = await server.ssrLoadModule("/src/features/route-checkout/utils/routeDrivingReview.ts");
   routePlanBuilder = await server.ssrLoadModule("/src/features/route-checkout/utils/routePlanBuilder.ts");
   routeMapModel = await server.ssrLoadModule("/src/features/route-checkout/models/routeMapModel.ts");
   routeResultEditorState = await server.ssrLoadModule("/src/features/route-checkout/models/routeResultEditorState.ts");
@@ -163,21 +165,30 @@ function createHarness(t, overrides = {}) {
     },
   };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-  let observer;
-  let unsubscribe;
+  const observers = [];
+  let queryCursor = 0;
+  const cleanupQueries = () => {
+    for (const { observer, unsubscribe } of observers) {
+      unsubscribe();
+      observer.destroy();
+    }
+    observers.length = 0;
+  };
   const requests = [];
   let respond = () => ({ durationMs: (10 + requests.length) * 60_000 });
   const driving = loadHook(drivingCode, {
+    "../utils/routeDrivingReview": review,
     react,
     "@tanstack/react-query": {
       useQueries({ queries }) {
-        if (!observer) {
-          observer = new QueriesObserver(client, queries);
-          unsubscribe = observer.subscribe(() => {});
+        const index = queryCursor++;
+        if (!observers[index]) {
+          const observer = new QueriesObserver(client, queries);
+          observers[index] = { observer, unsubscribe: observer.subscribe(() => {}) };
         } else {
-          observer.setQueries(queries);
+          observers[index].observer.setQueries(queries);
         }
-        return observer.getCurrentResult();
+        return observers[index].observer.getCurrentResult();
       },
     },
     "@/lib/naverDirectionsApi": {
@@ -195,9 +206,10 @@ function createHarness(t, overrides = {}) {
     "../models/routeResultEditorState": routeResultEditorState,
     "./useRoutePlanDrivingTimes": driving,
   });
-  t.after(() => { unsubscribe?.(); observer?.destroy(); client.clear(); });
+  t.after(() => { cleanupQueries(); client.clear(); });
   const render = () => {
     cursor = 0;
+    queryCursor = 0;
     effects = [];
     const result = useRouteResultEditor(input);
     effects.forEach((effect) => effect());
@@ -211,10 +223,7 @@ function createHarness(t, overrides = {}) {
     remount() {
       input.initialEditorState = persistedEditorState;
       slots.length = 0;
-      unsubscribe?.();
-      observer?.destroy();
-      observer = undefined;
-      unsubscribe = undefined;
+      cleanupQueries();
     },
     setSaving(value) { saving = value; },
     respondWith(handler) { respond = handler; },
@@ -452,4 +461,192 @@ test("초안의 자동 배치 삭제·수동 삽입도 초기 일정보다 우�
     createPlan().flatMap((day) => day.items.map((item) => item.id)).sort()
   );
   assert.deepEqual(initialEditorState, original);
+});
+
+function createLunchHarness(t, { toLunch = 21, direct = 10, returnTrip = 15, sightHours } = {}) {
+  const [firstSight, sight] = createPlan()[0].items.map((item) => item.place);
+  sight.operatingHours = sightHours;
+  const lunch = createSavedFoodPlace("lunch", commonStart.lng + 0.001);
+  const harness = createHarness(t, {
+    initialRoutePlan: null,
+    savedPlaces: [{ place: firstSight }, { place: sight }, lunch],
+    tripDays: 1,
+    dailyStartMinutes: 580,
+    dailyEndMinutes: 900,
+  });
+  const legs = [
+    [commonStart, firstSight, 12],
+    [firstSight, sight, 8],
+    [sight, lunch.place, toLunch],
+    [firstSight, lunch.place, direct],
+    [lunch.place, sight, returnTrip],
+  ];
+  harness.respondWith(({ startLat, startLng, goalLat, goalLng }) => {
+    const [, , minutes] = legs.find(([from, to]) =>
+      from.lat === startLat && from.lng === startLng && to.lat === goalLat && to.lng === goalLng
+    );
+    if (minutes === null) throw new Error("이동 시간 조회 실패");
+    return { durationMs: minutes * 60_000 };
+  });
+  const [first, second, third] = harness.render().routePlan[0].items;
+  assert.equal(first.id, firstSight.id);
+  assert.equal(second.id, sight.id);
+  assert.equal(third.id, "lunch");
+  assert.ok(third.startMinutes >= 690 && third.startMinutes <= 800);
+  return harness;
+}
+
+function lunchTimeline(result) {
+  return result.routePlan[0].items.map(({ id, travelMinutesFromPrevious, startMinutes, endMinutes }) =>
+    [id, travelMinutesFromPrevious, startMinutes, endMinutes]
+  );
+}
+
+const delayedLunch = [
+  ["day-1-place-1", 12, 592, 682],
+  ["day-1-place-2", 8, 690, 780],
+  ["lunch", 21, 801, 871],
+];
+
+test("기존 구간 조회가 실패하면 대안을 조회하지 않고 해당 DAY에 추정값 사용을 표시한다", async (t) => {
+  const harness = createLunchHarness(t, { toLunch: null });
+  const estimate = harness.render().routePlan[0].items[2].travelMinutesFromPrevious;
+  const result = await harness.settle();
+  assert.equal(harness.requests.length, 3);
+  assert.deepEqual(result.routeTravelFallbackDays, [1]);
+  assert.deepEqual(lunchTimeline(result), [
+    ...delayedLunch.slice(0, 2),
+    ["lunch", estimate, 780 + estimate, 850 + estimate],
+  ]);
+});
+
+test("예상 방문이 전시관 마감을 넘기면 대안 구간을 조회하지 않는다", async (t) => {
+  const harness = createLunchHarness(t, { sightHours: "09:00~14:00" });
+  assert.deepEqual(lunchTimeline(await harness.settle()), delayedLunch);
+  assert.equal(harness.requests.length, 3);
+});
+
+test("전시관 마감 시각이 바뀌면 캐시된 대안도 다시 검토한다", async (t) => {
+  const harness = createLunchHarness(t, { sightHours: "09:00~14:27" });
+  const result = await harness.settle();
+  assert.equal(result.routePlan[0].items[2].endMinutes, 867);
+  harness.input.savedPlaces = harness.input.savedPlaces.map((saved, index) =>
+    index === 1 ? { ...saved, place: { ...saved.place, operatingHours: "09:00~14:26" } } : saved
+  );
+  assert.deepEqual(lunchTimeline(await harness.settle()), delayedLunch);
+  assert.equal(harness.requests.length, 10);
+});
+
+test("실측 지연으로 점심을 놓치면 종료 시각에 맞는 대안의 실측값으로 재배치한다", async (t) => {
+  const harness = createLunchHarness(t, { returnTrip: 48 });
+  const result = await harness.settle();
+  assert.deepEqual(result.appliedRoutePlan, result.routePlan);
+  assert.deepEqual(lunchTimeline(result), [
+    ["day-1-place-1", 12, 592, 682],
+    ["lunch", 10, 692, 762],
+    ["day-1-place-2", 48, 810, 900],
+  ]);
+  assert.equal(result.hasRouteTravelFallback, false);
+});
+
+for (const [reason, options] of [
+  ["예상과 달리 실측 방문이 전시관 마감을 1분 넘기면", { sightHours: "09:00~14:26" }],
+  ["대안 구간 조회가 실패하면", { returnTrip: null }],
+  ["대안이 종료 시각을 1분 넘기면", { returnTrip: 49 }],
+  ["대안의 실측 도착이 점심 시작보다 1분 빠르면", { direct: 7 }],
+]) {
+  test(`${reason} 기존 순서와 구간 실측값을 유지한다`, async (t) => {
+    const harness = createLunchHarness(t, options);
+    const result = await harness.settle();
+    assert.equal(harness.requests.length, 5);
+    assert.deepEqual(lunchTimeline(result), delayedLunch);
+    assert.deepEqual(result.routeTravelFallbackDays, []);
+  });
+}
+
+test("자동 재배치 후 사용자가 원래 순서로 되돌리면 대안을 다시 적용하지 않는다", async (t) => {
+  const harness = createLunchHarness(t);
+  const automatic = await harness.settle();
+  const [day] = automatic.routePlan;
+  assert.equal(day.items[1].id, "lunch");
+  const count = harness.requests.length;
+  automatic.handleReorderRoutePlan([{ ...day, items: [day.items[0], day.items[2], day.items[1]] }]);
+  const manual = await harness.settle();
+  assert.deepEqual(manual.appliedRoutePlan, automatic.routePlan);
+  assert.deepEqual(lunchTimeline(manual), delayedLunch);
+  assert.equal(harness.requests.length - count, 3);
+});
+
+test("편집 완료 즉시 저장 가능하고 직전 실측 일정과 비교한 뒤 한 번만 되돌린다", async (t) => {
+  const harness = createHarness(t);
+  const original = await harness.settle();
+  harness.respondWith(() => ({ durationMs: 20 * 60_000 }));
+  original.handleReorderRoutePlan(original.routePlan.map((day, i) =>
+    i ? day : { ...day, items: [...day.items].reverse() }
+  ));
+  const edited = await harness.settle();
+  edited.handleApplyRouteEdits();
+  const done = await harness.settle();
+  assert.equal(done.isRouteEditDirty, false);
+  assert.equal(done.canUndo, true);
+  assert.deepEqual(done.comparisonRoutePlan, original.routePlan);
+  assert.deepEqual(done.routePlan, edited.routePlan);
+  assert.equal(done.delta.meters, 1112);
+  const drive = day => day.items.reduce((sum, item) => sum + item.travelMinutesFromPrevious, 0);
+  assert.equal(done.delta.minutes, 40 - drive(original.routePlan[0]));
+  assert.deepEqual(harness.getPersistedEditorState().draft, harness.getPersistedEditorState().applied);
+  harness.setSaving(true);
+  done.undoRouteEdits();
+  assert.deepEqual(harness.render().routePlan, edited.routePlan);
+  harness.setSaving(false);
+  done.undoRouteEdits();
+  const undone = await harness.settle();
+  assert.deepEqual(undone.routePlan, original.routePlan);
+  assert.equal(undone.canUndo, false);
+  assert.equal(undone.delta, null);
+});
+
+test("목록 체류시간은 즉시 적용하고 다음 편집 취소 후에도 직전 변경을 되돌린다", async (t) => {
+  const harness = createHarness(t, { applyImmediately: true });
+  const original = await harness.settle();
+  original.handleChangeStayMinutes("day-1-place-1", 85);
+  const changed = await harness.settle();
+  assert.equal(changed.isRouteEditDirty, false);
+  assert.deepEqual(changed.delta, { minutes: 25, meters: 0 });
+  harness.input.applyImmediately = false;
+  harness.render().handleRemoveRoutePlace("day-1-place-2");
+  const draft = await harness.settle();
+  draft.restoreOrderDraft(changed.draft);
+  const cancelled = await harness.settle();
+  assert.deepEqual(cancelled.routePlan, changed.routePlan);
+  cancelled.undoRouteEdits();
+  assert.deepEqual((await harness.settle()).routePlan, original.routePlan);
+});
+
+test("적용 후 재진입하면 직전 일정과 비교하고 한 번 되돌린 뒤에는 다시 복원하지 않는다", async (t) => {
+  const harness = createHarness(t);
+  const initial = await harness.settle();
+  initial.handleRemoveRoutePlace("day-1-place-2");
+  (await harness.settle()).handleApplyRouteEdits();
+  const done = await harness.settle();
+  harness.remount();
+  const restored = await harness.settle();
+  assert.equal(restored.canUndo, true);
+  assert.deepEqual(restored.routePlan, done.routePlan);
+  assert.deepEqual(restored.comparisonRoutePlan, initial.routePlan);
+  restored.undoRouteEdits();
+  await harness.settle();
+  harness.remount();
+  const undone = await harness.settle();
+  assert.equal(undone.canUndo, false);
+  assert.deepEqual(undone.routePlan, initial.routePlan);
+});
+
+test("공유 지도에서 방문한 장소만 순서대로 가져오고 원본 동선은 보존한다", () => {
+  const day = { day: 2, items: [{ id: "a" }, { id: "skip" }, { id: "b" }] };
+  const selection = routeMapModel.getVisitedMapDay({ day, completedItemIds: ["b", "a"] });
+  assert.deepEqual(selection.items.map(item => item.id), ["a", "b"]);
+  assert.deepEqual(routeMapModel.getVisitedMapDay({ day, completedItemIds: [] }).items, []);
+  assert.deepEqual(routeMapModel.getVisitedMapDay({ day }).items, []);
+  assert.equal(day.items.length, 3);
 });

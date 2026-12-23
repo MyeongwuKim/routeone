@@ -1062,9 +1062,10 @@ export default function NativeWebViewScreen({
           <RouteOneLaunchScreen
             language={appLanguage}
             message={displayBundleProgress.message}
-            progress={displayBundleProgress.progress}
+            progress={displayBundleProgress.downloadRatio ?? displayBundleProgress.progress}
+            showProgress={["downloading", "language"].includes(displayBundleProgress.stage)}
+            showMessage={["verifying", "extracting", "applying", "rollback"].includes(displayBundleProgress.stage)}
             indeterminate={displayBundleProgress.indeterminate}
-            tagline={text.launchTagline}
           />
         </View>
       ) : null}

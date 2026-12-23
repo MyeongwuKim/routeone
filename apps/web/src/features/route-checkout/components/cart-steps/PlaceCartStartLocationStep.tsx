@@ -1,6 +1,6 @@
 /** 추천 일정의 출발지가 어디에서 정해졌는지 표시하고, 지도나 담은 장소 근처로 변경할 수 있게 한다. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { IoLocateOutline, IoLocationSharp } from "react-icons/io5";
+import { LuLocateFixed, LuMapPin } from "react-icons/lu";
 import {
   type NaverMapInstance,
   type NaverMapReadyContext,
@@ -55,7 +55,7 @@ function createStartMarkerIconHtml() {
       width:44px;
       height:58px;
       transform:translate(-22px,-58px);
-      font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+      font-family:Pretendard,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
       pointer-events:auto;
       user-select:none;
     ">
@@ -64,14 +64,14 @@ function createStartMarkerIconHtml() {
         height:44px;
         border:3px solid #ffffff;
         border-radius:9999px;
-        background:#0f766e;
-        box-shadow:0 10px 22px rgba(15,118,110,0.28);
+        background:#123f34;
+        box-shadow:0 10px 22px rgba(18,63,52,0.28);
         color:#ffffff;
         display:flex;
         align-items:center;
         justify-content:center;
         font-size:17px;
-        font-weight:900;
+        font-weight:700;
         line-height:1;
       ">
         S
@@ -85,8 +85,8 @@ function createStartMarkerIconHtml() {
         transform:translateX(-50%);
         border-left:8px solid transparent;
         border-right:8px solid transparent;
-        border-top:12px solid #0f766e;
-        filter:drop-shadow(0 8px 8px rgba(15,118,110,0.18));
+        border-top:12px solid #123f34;
+        filter:drop-shadow(0 8px 8px rgba(18,63,52,0.18));
       "></div>
     </div>
   `;
@@ -99,15 +99,15 @@ function createPlaceMarkerIconHtml(index: number) {
       height:30px;
       border:2px solid #ffffff;
       border-radius:9999px;
-      background:#14b8a6;
+      background:#27634d;
       color:#ffffff;
       display:flex;
       align-items:center;
       justify-content:center;
-      box-shadow:0 8px 18px rgba(15,118,110,0.22);
+      box-shadow:0 8px 18px rgba(18,63,52,0.22);
       font-size:12px;
-      font-weight:900;
-      font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+      font-weight:700;
+      font-family:Pretendard,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
     ">${index}</div>
   `;
 }
@@ -309,46 +309,32 @@ function PlaceCartStartLocationStep({
 
   return (
     <div className="space-y-4">
-      <div>
-        <p aria-live="polite" className="font-trip text-sm text-brand-700">
-          {displayedSource
-            ? text.cart.startLocationSource[displayedSource]
-            : text.cart.startLocationLabel}
-        </p>
-        <h2 className="mt-1 text-xl font-semibold text-slate-900">
-          {text.cart.startLocationTitle}
-        </h2>
-        <p className="mt-2 text-xs leading-5 text-slate-500">
-          {text.cart.startLocationDescription}
-        </p>
-      </div>
-
-      <section className="overflow-hidden rounded-[1.4rem] border border-brand-100 bg-white shadow-sm">
+      <section className="overflow-hidden rounded-3xl border border-brand-100 bg-white shadow-sm">
         {mapInitialLocation ? (
           <NaverMapView
             center={mapInitialLocation}
-            className="relative h-[390px] bg-brand-50"
+            className="relative h-[clamp(280px,52dvh,510px)] bg-brand-50"
             resetKey={mapResetKey}
             onReady={handleMapReady}
           >
-            <div className="pointer-events-none absolute inset-x-4 top-4 rounded-2xl border border-brand-100 bg-white/95 px-4 py-3 text-xs font-semibold leading-5 text-slate-600 shadow-sm backdrop-blur">
+            <div className="pointer-events-none absolute inset-x-3 top-3 mx-auto w-fit max-w-full rounded-2xl bg-white/95 px-4 py-2 text-center text-xs font-semibold leading-5 text-brand-800 shadow-sm">
               {text.cart.startLocationGuide}
             </div>
           </NaverMapView>
         ) : (
-          <div className="flex h-[390px] items-center justify-center bg-brand-50 px-4 text-center text-xs font-bold text-brand-700">
+          <div className="flex h-[clamp(280px,52dvh,510px)] items-center justify-center bg-brand-50 px-4 text-center text-xs font-bold text-brand-700">
             {text.cart.startLocationPreparing}
           </div>
         )}
 
-        <div className="space-y-3 px-4 py-3">
-          <div className="flex items-center justify-between gap-3">
+        <div className="space-y-3 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="flex items-center gap-1 text-xs font-black text-brand-700">
-                <IoLocationSharp className="text-sm" />
-                {text.cart.selectedStartLocation}
+              <p aria-live="polite" className="flex items-center gap-1 text-[15px] font-bold text-brand-800">
+                <LuMapPin aria-hidden className="shrink-0 text-base" />
+                {displayedSource ? text.cart.startLocationSource[displayedSource] : text.cart.selectedStartLocation}
               </p>
-              <p className="mt-1 text-[11px] font-semibold text-slate-500">
+              <p className="mt-1 text-xs tabular-nums text-slate-500">
                 {displayedLocation
                   ? `${displayedLocation.lat.toFixed(5)}, ${displayedLocation.lng.toFixed(5)}`
                   : text.cart.startLocationUnavailable}
@@ -363,9 +349,9 @@ function PlaceCartStartLocationStep({
                     pan: true,
                   })
                 }
-                className="flex shrink-0 items-center gap-1 rounded-full border border-brand-200 bg-brand-50 px-3 py-2 text-xs font-bold text-brand-700"
+                className="flex shrink-0 items-center gap-1 min-h-11 rounded-2xl bg-brand-100 px-3 py-2 text-[13px] dark:bg-slate-800 font-bold text-brand-700"
               >
-                <IoLocateOutline className="text-sm" />
+                <LuLocateFixed aria-hidden className="shrink-0 text-base" />
                 {text.cart.nearSavedPlaces}
               </button>
             ) : null}
@@ -373,9 +359,9 @@ function PlaceCartStartLocationStep({
 
           {distanceFromPlaces != null ? (
             <div
-              className={`rounded-2xl px-3 py-2 text-xs font-semibold leading-5 ${
+              className={`rounded-2xl px-3 py-2 text-[13px] font-semibold leading-5 ${
                 isFarFromPlaces
-                  ? "border border-amber-200 bg-amber-50 text-amber-800"
+                  ? "border border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200"
                   : "bg-brand-50 text-brand-700"
               }`}
             >

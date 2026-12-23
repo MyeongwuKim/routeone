@@ -1,5 +1,4 @@
-
-import { MdChevronRight } from "react-icons/md";
+import { LuChevronRight } from "react-icons/lu";
 import {
   getAccountDisplayName,
   getAccountIdentifier,
@@ -11,13 +10,9 @@ import AccountAvatar from "./AccountAvatar";
 import { AccountLoadError, AccountLoadingState } from "./AccountQueryFeedback";
 
 type AccountSummaryCardProps = {
-
   user: AuthUser | null;
-
   isLoading: boolean;
-
   onRetry: () => void;
-
   onClick: () => void;
 };
 
@@ -28,7 +23,6 @@ export default function AccountSummaryCard({
   onClick,
 }: AccountSummaryCardProps) {
   const text = useUiText();
-
   if (!user) {
     return isLoading ? (
       <AccountLoadingState />
@@ -36,40 +30,35 @@ export default function AccountSummaryCard({
       <AccountLoadError onRetry={onRetry} />
     );
   }
-
   const displayName = getAccountDisplayName(user, text.account.fallbackName);
   const identifier = getAccountIdentifier(user) ?? text.myInfo.localTestAccount;
   const providerSummary = getAccountProviderLabels(
     user,
     text.account.providers
   ).join(" · ");
-
   return (
     <button
       type="button"
       onClick={onClick}
-      className="group flex w-full items-center gap-4 overflow-hidden rounded-3xl border border-brand-200 bg-gradient-to-br from-white via-white to-brand-50 px-4 py-5 text-left shadow-sm transition hover:border-brand-300 active:scale-[0.99] dark:border-brand-400/25 dark:from-[#0d2926] dark:via-[#0b211f] dark:to-[#0f3431]"
+      className="flex w-full items-center gap-4 rounded-xl py-2 text-left hover:bg-brand-100/50 dark:hover:bg-white/5"
     >
+      <span className="sr-only">{text.account.title}</span>
       <AccountAvatar
         user={user}
         fallbackName={text.account.fallbackName}
-        className="size-[4.5rem]"
-        textClassName="text-2xl"
       />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-lg font-black text-slate-900">
+        <span className="block truncate text-lg font-semibold text-brand-700 dark:text-brand-100">
           {displayName}
         </span>
-        <span className="mt-1 block truncate text-sm font-semibold text-slate-500">
+        <span className="mt-1 block truncate text-[13px] text-slate-600 dark:text-slate-300">
           {identifier}
         </span>
-        <span className="mt-2 inline-flex rounded-full bg-brand-100 px-2.5 py-1 text-[11px] font-black text-brand-700 dark:bg-brand-400/15 dark:text-brand-100">
+        <span className="block truncate text-[13px] text-brand-700 dark:text-brand-200">
           {providerSummary}
         </span>
       </span>
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white/80 text-2xl text-brand-700 shadow-sm transition group-hover:translate-x-0.5 dark:bg-brand-400/10 dark:text-brand-100">
-        <MdChevronRight />
-      </span>
+      <LuChevronRight aria-hidden="true" className="shrink-0 text-xl text-brand-700 dark:text-brand-200" />
     </button>
   );
 }

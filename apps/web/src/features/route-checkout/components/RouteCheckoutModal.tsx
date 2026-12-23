@@ -1,9 +1,9 @@
 /**
  * 진입 경로: 지도에서 담은 장소 또는 공유 루트 담기 → 일정 만들기
- * 장소·날짜·템포·출발지·추천 일정 단계를 연결하고, 단계별 안내와 저장 상태를 관리한다.
+ * 장소·날짜와 여행 속도·출발지·추천 일정 단계를 연결하고, 단계별 안내와 저장 상태를 관리한다.
  */
 import { useLayoutEffect, useRef, useState, type SyntheticEvent } from "react";
-import { IoArrowBack, IoTrashOutline } from "react-icons/io5";
+import { LuArrowLeft, LuTrash2 } from "react-icons/lu";
 import {
   RouteCheckoutProvider,
 } from "./RouteCheckoutContext";
@@ -18,9 +18,9 @@ import PlaceCartItemsStep from "./cart-steps/PlaceCartItemsStep";
 import PlaceCartRouteResultStep from "./cart-steps/PlaceCartRouteResultStep";
 import PlaceCartScheduleStep from "./cart-steps/PlaceCartScheduleStep";
 import PlaceCartStartLocationStep from "./cart-steps/PlaceCartStartLocationStep";
-import PlaceCartTempoStep from "./cart-steps/PlaceCartTempoStep";
 import type {
   PlannedRouteDay,
+  RoutePlaceSearch,
   RouteStartLocation,
 } from "../models/routePlanTypes";
 import type { SavedPlaceItem } from "@/stores/placeCartStore";
@@ -74,7 +74,7 @@ type RouteCheckoutModalProps = {
 
   onClearPlaces: () => void;
 
-  onRequestSearchPlace: () => void;
+  onRequestSearchPlace: (search: RoutePlaceSearch) => void;
 };
 
 type RouteCheckoutModalContentProps = Omit<
@@ -208,7 +208,6 @@ function RouteCheckoutModalContent({
 
   const nextDisabled =
     (step === "cart" && savedPlaces.length === 0) ||
-    (step === "tempo" && !tempo) ||
     (step === "start-location" && !startLocation);
   const stepTitle =
     step === "cart"
@@ -218,7 +217,7 @@ function RouteCheckoutModalContent({
 
   return (
     <section
-      className={`route-checkout-modal-enter fixed inset-0 ${UI_LAYER_CLASS.routeCheckout} h-dvh overflow-hidden bg-white`}
+      className={`route-checkout-modal-enter fixed inset-0 ${UI_LAYER_CLASS.routeCheckout} h-dvh overflow-hidden bg-paper dark:bg-slate-950`}
     >
       <div
         inert={isSavingRoute}
@@ -231,22 +230,36 @@ function RouteCheckoutModalContent({
         onKeyDownCapture={blockInteractionWhileSaving}
         className="mx-auto flex h-full min-h-0 w-full max-w-3xl flex-col"
       >
-        <header className="app-safe-area-header flex shrink-0 items-center justify-between gap-2 border-b border-brand-100 px-4 py-3">
+        <header className="app-safe-area-header flex shrink-0 items-center justify-between gap-2 px-4 pb-3 border-b border-brand-100 dark:bg-slate-950">
           <div className="flex min-w-0 items-center">
             <button
               type="button"
               aria-label={text.cart.backAria}
               onClick={handleBack}
               disabled={isSavingRoute}
-              className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-brand-200 bg-brand-50 text-xl text-brand-700 shadow-sm transition hover:bg-brand-100 dark:border-brand-400/30 dark:bg-[#0f3431] dark:text-brand-200 dark:shadow-[0_10px_24px_rgba(0,0,0,0.22)] dark:hover:bg-[#13423e]"
+              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-xl text-brand-700 motion-safe:transition hover:bg-brand-100 dark:text-brand-200 dark:hover:bg-[#13423e]"
             >
-              <IoArrowBack />
+              <LuArrowLeft />
             </button>
-            <div className="ml-3 min-w-0">
-              <p className="font-trip truncate text-sm text-brand-700">
-                {headerLabel ? `${progressLabel} · ${headerLabel}` : progressLabel}
+            <div className="ml-1 min-w-0">
+              <p className="flex items-center gap-2 text-xs font-bold tabular-nums text-brand-700 dark:text-brand-300">
+                <span aria-hidden="true" className="flex shrink-0 items-center gap-1">
+                  {visibleSteps.map((id, index) => (
+                    <span
+                      key={id}
+                      className={`h-1.5 rounded-full motion-safe:transition-all motion-safe:duration-300 ${
+                        index === stepIndex - 1
+                          ? "w-5 bg-brand-700 dark:bg-brand-200"
+                          : index < stepIndex
+                            ? "w-1.5 bg-brand-600 dark:bg-brand-300"
+                            : "w-1.5 bg-brand-200 dark:bg-slate-600"
+                      }`}
+                    />
+                  ))}
+                </span>
+                <span className="truncate">{headerLabel ? `${progressLabel} · ${headerLabel}` : progressLabel}</span>
               </p>
-              <h2 className="truncate text-base font-semibold text-slate-900">
+              <h2 className="break-keep text-lg font-bold tracking-tight max-[360px]:text-base max-[360px]:leading-5 text-brand-900 dark:text-brand-100">
                 {stepTitle}
               </h2>
             </div>
@@ -260,9 +273,9 @@ function RouteCheckoutModalContent({
                 disabled={savedPlaces.length === 0}
                 aria-label={text.common.clearAll}
                 title={text.common.clearAll}
-                className="inline-flex size-9 items-center justify-center rounded-full border border-slate-200 bg-white text-base text-slate-500 shadow-sm transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 dark:border-brand-400/20 dark:bg-[#0b211f] dark:text-slate-300 dark:hover:border-rose-400/30 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
+                className="inline-flex size-11 items-center justify-center rounded-full border border-slate-200 bg-white text-base text-slate-500 shadow-sm motion-safe:transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 motion-safe:active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 dark:border-brand-400/20 dark:bg-[#0b211f] dark:text-slate-300 dark:hover:border-rose-400/30 dark:hover:bg-rose-400/10 dark:hover:text-rose-300"
               >
-                <IoTrashOutline aria-hidden="true" />
+                <LuTrash2 aria-hidden="true" />
               </button>
             ) : canRestartCheckout ? (
               <button
@@ -270,7 +283,7 @@ function RouteCheckoutModalContent({
                 aria-label={text.cart.restartCheckoutAria}
                 onClick={handleRestartCheckout}
                 disabled={isSavingRoute}
-                className="rounded-full border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700 shadow-sm transition hover:bg-brand-100 dark:border-brand-400/30 dark:bg-[#0f3431] dark:text-brand-200 dark:shadow-[0_10px_24px_rgba(0,0,0,0.22)] dark:hover:bg-[#13423e]"
+                className="min-h-11 rounded-full border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700 shadow-sm motion-safe:transition hover:bg-brand-100 dark:border-brand-400/30 dark:bg-[#0f3431] dark:text-brand-200 dark:shadow-[0_10px_24px_rgba(0,0,0,0.22)] dark:hover:bg-[#13423e]"
               >
                 {text.cart.restartCheckout}
               </button>
@@ -302,8 +315,8 @@ function RouteCheckoutModalContent({
           />
         ) : (
           <>
-            <div className="scrollbar-hide min-h-0 flex-1 overflow-y-auto px-4 py-4">
-              <div key={step} className="route-checkout-step-enter">
+            <div key={step} className="scrollbar-hide mx-auto min-h-0 w-full max-w-xl flex-1 overflow-y-auto overscroll-contain px-4 py-4">
+              <div className="route-checkout-step-enter">
                 {step === "cart" ? (
                   <PlaceCartItemsStep
                     savedPlaces={savedPlaces}
@@ -322,20 +335,18 @@ function RouteCheckoutModalContent({
                   />
                 ) : null}
 
-                {step === "tempo" ? <PlaceCartTempoStep /> : null}
-
                 {step === "start-location" ? (
                   <PlaceCartStartLocationStep savedPlaces={savedPlaces} />
                 ) : null}
               </div>
             </div>
 
-            <footer className="app-safe-area-footer shrink-0 border-t border-brand-100 px-4 py-4">
+            <footer className="app-safe-area-footer mx-auto w-full max-w-xl shrink-0 px-4 py-3">
               <button
                 type="button"
                 onClick={handleNext}
                 disabled={nextDisabled}
-                className="min-h-11 w-full whitespace-nowrap rounded-2xl bg-brand-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-40"
+                className="min-h-12 w-full rounded-2xl bg-brand-800 px-4 py-3 text-base font-bold text-white active:bg-brand-900 disabled:opacity-40"
               >
                 {text.cart.nextStepLabels[step]}
               </button>

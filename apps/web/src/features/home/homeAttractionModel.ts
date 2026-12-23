@@ -36,6 +36,29 @@ type HomeAttractionDataInput = {
   isLocalized: boolean;
 };
 
+function attractionKey(attraction: GangwonAttraction) {
+  return `${attraction.title.trim().toLowerCase()}|${attraction.address.trim().toLowerCase()}`;
+}
+
+/** 축제 응답은 관광지보다 먼저 만료된다. 해당 시군의 최신 축제만 표시 목록에 붙이고 원본 캐시는 유지한다. */
+export function withRegionalFestivals(data?: HomeAttractionQueryData, festivals?: GangwonAttraction[]) {
+  if (!data || !festivals?.length) return data;
+  const seen = new Set(data.allAttractions.map(attractionKey));
+  const additions = festivals.filter(item => {
+    if (data.sigunguCode && item.tourApiSigunguCode !== data.sigunguCode) return false;
+    const key = attractionKey(item);
+    if (seen.has(key) || shouldHideAttraction(item, data.lclsNameByCode)) return false;
+    seen.add(key);
+    return true;
+  });
+  if (!additions.length) return data;
+  return {
+    ...data,
+    allAttractions: [...data.allAttractions, ...additions],
+    sourceAttractions: [...data.sourceAttractions, ...additions],
+  };
+}
+
 /**
  * 관광지 다음에 축제를 붙여 이름·주소가 같은 첫 항목을 남기고 숨김 대상을 제외한다.
  * 최신 혼잡도 순서로 관광지만 이름 매칭해 ID가 겹치지 않는 상위 10곳을 고른다.
@@ -49,25 +72,13 @@ export function buildHomeAttractionData({
   sigunguCode,
   isLocalized,
 }: HomeAttractionDataInput): HomeAttractionQueryData {
-  const attractionsWithFestivals = [...attractions, ...festivals];
-  const dedupedAttractions = attractionsWithFestivals.filter(
-    (attraction, index, array) => {
-      const key = `${attraction.title.trim().toLowerCase()}|${attraction.address
-        .trim()
-        .toLowerCase()}`;
-      return (
-        array.findIndex((candidate) => {
-          const candidateKey = `${candidate.title
-            .trim()
-            .toLowerCase()}|${candidate.address.trim().toLowerCase()}`;
-          return candidateKey === key;
-        }) === index
-      );
-    }
-  );
-  const filteredAttractions = dedupedAttractions.filter(
-    (attraction) => !shouldHideAttraction(attraction, lclsNameByCode)
-  );
+  const seen = new Set<string>();
+  const filteredAttractions = [...attractions, ...festivals].filter(attraction => {
+    const key = attractionKey(attraction);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return !shouldHideAttraction(attraction, lclsNameByCode);
+  });
   const rankableTouristAttractions = filteredAttractions.filter(
     (attraction) => isTouristPlace(attraction)
   );

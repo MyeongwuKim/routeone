@@ -18,8 +18,8 @@ export function getRoutePosterPhotoLayout(
     const width = area.width;
     return [{ ...area, x: (1080 - width) / 2, width }];
   }
-  if (count === 3 && themeId === "pixel") {
-    const width = 550;
+  if (count === 3 && (themeId === "pixel" || themeId === "magazine")) {
+    const width = themeId === "pixel" ? 550 : 494;
     const sideWidth = area.width - width - GAP;
     const height = (area.height - GAP) / 2;
     return [
@@ -29,7 +29,7 @@ export function getRoutePosterPhotoLayout(
     ];
   }
   if (count === 3) {
-    const height = (area.height - GAP) * 0.56;
+    const height = (area.height - GAP) * (area.height < 550 ? 0.5 : 0.56);
     const lowerY = area.y + height + GAP;
     const width = (area.width - GAP) / 2;
     return [

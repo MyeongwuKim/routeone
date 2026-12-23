@@ -1,0 +1,47 @@
+/* 사진 조절 영역만 스크롤하고 4:5 출력물은 남은 공간 안에 전부 표시한다. */
+.travel-editor {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) min(36dvh, 320px);
+  flex: 1;
+  min-height: 0;
+}
+.travel-editor:not(:has(.travel-editor-tools)) { grid-template-rows: 1fr; }
+.travel-editor[data-expanded="true"] { grid-template-rows: minmax(0, 1fr) 54dvh; }
+.travel-card-stage {
+  display: grid;
+  place-items: center;
+  container-type: size;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+.travel-card-paper {
+  position: relative;
+  width: min(100cqw, 80cqh, 480px);
+  aspect-ratio: 4/5;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--color-paper);
+  box-shadow: 0 6px 18px #123f341a;
+}
+.dark .travel-card-paper { background: #17332b; }
+.travel-editor-tools {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.travel-tools-expand { display: grid; }
+@media (min-width: 768px), (orientation: landscape) {
+  .travel-editor, .travel-editor[data-expanded="true"] {
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) min(46vw, 460px);
+    width: min(100%, 1152px);
+    margin-inline: auto;
+  }
+  .travel-editor:not(:has(.travel-editor-tools)) { grid-template-columns: 1fr; }
+  .travel-tools-expand { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .travel-editor { transition: grid-template-rows 220ms ease-out; }
+}

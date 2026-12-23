@@ -1,11 +1,11 @@
 /** 장소 사진 썸네일, 정보 행, 로딩 뼈대와 길어진 운영시간을 펼쳐 보는 배지를 상세 시트에 제공한다. */
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
-  IoCalendarClearOutline,
-  IoCallOutline,
-  IoChevronDown,
-  IoTimeOutline,
-} from "react-icons/io5";
+  LuCalendarDays,
+  LuPhone,
+  LuChevronDown,
+  LuClock,
+} from "react-icons/lu";
 
 export function PlacePhotoThumbnail({
   thumbnailUrl,
@@ -23,7 +23,7 @@ export function PlacePhotoThumbnail({
     <img
       src={source}
       alt={alt}
-      className="h-full w-full object-cover transition duration-200 group-active:scale-95"
+      className="h-full w-full object-cover motion-safe:transition motion-safe:duration-200 motion-safe:group-active:scale-95"
       loading="lazy"
       onError={() => {
         if (!useOriginalImage && thumbnailUrl !== imageUrl) {
@@ -48,19 +48,19 @@ export function PlaceInfoRow({
   }
 
   return (
-    <div className="flex min-h-16 items-center gap-3 rounded-2xl border border-brand-100 bg-brand-50/70 px-3 py-3 text-xs dark:border-brand-400/25 dark:bg-slate-950/35">
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white text-base text-brand-600 shadow-sm dark:bg-brand-400/15 dark:text-brand-200">
+    <div className="flex items-start gap-2 py-1 text-sm">
+      <span className="flex size-5 shrink-0 items-center justify-center text-brand-700 dark:text-brand-200">
         {icon === "call" ? (
-          <IoCallOutline />
+          <LuPhone />
         ) : icon === "calendar" ? (
-          <IoCalendarClearOutline />
+          <LuCalendarDays />
         ) : (
-          <IoTimeOutline />
+          <LuClock />
         )}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="font-black text-brand-700 dark:text-brand-200">{label}</p>
-        <p className="mt-1 line-clamp-2 leading-5 text-slate-600 dark:text-slate-300">
+        <p className="font-bold text-brand-700 dark:text-brand-200">{label}</p>
+        <p className="mt-1 whitespace-pre-line break-words leading-6 text-slate-600 dark:text-slate-300">
           {value}
         </p>
       </div>
@@ -89,18 +89,7 @@ export function SkeletonBar({
  * 장소 이미지 목록을 불러오는 동안 썸네일 스켈레톤을 표시한다.
  */
 export function ImageStripSkeleton() {
-  return (
-    <>
-      {[0, 1, 2].map((index) => (
-        <div
-          key={index}
-          className="h-44 w-40 shrink-0 snap-start rounded-2xl border border-brand-100 bg-white p-3 dark:border-brand-400/25 dark:bg-slate-900"
-        >
-          <SkeletonBar className="h-full w-full" rounded="rounded-xl" />
-        </div>
-      ))}
-    </>
-  );
+  return <SkeletonBar className="h-[var(--cover-height)] w-full shrink-0" rounded="rounded-2xl" />;
 }
 
 /**
@@ -287,18 +276,18 @@ export function CompactHoursBadge({ value }: { value: string }) {
             currentValue === value ? null : value
           )
         }
-        className={`inline-flex max-w-[10rem] items-center gap-1 rounded-full bg-brand-50 px-2.5 py-1 text-[11px] font-black text-brand-700 ring-1 ring-brand-100 transition active:scale-[0.98] dark:bg-brand-400/15 dark:text-brand-100 dark:ring-brand-400/25 ${
+        className={`inline-flex max-w-[10rem] items-center gap-1 rounded-full bg-brand-50 px-2.5 py-1 text-xs font-bold text-brand-700 ring-1 ring-brand-100 motion-safe:transition motion-safe:active:scale-[0.98] dark:bg-brand-400/15 dark:text-brand-100 dark:ring-brand-400/25 ${
           canExpand ? "cursor-pointer" : "cursor-default"
         }`}
       >
-        <IoTimeOutline className="shrink-0 text-sm" />
+        <LuClock className="shrink-0 text-sm" />
         <span ref={valueRef} className="min-w-0 truncate">
           {value}
         </span>
         {canExpand ? (
-          <IoChevronDown
+          <LuChevronDown
             aria-hidden="true"
-            className={`shrink-0 text-xs transition-transform ${
+            className={`shrink-0 text-xs motion-safe:transition-transform ${
               isExpanded ? "rotate-180" : ""
             }`}
           />
@@ -311,7 +300,7 @@ export function CompactHoursBadge({ value }: { value: string }) {
           style={tooltipPosition}
           className="fixed z-[3450] flex items-start gap-2 overflow-y-auto rounded-2xl border border-brand-200 bg-white px-3 py-2.5 text-left text-xs font-semibold leading-5 text-slate-700 shadow-xl dark:border-brand-400/35 dark:bg-[#0b211f] dark:text-slate-100"
         >
-          <IoTimeOutline className="mt-0.5 shrink-0 text-base text-brand-600 dark:text-brand-200" />
+          <LuClock className="mt-0.5 shrink-0 text-base text-brand-600 dark:text-brand-200" />
           <span className="min-w-0 whitespace-pre-line break-words">
             {value}
           </span>

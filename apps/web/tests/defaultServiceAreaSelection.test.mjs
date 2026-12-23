@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { before, beforeEach, after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
+import { serviceScope } from "./helpers/serviceScope.mjs";
 
 let server, saveDefault, explore, defaults, home, previousGlobals;
 let respond;
@@ -36,6 +37,7 @@ before(async () => {
     return respond(body.variables);
   } });
   server = await createServer({
+    plugins: [serviceScope("all")],
     configFile: false, root: fileURLToPath(new URL("..", import.meta.url)), envDir: fileURLToPath(new URL(".", import.meta.url)),
     resolve: { alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) } },
     server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true, include: [] },

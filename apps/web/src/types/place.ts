@@ -20,6 +20,8 @@ export type MapSheetPlace = {
   verificationRadiusMeters?: number | null;
   icon: string;
   images: string[];
+  operatingHours?: string;
+  restDate?: string;
   eventStartDate?: string;
   eventEndDate?: string;
 };

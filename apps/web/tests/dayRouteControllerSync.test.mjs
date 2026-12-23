@@ -499,3 +499,19 @@ test("저장 실패와 재시도는 draft를 유지하고 저장 중 취소를 �
   assert.deepEqual([...finished.schedule.expandedDayIds], ["day-2"]);
   assert.equal(finished.header.isOrderEditing, false);
 });
+
+test("여행 기록의 하루 카드는 처음 연 날짜가 아니라 현재 선택한 DAY를 사용한다", () => {
+  const harness = createHarness();
+  const opened = [];
+  harness.input.isReadOnly = true;
+  harness.input.getReadOnlyPosterAction = dayIndex => ({
+    label: "하루 카드",
+    onClick: () => opened.push(dayIndex),
+  });
+  const [first, second] = harness.input.route.days;
+  harness.render().schedule.handleSelectDay(second);
+  harness.render().footer.readOnlyPosterAction.onClick();
+  harness.render().schedule.handleSelectDay(first);
+  harness.render().footer.readOnlyPosterAction.onClick();
+  assert.deepEqual(opened, [second.dayIndex, first.dayIndex]);
+});

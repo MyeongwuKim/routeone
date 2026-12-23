@@ -20,9 +20,9 @@ type ServiceAreaState = {
 
 type PersistedServiceAreaState = Pick<ServiceAreaState, "selectedAreaId" | "selectedRegionCode">;
 
-/** 실행 환경과 관계없이 사용자가 선택한 권역을 적용한다. */
+/** 이전 버전에서 선택한 권역이 현재 범위 밖이면 기본 권역으로 돌아간다. */
 export function getEffectiveServiceAreaId(selectedAreaId: ServiceAreaId) {
-  return selectedAreaId;
+  return isServiceAreaId(selectedAreaId) ? selectedAreaId : DEFAULT_SERVICE_AREA.id;
 }
 
 export const useServiceAreaStore = create<ServiceAreaState>()(
@@ -31,7 +31,7 @@ export const useServiceAreaStore = create<ServiceAreaState>()(
       selectedAreaId: DEFAULT_SERVICE_AREA.id,
       selectedRegionCode: null,
       setSelectedRegion: (selectedAreaId, selectedRegionCode) => {
-        if (getServiceArea(selectedAreaId).regions.some((region) => region.sigunguCode === selectedRegionCode)) {
+        if (isServiceAreaId(selectedAreaId) && getServiceArea(selectedAreaId).regions.some((region) => region.sigunguCode === selectedRegionCode)) {
           set({ selectedAreaId, selectedRegionCode });
         }
       },
@@ -46,9 +46,12 @@ export const useServiceAreaStore = create<ServiceAreaState>()(
       }),
       merge: (persistedState, currentState) => {
         const persisted = persistedState as Partial<PersistedServiceAreaState> | null;
-        const selectedAreaId = isServiceAreaId(persisted?.selectedAreaId)
-          ? persisted.selectedAreaId
-          : currentState.selectedAreaId;
+        // 다른 시도와 같은 단축 코드를 강원의 시군구로 복원하지 않는다.
+        if (!persisted) return currentState;
+        if (!isServiceAreaId(persisted.selectedAreaId)) {
+          return { ...currentState, selectedAreaId: DEFAULT_SERVICE_AREA.id, selectedRegionCode: null };
+        }
+        const selectedAreaId = persisted.selectedAreaId;
         const savedRegionCode = persisted?.selectedRegionCode;
         const selectedRegionCode = typeof savedRegionCode === "string" &&
           getServiceArea(selectedAreaId).regions.some((region) => region.sigunguCode === savedRegionCode)
@@ -70,5 +73,5 @@ export function useDefaultServiceArea() {
 export function useEffectiveServiceArea() {
   const defaultArea = useDefaultServiceArea();
   const exploreAreaId = useHomeExploreStore((state) => state.exploreAreaId);
-  return exploreAreaId ? getServiceArea(exploreAreaId) : defaultArea;
+  return isServiceAreaId(exploreAreaId) ? getServiceArea(exploreAreaId) : defaultArea;
 }

@@ -7,13 +7,13 @@
  * 현재 위치·선택 지역·검색 조건은 전역 Store에서 읽고, 장소 조회와 검색 결과 계산은 전용 Hook에 맡긴다.
  * 이 화면은 위치 권한 안내, 검색 팝업, 지도 오버레이와 장소 상세 시트의 열림·선택 흐름을 연결한다.
  */
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import MapLoadingSkeleton from "@/components/map/MapLoadingSkeleton";
 import LocationPermissionNotice from "@/components/map/LocationPermissionNotice";
 import { useLocationPermissionDenied } from "@/native-bridge/useLocationPermissionDenied";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { MdArrowBack } from "react-icons/md";
+import { LuArrowLeft } from "react-icons/lu";
 import { getHomeRecommendationText } from "@/features/home/recommendations/homeRecommendationText";
 import { useAppLanguageStore } from "@/stores/appLanguageStore";
 import {
@@ -21,6 +21,9 @@ import {
   NOTIFICATION_INBOX_FIRST_PAGE_QUERY_KEY,
   NOTIFICATION_INBOX_PAGE_SIZE,
 } from "@/api/notificationApi";
+import type { RoutePlaceSearch } from "@/features/route-checkout/models/routePlanTypes";
+import { createPlaceDuplicateKeySet, hasDuplicatePlace } from "@/lib/placeDuplicate";
+import type { MapSheetPlace } from "@/types/place";
 import RouteCheckoutModal from "@/features/route-checkout/components/RouteCheckoutModal";
 import RouteCheckoutResumeCard from "@/features/route-checkout/components/RouteCheckoutResumeCard";
 import { useRouteCheckoutDraftStore } from "@/stores/routeCheckoutDraftStore";
@@ -34,6 +37,7 @@ import {
   resolveHomeLoadingPhase,
 } from "@/features/home/homeLoadingPhase";
 import { useHomeAttractionData } from "@/features/home/useHomeAttractionData";
+import { buildHomePlaceListItems } from "@/features/home/homePlaceListModel";
 import HomePlaceList from "@/features/home/components/HomePlaceList";
 import { useHomeFestivalSearchNavigation } from "@/features/home/useHomeFestivalSearchNavigation";
 import { useHomeLoadingOverlay } from "@/features/home/useHomeLoadingOverlay";
@@ -126,6 +130,10 @@ function HomePage() {
     hasFestivalSource: serviceArea.hasFestivalSource,
     serviceAreaId: serviceArea.id,
   });
+  const [insertion, setInsertion] = useState<RoutePlaceSearch | null>(null);
+  // 뒤로가기나 일정 닫기 후 열리는 일반 검색으로 이전 삽입 위치를 넘기지 않는다.
+  if (insertion && (!isSearchPopupOpen || !isSavedListOpen)) setInsertion(null);
+
   useHomeFestivalSearchNavigation({
     openSearchPopup,
   });
@@ -269,6 +277,22 @@ function HomePage() {
     },
     [focusAttraction, handleSelectAttraction]
   );
+  // 검색 팝업과 지도 목록은 같은 장소 스냅샷과 중복 판정을 사용한다.
+  const placeItems = useMemo(() => buildHomePlaceListItems({
+    results: visibleSearchResults,
+    areaCode: serviceArea.tatsAreaCode,
+    signguCode: selectedRegion.adminCode,
+    savedPlaces: insertion?.places ?? savedPlaces.map(item => item.place),
+  }), [visibleSearchResults, serviceArea.tatsAreaCode, selectedRegion.adminCode, savedPlaces, insertion]);
+
+  const insertionKeys = useMemo(() => createPlaceDuplicateKeySet(insertion?.places ?? []), [insertion]);
+  const isInItinerary = (place: MapSheetPlace) => hasDuplicatePlace(place, insertionKeys);
+  const insertFromSearch = (place: MapSheetPlace) => {
+    if (!insertion || isInItinerary(place)) return;
+    insertion.insert(place);
+    resetSheet();
+    closeSearchPopup();
+  };
   /** 지도와 목록의 선택을 유지한 채 담은 장소 검토·코스 생성 화면을 연다. */
   const handleOpenCheckout = () => {
     resetSheet();
@@ -334,30 +358,23 @@ function HomePage() {
   useHomeLoadingOverlay(homeLoadingPhase);
 
   return (
-    <section className="relative flex h-full min-h-0 flex-col overflow-hidden bg-brand-50">
+    <section className="relative flex h-full min-h-0 flex-col overflow-hidden bg-paper dark:bg-[#071718]">
       <div className="relative min-h-0 flex-1">
         <div
           ref={mapRef}
-          className="naver-map-root h-full w-full"
-          style={{ background: "#dbeafe" }}
+          className="naver-map-root h-full w-full bg-paper dark:bg-[#0b211f]"
         />
         <Link
           to={`/home${location.search}`}
-          className="absolute bottom-4 left-3 z-20 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-brand-200 bg-white/95 px-4 text-sm font-bold text-brand-800 shadow-md dark:border-brand-400/25 dark:bg-slate-900 dark:text-brand-100"
+          className="absolute bottom-4 left-3 z-20 inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-paper px-4 text-sm font-bold text-brand-700 shadow-sm dark:bg-[#0b211f] dark:text-brand-100"
         >
-          <MdArrowBack aria-hidden="true" />{getHomeRecommendationText(language).backHome}
+          <LuArrowLeft aria-hidden="true" />{getHomeRecommendationText(language).backHome}
         </Link>
 
         {!mapReady && !mapError ? (
           <MapLoadingSkeleton label={text.dayRoute.mapPreparing} />
         ) : null}
         {shouldShowMapSetupSkeleton ? <HomeMapControlsSkeleton /> : null}
-
-        {isLocationPermissionDenied ? (
-          <div className="absolute inset-x-3 bottom-[calc(max(1rem,env(safe-area-inset-bottom))+4rem)] z-20 mx-auto max-w-sm">
-            <LocationPermissionNotice text={text} />
-          </div>
-        ) : null}
 
         {shouldShowInteractiveMapUi ? (
           <HomeMapControls
@@ -387,12 +404,6 @@ function HomePage() {
             }}
           />
         ) : null}
-        {boundaryError ? (
-          <p role="status" className="absolute inset-x-3 bottom-20 z-20 rounded-xl bg-white/95 px-3 py-2 text-xs text-slate-700 dark:bg-slate-900 dark:text-slate-200">
-            {text.serviceArea.boundaryUnavailable}
-          </p>
-        ) : null}
-
         {appendTarget && shouldShowInteractiveMapUi ? (
           <HomeAppendDayBanner
             appendTarget={appendTarget}
@@ -402,25 +413,23 @@ function HomePage() {
           />
         ) : null}
 
-        {mapError ? (
-          <div className="absolute inset-x-3 bottom-3 z-20 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 shadow-sm">
-            {mapError}
-          </div>
-        ) : null}
-        {attractionError ? (
-          <div className="absolute inset-x-3 bottom-3 z-20 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 shadow-sm">
-            {attractionError}
-          </div>
-        ) : null}
+        <div className="pointer-events-none absolute inset-x-3 bottom-[calc(max(1rem,env(safe-area-inset-bottom))+4rem)] z-20 mx-auto flex max-w-sm flex-col gap-2" role="status">
+          {isLocationPermissionDenied ? (
+            <div className="pointer-events-auto"><LocationPermissionNotice text={text} /></div>
+          ) : null}
+          {mapError || attractionError || boundaryError ? (
+            <p className="rounded-xl bg-paper px-3 py-2 text-[13px] text-slate-700 shadow-sm dark:bg-[#0b211f] dark:text-slate-200">
+              {mapError || attractionError || text.serviceArea.boundaryUnavailable}
+            </p>
+          ) : null}
+        </div>
       </div>
 
       {!isSavedListOpen && resumeDraftId ? <div className="shrink-0 px-3 pt-2"><RouteCheckoutResumeCard /></div> : null}
       <HomePlaceList
         regionLabel={selectedRegionLabel}
-        areaCode={serviceArea.tatsAreaCode}
-        signguCode={selectedRegion.adminCode}
         scopeKey={`${serviceArea.id}:${selectedSigunguCode}:${searchFilter}:${searchKeyword}`}
-        results={visibleSearchResults}
+        items={placeItems}
         totalCount={searchResults.length}
         isLoading={!isInitialRegionResolved || isAttractionLoading}
         error={attractionError}
@@ -448,7 +457,10 @@ function HomePage() {
         }}
         onRemovePlace={removeSavedPlace}
         onClearPlaces={clearSavedPlaces}
-        onRequestSearchPlace={() => openSearchPopup()}
+        onRequestSearchPlace={target => {
+          setInsertion(target);
+          openSearchPopup();
+        }}
       />
       {isSearchPopupOpen ? (
         <PlaceSearchPopup
@@ -458,12 +470,30 @@ function HomePage() {
           searchKeyword={searchKeyword}
           searchFilter={searchFilter}
           searchResults={searchResults}
-          visibleSearchResults={visibleSearchResults}
+          items={placeItems}
+          onInsert={insertion ? insertFromSearch : undefined}
+          onCheckout={() => {
+            closeSearchPopup();
+            handleOpenCheckout();
+          }}
           onKeywordChange={setSearchKeyword}
           onSearchFilterChange={setSearchFilter}
           onClose={closeSearchPopup}
           onLoadMore={loadMore}
           onResultClick={(item) => {
+            if (insertion) {
+              const entry = placeItems.find(entry => entry.result === item);
+              if (entry) openSheet(entry.place, {
+                fallbackDirectionOrigin: selectedRegionDirectionOrigin,
+                mode: "full-popup",
+                contextAction: {
+                  label: text.cart.routeBreak.add,
+                  isInItinerary,
+                  onSelect: insertFromSearch,
+                },
+              });
+              return;
+            }
             openPlaceSheetFromAttraction({
               attraction: item.attraction,
               markerType: item.markerType,

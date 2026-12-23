@@ -200,3 +200,24 @@ test("번들 준비 중 언어가 바뀌어도 요청을 유지하고 오류는 
   assert.ok(harness.events.alerts[0][1].includes(constants.WEB_VIEW_TEXT.en.fatalInstallMessages.download));
   assert.ok(JSON.stringify(tree).includes(constants.WEB_VIEW_TEXT.en.fatalInstallMessages.download));
 });
+
+test("설치 단계와 파일 전송률을 구분하고 재시도 때 다운로드 표시를 초기화한다", (t) => {
+  let report;
+  const harness = createHarness(t, (callback) => {
+    report = callback;
+    return new Promise(() => {});
+  });
+  const launch = () => find(harness.render(), "LaunchScreen").props;
+  assert.equal(launch().showProgress, false);
+  report({ stage: "downloading", progress: 0.35, downloadRatio: 0.25 });
+  assert.equal(launch().showProgress, true);
+  assert.equal(launch().progress, 0.25);
+  report({ stage: "downloading", progress: 0.26, downloadRatio: 0, indeterminate: true });
+  assert.equal(launch().indeterminate, true);
+  report({ stage: "verifying", progress: 0.68 });
+  assert.equal(launch().showProgress, false);
+  assert.equal(launch().showMessage, true);
+  report({ stage: "downloading", progress: 0.26, downloadRatio: 0 });
+  assert.equal(launch().progress, 0);
+  assert.ok(!launch().indeterminate);
+});

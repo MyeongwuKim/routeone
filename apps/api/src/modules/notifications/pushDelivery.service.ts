@@ -1,4 +1,4 @@
-import { isFestivalRegionSelected, getFestivalRegionLabel } from "./festivalRegions.js";
+import { isFestivalAlertInScope, isFestivalRegionSelected, getFestivalRegionLabel } from "./festivalRegions.js";
 import { countUnreadNotifications } from "./notificationInbox.repository.js";
 import {
   UserNotificationPushStatus,
@@ -460,6 +460,8 @@ async function deliverClaimedNotification(
     notification.type === UserNotificationType.ROUTE_REVIEW &&
     notification.notificationKey.startsWith("route-review:test:");
   const isDisabled =
+    (notification.type === UserNotificationType.FESTIVAL_SUMMARY &&
+      !isFestivalAlertInScope(notification.regionCode, notification.festivalRegionCodes)) ||
     (notification.type === UserNotificationType.FESTIVAL_SUMMARY &&
       !isFestivalTestNotification &&
       (!settings?.festivalEnabled ||

@@ -15,7 +15,7 @@ type SelectablePillButtonProps =
   };
 
 const BASE_CLASS =
-  "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border font-semibold shadow-sm backdrop-blur transition active:scale-95 disabled:pointer-events-none disabled:opacity-40";
+  "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border font-semibold motion-safe:transition motion-safe:active:scale-95 disabled:pointer-events-none disabled:opacity-40";
 
 const SIZE_CLASS: Record<SelectablePillButtonSize, string> = {
   xs: "h-8 px-3 text-xs",

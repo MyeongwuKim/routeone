@@ -4,14 +4,17 @@ async (page) => {
   const checkPage = await context.newPage();
   try {
     await checkPage.goto("http://127.0.0.1:5173/tests/fixtures/travelCardEditor.html?testPhotos=1");
-    await checkPage.getByRole("button", { name: "카드 만들기", exact: true }).click();
+    await checkPage.getByRole("button", { name: "추억 만들기", exact: true }).click();
+    await checkPage.getByRole("button", { name: "여행 카드", exact: true }).click();
+    const editor = checkPage.getByRole("dialog", { name: "카드 만들기", exact: true });
+    await editor.getByRole("button", { name: "여행 전체", exact: true, pressed: true }).waitFor();
     await checkPage.getByRole("img", { name: "완성될 여행 카드", exact: true }).waitFor();
     await checkPage.getByRole("button", { name: "사진 편집", exact: true }).click();
     await checkPage.waitForFunction(() => {
-      const images = [...document.querySelectorAll("dialog section img")];
+      const images = [...document.querySelectorAll("dialog section[aria-labelledby=travel-card-photos-label] img")];
       return images.length === 9 && images.every(image => image.complete);
     });
-    const images = await checkPage.locator("dialog section img").evaluateAll(elements => elements.map(element => ({
+    const images = await checkPage.locator("dialog section[aria-labelledby=travel-card-photos-label] img").evaluateAll(elements => elements.map(element => ({
       source: element.getAttribute("src"), loaded: element.complete && element.naturalWidth > 0,
     })));
     const passed = images.length === 9 && images.every(image => image.loaded && image.source.startsWith("data:image/"));

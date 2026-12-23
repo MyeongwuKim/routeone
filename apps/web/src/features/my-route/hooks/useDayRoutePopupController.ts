@@ -78,7 +78,7 @@ export function useDayRoutePopupController({
   onRequestStartRoute,
   isRouteStartPending = false,
   readOnlyFooterAction,
-  readOnlyPosterAction,
+  getReadOnlyPosterAction,
 }: DayRoutePopupProps) {
   const appLanguage = useAppLanguageStore((state) => state.language);
   const text = useUiText();
@@ -655,9 +655,6 @@ export function useDayRoutePopupController({
   };
 
   const handleSelectDay = (nextDay: MyRouteDay) => {
-    const isNextDayExpanded = expandedDayIds.has(nextDay.id);
-    const isNextDayActive = nextDay.id === activeDay.id;
-
     if (isOrderEditing) {
       setExpandedDayIds((currentIds) => {
         const nextIds = new Set(currentIds);
@@ -674,19 +671,9 @@ export function useDayRoutePopupController({
       return;
     }
 
-    setExpandedDayIds((currentIds) => {
-      const nextIds = new Set(currentIds);
-
-      if (nextIds.has(nextDay.id)) {
-        nextIds.delete(nextDay.id);
-      } else {
-        nextIds.add(nextDay.id);
-      }
-
-      return nextIds;
-    });
-
-    if (!isNextDayExpanded && !isNextDayActive) {
+    // 조회 중에는 지도와 마무리 동작도 화면에 보이는 한 날짜를 기준으로 한다.
+    if (nextDay.id !== activeDay.id) {
+      setExpandedDayIds(new Set([nextDay.id]));
       resetDayEditor(nextDay);
     }
   };
@@ -827,6 +814,8 @@ export function useDayRoutePopupController({
     schedule: {
       sortedDays: visibleDays,
       activeDay,
+      routeMapDayOptions,
+      handleOpenMapForDay,
       focusedStopId,
       expandedDayIds,
       stopsByDayId: displayedStopsByDayId,
@@ -882,7 +871,7 @@ export function useDayRoutePopupController({
       activeDay,
       isReadOnly,
       readOnlyFooterAction,
-      readOnlyPosterAction,
+      readOnlyPosterAction: getReadOnlyPosterAction?.(activeDay.dayIndex),
       readOnlyActionDisabled,
       readOnlyActionLabel,
       isRouteShared,

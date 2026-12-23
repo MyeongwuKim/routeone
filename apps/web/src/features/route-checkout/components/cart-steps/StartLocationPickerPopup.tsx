@@ -1,6 +1,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { IoClose, IoLocationSharp } from "react-icons/io5";
+import { LuX, LuMapPin } from "react-icons/lu";
 import {
   type NaverMapInstance,
   type NaverMapReadyContext,
@@ -35,7 +35,7 @@ function createStartMarkerIconHtml() {
       width:44px;
       height:58px;
       transform:translate(-22px,-58px);
-      font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+      font-family:Pretendard,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
       pointer-events:auto;
       user-select:none;
     ">
@@ -44,14 +44,14 @@ function createStartMarkerIconHtml() {
         height:44px;
         border:3px solid #ffffff;
         border-radius:9999px;
-        background:#0f766e;
-        box-shadow:0 10px 22px rgba(15,118,110,0.28);
+        background:#123f34;
+        box-shadow:0 10px 22px rgba(18,63,52,0.28);
         color:#ffffff;
         display:flex;
         align-items:center;
         justify-content:center;
         font-size:17px;
-        font-weight:900;
+        font-weight:700;
         line-height:1;
       ">
         S
@@ -65,8 +65,8 @@ function createStartMarkerIconHtml() {
         transform:translateX(-50%);
         border-left:8px solid transparent;
         border-right:8px solid transparent;
-        border-top:12px solid #0f766e;
-        filter:drop-shadow(0 8px 8px rgba(15,118,110,0.18));
+        border-top:12px solid #123f34;
+        filter:drop-shadow(0 8px 8px rgba(18,63,52,0.18));
       "></div>
     </div>
   `;
@@ -79,15 +79,15 @@ function createPlaceMarkerIconHtml(index: number) {
       height:30px;
       border:2px solid #ffffff;
       border-radius:9999px;
-      background:#14b8a6;
+      background:#27634d;
       color:#ffffff;
       display:flex;
       align-items:center;
       justify-content:center;
-      box-shadow:0 8px 18px rgba(15,118,110,0.22);
+      box-shadow:0 8px 18px rgba(18,63,52,0.22);
       font-size:12px;
-      font-weight:900;
-      font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+      font-weight:700;
+      font-family:Pretendard,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
     ">${index}</div>
   `;
 }
@@ -272,11 +272,11 @@ function StartLocationPickerPopup({
   );
 
   return (
-    <div className="fixed inset-0 z-[2800] bg-white">
+    <div className="fixed inset-0 z-[2800] bg-paper dark:bg-slate-950">
       <div className="flex h-full flex-col">
         <header className="app-safe-area-header flex shrink-0 items-center justify-between border-b border-brand-100 px-4 py-3">
           <div className="min-w-0">
-            <h2 className="truncate text-lg font-bold text-slate-900">
+            <h2 className="truncate text-lg font-bold text-brand-900">
               {title ?? text.cart.startLocationPickerTitle}
             </h2>
           </div>
@@ -285,9 +285,9 @@ function StartLocationPickerPopup({
             aria-label={text.cart.startLocationPickerCloseAria}
             onClick={handleClose}
             disabled={isApplying}
-            className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-brand-200 bg-brand-50 text-xl text-brand-700 shadow-sm transition hover:bg-brand-100 dark:border-brand-400/30 dark:bg-[#0f3431] dark:text-brand-200 dark:shadow-[0_10px_24px_rgba(0,0,0,0.22)] dark:hover:bg-[#13423e]"
+            className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-brand-200 bg-brand-50 text-xl text-brand-700 shadow-sm motion-safe:transition hover:bg-brand-100 dark:border-brand-400/30 dark:bg-[#0f3431] dark:text-brand-200 dark:shadow-[0_10px_24px_rgba(0,0,0,0.22)] dark:hover:bg-[#13423e]"
           >
-            <IoClose />
+            <LuX />
           </button>
         </header>
 
@@ -297,14 +297,14 @@ function StartLocationPickerPopup({
           resetKey={mapResetKey}
           onReady={handleMapReady}
         >
-          <div className="pointer-events-none absolute inset-x-4 top-4 rounded-2xl border border-brand-100 bg-white/95 px-4 py-3 text-xs font-semibold leading-5 text-slate-600 shadow-sm backdrop-blur">
+          <div className="pointer-events-none absolute inset-x-4 top-4 rounded-2xl border border-brand-100 bg-white/95 px-4 py-3 text-[13px] font-semibold leading-5 text-slate-600 shadow-sm backdrop-blur">
             {text.cart.startLocationPickerGuide}
           </div>
         </NaverMapView>
 
-        <footer className="app-safe-area-footer shrink-0 border-t border-brand-100 bg-white px-4 py-3">
-          <div className="mb-3 flex items-center gap-2 rounded-2xl bg-brand-50 px-3 py-2 text-xs font-bold text-brand-700">
-            <IoLocationSharp className="text-base" />
+        <footer className="app-safe-area-footer shrink-0 mx-auto w-full max-w-xl px-4 py-3">
+          <div className="mb-3 flex items-center gap-2 rounded-2xl bg-brand-50 px-3 py-2 text-[13px] font-bold text-brand-700">
+            <LuMapPin aria-hidden className="shrink-0 text-base" />
             <span>
               {draftLocation.lat.toFixed(5)}, {draftLocation.lng.toFixed(5)}
             </span>
@@ -314,7 +314,7 @@ function StartLocationPickerPopup({
               type="button"
               onClick={handleClose}
               disabled={isApplying}
-              className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-600"
+              className="min-h-12 rounded-2xl border border-brand-200 bg-white px-4 py-3 text-sm font-bold text-slate-600"
             >
               {text.common.cancel}
             </button>
@@ -322,7 +322,7 @@ function StartLocationPickerPopup({
               type="button"
               disabled={isApplying}
               onClick={() => void handleApply()}
-              className="rounded-2xl bg-brand-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-50"
+              className="min-h-12 rounded-2xl bg-brand-800 px-4 py-3 text-sm font-bold text-white disabled:opacity-50"
             >
               {isApplying ? text.cart.saving : text.cart.apply}
             </button>

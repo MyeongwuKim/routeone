@@ -33,18 +33,21 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "flex-end",
     justifyContent: "flex-end",
-    paddingRight: 12,
-    paddingBottom: 80
+    // 하단 탭 사이에 두어 스크롤되는 본문의 화살표를 가리지 않는다.
+    paddingRight: "20%",
+    paddingBottom: 30
   },
   badge: {
     borderRadius: 6,
     backgroundColor: "#dc2626",
-    paddingHorizontal: 8,
-    paddingVertical: 4
+    transform: [{ translateX: 14 }],
+    width: 28,
+    alignItems: "center",
+    paddingVertical: 2
   },
   label: {
     color: "#ffffff",
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: "900",
     letterSpacing: 0.8
   }

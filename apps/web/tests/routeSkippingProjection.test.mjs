@@ -206,3 +206,15 @@ test("잘못된 건너뜀·DAY 마무리 journal은 완료로 간주하지 않�
     journal.clearRouteArrivalTransitions();
   }
 });
+
+test("공유 카드에는 관광공사 장소 사진만 HTTPS로 표시하고 건너뛴 장소는 제외한다", () => {
+  const route = routeWithStatuses(["VISITED", "SKIPPED", "PENDING", "PENDING"]);
+  route.stops[0].place.imageUrl = "http://tong.visitkorea.or.kr/cms/resource/1.jpg";
+  route.stops[1].place.imageUrl = "https://tong.visitkorea.or.kr/cms/resource/skipped.jpg";
+  route.stops[2].place.imageUrl = "https://tong.visitkorea.or.kr.invalid/tracking.png";
+  route.stops[3].place.imageUrl = "https://tong.visitkorea.or.kr@invalid.example/tracking.png";
+  const markup = renderToStaticMarkup(createElement(SharedRouteCard, { route, isLiked: false, onToggleLike() {} }));
+  assert.ok(markup.includes("https://tong.visitkorea.or.kr/cms/resource/1.jpg"));
+  assert.equal(markup.includes("skipped.jpg"), false);
+  assert.equal(markup.includes("tracking.png"), false);
+});

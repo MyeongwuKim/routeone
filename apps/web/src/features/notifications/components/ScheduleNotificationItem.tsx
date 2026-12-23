@@ -1,10 +1,10 @@
 /** 일정 시작·장소 도착 알림의 경로명과 시각·장소를 표시하고, 연결된 경로와 DAY가 있으면 해당 일정 상세로 이동한다. */
 import {
-  MdAccessTime,
-  MdChevronRight,
-  MdLocationOn,
-  MdOutlineRoute,
-} from "react-icons/md";
+  LuClock,
+  LuChevronRight,
+  LuMapPin,
+  LuRoute,
+} from "react-icons/lu";
 import { useNavigate } from "react-router-dom";
 import type { ScheduleNotificationInboxItem } from "@/features/notifications/notificationItemTypes";
 import { useUiText } from "@/lib/uiText";
@@ -127,43 +127,35 @@ function ScheduleNotificationItem({
       type="button"
       aria-label={text.notifications.openRouteAria(routeLabel)}
       onClick={() => navigate(destination)}
-      className={`flex w-full items-start gap-3 rounded-lg border bg-white px-4 py-4 text-left shadow-sm transition hover:bg-brand-50/60 dark:bg-[#071f1d] dark:hover:bg-brand-400/10 ${
+      className={`flex w-full items-start gap-3 py-5 text-left transition hover:bg-brand-100/40 dark:hover:bg-brand-400/10 ${
         isFocused
-          ? "border-brand-500 ring-2 ring-brand-200 dark:border-brand-300 dark:ring-brand-400/25"
-          : "border-brand-100 dark:border-brand-400/25"
+          ? "rounded-lg bg-brand-100 ring-2 ring-brand-500 dark:bg-brand-400/10 dark:ring-brand-300"
+          : ""
       }`}
     >
-      <span
-        className={`flex size-10 shrink-0 items-center justify-center rounded-lg text-xl ${
-          isArrival
-            ? "bg-sky-50 text-sky-600 dark:bg-sky-400/15 dark:text-sky-200"
-            : isRouteStart
-              ? "bg-brand-50 text-brand-700 dark:bg-brand-400/15 dark:text-brand-200"
-            : "bg-amber-50 text-amber-600 dark:bg-amber-400/15 dark:text-amber-200"
-        }`}
-      >
+      <span aria-hidden="true" className="mt-0.5 shrink-0 text-xl text-brand-700 dark:text-brand-200">
         {isArrival ? (
-          <MdLocationOn />
+          <LuMapPin />
         ) : isRouteStart ? (
-          <MdAccessTime />
+          <LuClock />
         ) : (
-          <MdOutlineRoute />
+          <LuRoute />
         )}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[11px] font-bold text-slate-400 dark:text-slate-300">
+        <span className="block text-[13px] text-slate-600 dark:text-slate-300">
           {text.notifications.formatTimestamp(
             isRouteStart ? item.routeStartAt : item.availableAt
           )}
         </span>
-        <span className="mt-1 block text-sm font-black text-slate-900 dark:text-white">
+        <span className="mt-1 block text-base font-medium text-slate-900 dark:text-white">
           {title}
         </span>
-        <span className="mt-1 block text-xs font-semibold leading-5 text-slate-500 dark:text-slate-300">
+        <span className="mt-1 block text-[13px] leading-5 text-slate-600 dark:text-slate-300">
           {description}
         </span>
       </span>
-      <MdChevronRight className="mt-4 shrink-0 text-xl text-slate-300 dark:text-slate-500" />
+      <LuChevronRight className="mt-4 shrink-0 text-xl text-brand-700 dark:text-brand-200" />
     </button>
   );
 }

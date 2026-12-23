@@ -10,6 +10,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MdOutlineCheckCircle, MdOutlineRoute, MdVisibilityOff } from "react-icons/md";
 import { moderationApi } from "@/api/moderationApi";
+import { LuShieldCheck } from "react-icons/lu";
 import { AppLoadingCard } from "@/components/feedback/AppLoadingOverlay";
 import {
   LIKED_SHARED_ROUTES_QUERY_KEY,
@@ -212,6 +213,7 @@ function SharedRouteReportQueue() {
         title={text.sharedRouteReport.emptyTitle}
         description={text.sharedRouteReport.emptyDescription}
         animation="empty"
+        emptyIcon={LuShieldCheck}
       />
     );
   }

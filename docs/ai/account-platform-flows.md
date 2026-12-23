@@ -2,7 +2,7 @@
 
 ## 인증과 내 정보
 
-- `apps/web/src/router/AppRouter.tsx`의 `RequireAuth`가 `/my-route`, `/me` 하위 화면, `/notifications`를 감싼다. 비로그인 상태는 `apps/web/src/components/auth/LoginRequiredCard.tsx`로 안내한다. `/home/language`와 `/shared-route` 진입은 공개다. API 권한은 UI와 별도로 `apps/api/src/context.ts` 및 각 resolver에서 확인한다.
+- `apps/web/src/router/AppRouter.tsx`의 `RequireAuth`가 `/my-route`, 언어 선택을 제외한 `/me` 하위 화면, `/notifications`를 감싼다. 비로그인 상태는 `apps/web/src/components/auth/LoginRequiredCard.tsx`로 안내한다. `/home/language`, `/me/language`, `/shared-route` 진입은 공개다. 언어 선택 화면의 복귀 경로는 URL로 구분한다. `/me/language`에서는 마이로 돌아간다. 홈에서 열면 기존 검색 조건을 유지해 홈으로 돌아간다. API 권한은 UI와 별도로 `apps/api/src/context.ts` 및 각 resolver에서 확인한다.
 - 웹 로그인과 세션은 `apps/web/src/pages/LoginPage.tsx`, `apps/web/src/api/authApi.ts`, `apps/web/src/lib/authSession.ts`, `apps/web/src/stores/authUserStore.ts`에서 찾는다. 네이티브 로그인과 WebView 토큰 전달은 `apps/native/src/auth/`와 `apps/native/src/webview/bridge/authTokenBridge.ts`에서 확인한다. 세션 갱신이나 로그아웃을 바꾸면 이전 요청이 늦게 끝나 새 계정 상태를 덮지 않는지 확인한다.
 - 같은 계정은 마지막 로그인 세션만 서버 인증을 통과한다. `user.resolver.ts`의 비밀번호·네이티브 OAuth 로그인은 `User.activeSessionId`를 교체하고 기존 서버 푸시 등록을 같은 트랜잭션에서 비활성화한다. 토큰의 `sessionId`를 `context.ts`에서 사용자 저장값과 비교하며, 자동 갱신은 같은 식별자를 유지해 이전 기기가 갱신으로 세션을 되살리지 못한다. 이 값은 네이티브 WebView 메시지를 구분하는 로컬 `sessionId`와 별개다. 식별자가 없는 이전 토큰은 재로그인이 필요하다.
 - 종료된 토큰으로 요청하면 `AuthSessionError`가 HTTP 401과 `UNAUTHENTICATED`를 반환한다. `graphqlClient.ts`는 요청 당시 토큰이 여전히 현재 토큰일 때만 로컬 세션을 종료하고 네이티브에 전달한다. `AppRouter.tsx`의 `AuthSessionTracker`는 인증 변경 이벤트에서 사용자·조회 캐시·진행 journal을 비우고 일정 초안은 유지한다. 서버 인증은 새 로그인 이후부터 거절되며, 이전 기기의 화면과 로컬 알림 정리는 다음 서버 요청에서 이를 확인한 뒤 실행된다. 이미 서버에 접수된 요청 자체를 취소하지는 않는다. 로그인 요청은 이전 토큰 없이 전송해 종료된 세션에 막히지 않는다.
@@ -13,6 +13,8 @@
 - 앱 정보와 문의는 `apps/web/src/pages/AppInfoPage.tsx`, `apps/web/src/pages/FeedbackPage.tsx`에서 시작한다. 앱 버전·플랫폼 정보는 `apps/web/src/stores/nativeAppInfoStore.ts`, 기기에서 열 수 있는 동작은 관련 브릿지 처리와 함께 확인한다.
 
 ## 알림
+
+강원 모드에서 축제 지역 선택과 발송은 강원으로 제한한다. 이전 버전의 여러 시도 설정을 동기화할 때 강원 항목까지 누락되지 않는지 `apps/api/tests/serviceAreaNotificationSync.test.mjs`에서 확인한다.
 
 - 알림함과 읽음 처리는 `apps/web/src/pages/NotificationCenterPage.tsx`, 설정과 기기 등록은 `apps/web/src/pages/NotificationSettingsPage.tsx`, 요청과 조회 키는 `apps/web/src/api/notificationApi.ts`에 있다.
 - API 설정과 알림함 저장, 스케줄 생성, 푸시 발송은 `apps/api/src/modules/notifications/` 안에서 책임이 나뉜다. 네이티브의 도착·후기·축제 알림은 `apps/native/src/webview/bridge/`, 네이티브 알림의 알림함 반영은 `apps/web/src/features/notifications/NativeNotificationInboxSync.tsx`를 먼저 확인한다.
@@ -39,11 +41,15 @@
 - 네이티브 강제 업데이트 정책과 운영 웹 번들은 별도로 발행된다. 현재 강제 업데이트 워크플로는 `develop`의 정책 변경을 개발에, `main`의 정책 변경을 운영에 발행한다. 새 버전 설치가 가능해진 채널부터 강제 업데이트 정책을 올린다.
 
 - 한국어 UI 문구는 기본 웹 번들에 포함한다. 영어 UI는 웹 빌드에서 해시가 붙은 팩으로 만들고 R2의 `language-packs/`에 따로 발행한다. 설치 앱의 첫 언어 선택은 네이티브에서 영어팩을 받고 검증한 뒤 WebView에 넘긴다. 웹 언어 설정은 해당 번들의 해시에 맞는 저장본을 재사용하고, 내려받기나 검증에 실패하면 한국어와 재시도 버튼을 유지한다.
+- 네이티브 웹 번들은 `apps/web/vite.config.ts`에서 CSS를 한 파일로 모은다. `apps/native/scripts/sync-web-build.mjs`는 진입 HTML에 연결되지 않은 CSS가 빌드 자산에 남으면 생성을 중단한다. 화면별 스타일을 바꿀 때는 웹 개발 서버와 함께 앱에 내장된 번들도 확인한다.
 - `pnpm native:ios:local`은 같은 빌드의 영어팩을 시뮬레이터 앱에 포함한다. 첫 언어 선택과 WebView 설정 모두 이 팩을 사용하고 영어팩 요청을 R2로 보내지 않는다.
 - 영어 사용자로 재실행하면 웹이 영어팩 적용을 마친 뒤 첫 화면을 렌더링한다. 그동안 네이티브 시작 화면에 영어팩 준비 진행률을 전송한다. 다운로드 실패 시에는 안내와 함께 한국어로 시작한다.
 - 홈으로 시작할 때는 `AppRouter.tsx`가 홈 본문의 렌더링이 반영될 때까지 웹 번들 준비 신호를 보류한다. 추천 코스 조회는 그 뒤에도 계속할 수 있으며, 브라우저에서 홈 모듈을 기다릴 때는 로딩 안내가 표시된다.
 - 앱 안에서 영어로 전환하는 동안은 전역 다운로드 모달로 화면 조작과 앱 내부 뒤로가기를 막는다. 받은 바이트의 진행률을 표시하고, 완료하거나 실패하면 모달을 닫아 전환 또는 재시도를 이어간다.
+- 앱 아이콘 원본은 `apps/native/assets/masil.svg`다. iOS·Android는 `app.config.ts`의 아이콘과 정적 시작 이미지(`splash-icon.png`)를 사용한다. 네이티브 로그인은 완성된 `splash-brand-icon.png`, 웹 로그인·파비콘은 `apps/web/public/masil-icon.png`를 쓴다. 홈과 로딩은 `MasilSymbol.tsx`를 공유하며 로그인 준비 스크립트는 별도 SVG를 내장한다.
+- `LaunchSymbol.tsx`는 240pt 정적 이미지 안의 160pt 심벌을 같은 위치에서 이어 그린다. 시작 화면이 다시 마운트되어도 처음 시작한 시각을 기준으로 애니메이션을 이어 간다. `DownloadWave.tsx`는 웹 번들과 언어팩을 받을 때만 표시한다. 번들 파일 전송 비율(`downloadRatio`)을 설치 단계 진행률과 구분하며 전체 용량을 모르면 숫자를 숨긴다. 정적 자산 검증은 웹 번들 동기화 후 네이티브 앱도 다시 빌드한다.
 - `NativeWebViewScreen.tsx`의 번들 선택은 화면 진입 시 실행한다. 언어 변경으로 번들을 다시 조회하거나 준비 상태를 초기화하지 않으며, 비동기 준비 결과와 오류 안내는 현재 언어를 읽어 표시한다. `apps/native/tests/webViewLanguageChange.test.cjs`에서 실행 중 언어 전환과 시작 시 언어팩 진행 표시를 확인한다.
 - WebView 화면이 보내는 메시지의 종류와 응답은 `apps/native/src/webview/bridge/types.ts`, `index.ts`, 각 브릿지 모듈을 따라간다. 변경 시 웹 브라우저에서의 동작과 네이티브 권한 승인·거절 후 동작을 나눠 확인한다.
+- 여행 영상은 `apps/web/src/native-bridge/video.ts`가 MP4를 192KiB씩 나눠 전송한다. `apps/native/src/webview/bridge/videoBridge.ts`는 로그인 세션, WebView, 파일 형식, 전체 크기(최대 64MiB), 조각 순서를 확인한다. iOS는 시스템 공유 시트를 사용한다. Android는 네이티브 빌드에 포함한 `expo-sharing`으로 전달하고 수신 앱이 파일을 읽을 시간을 둔 뒤 임시 파일을 지운다. 웹 번들만 바뀐 이전 앱에는 공유 기능이 없을 수 있다. `apps/native/tests/videoBridge.test.cjs`의 모의 검증과 실제 기기의 저장·취소 확인을 구분한다.
 - 도착 알림 메시지는 `injectedScript.ts`에서 요청 시점의 로컬 세션 번호를 읽는다. 같은 WebView의 로그인 전환은 `NativeWebViewScreen.tsx`가 새 번호를 전달하며, 이미 보낸 메시지에는 이전 번호가 남아 네이티브의 현재 세션 검사에서 거절된다. `routeArrivalNotificationInjectedBridge.test.cjs`에서 첫 로그인·세션 전환·기존 요청 번호 보존과 시간 초과·권한 옵션을 구분해 확인한다.
 - 앱 바이너리 업데이트 정책은 `apps/native/src/nativeUpdate/`, 원격 웹 번들 선택은 `apps/native/src/config/webBundleUpdateConfig.ts`와 `apps/native/src/webBundle/`에 있다. 시뮬레이터에서 오래된 화면이 보이면 앱 바이너리, 선택된 번들의 버전·채널, API 연결 대상을 구분한다. 발행 흐름은 `.github/workflows/`에서 확인한다.

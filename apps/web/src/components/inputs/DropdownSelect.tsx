@@ -24,6 +24,8 @@ type DropdownSelectProps<TValue extends string> = {
 
   className?: string;
 
+  /** 별도 버튼 디자인이 필요한 경우 내용과 buttonClassName을 함께 지정한다. */
+  triggerContent?: ReactNode;
   buttonClassName?: string;
 
   menuClassName?: string;
@@ -46,10 +48,12 @@ function DropdownSelect<TValue extends string>({
   ariaLabel,
   valuePrefix,
   className,
+  triggerContent,
   buttonClassName,
   menuClassName,
 }: DropdownSelectProps<TValue>) {
   const [isOpen, setIsOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const selectedOption = multiple ? undefined :
     options.find((option) => option.value === value) ?? options[0];
@@ -66,6 +70,7 @@ function DropdownSelect<TValue extends string>({
     };
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        triggerRef.current?.focus({ preventScroll: true });
         setIsOpen(false);
       }
     };
@@ -79,36 +84,45 @@ function DropdownSelect<TValue extends string>({
   }, [isOpen]);
 
   return (
-    <div ref={containerRef} className={mergeClasses("relative", className)}>
+    <div ref={containerRef} className={mergeClasses("relative", className)}
+      onBlur={event => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setIsOpen(false);
+      }}
+    >
       <button
+        ref={triggerRef}
         type="button"
         disabled={disabled}
         aria-label={ariaLabel}
         aria-expanded={isOpen}
         onClick={() => setIsOpen((current) => !current)}
         className={mergeClasses(
-          "inline-flex min-h-11 w-full items-center justify-between gap-2 rounded-2xl border border-brand-200 bg-white px-3 py-2.5 text-left text-sm font-bold text-slate-700 shadow-sm transition hover:border-brand-300 dark:border-brand-400/30 dark:bg-[#0b211f] dark:text-slate-100 dark:hover:border-brand-300/70",
+          triggerContent == null && "inline-flex min-h-11 w-full items-center justify-between gap-2 rounded-2xl border border-brand-200 bg-white px-3 py-2.5 text-left text-sm font-bold text-slate-700 shadow-sm transition hover:border-brand-300 dark:border-brand-400/30 dark:bg-[#0b211f] dark:text-slate-100 dark:hover:border-brand-300/70",
           buttonClassName
         )}
       >
-        <span className="flex min-w-0 items-center gap-2">
-          {selectedOption?.icon ? (
-            <span className="shrink-0 text-base text-brand-600 dark:text-brand-200">
-              {selectedOption.icon}
-            </span>
-          ) : null}
-          <span className="min-w-0 truncate">
-            {valuePrefix ? (
-              <span className="text-slate-500 dark:text-slate-300">
-                {valuePrefix}
+        {triggerContent ?? (
+          <>
+            <span className="flex min-w-0 items-center gap-2">
+              {selectedOption?.icon ? (
+                <span className="shrink-0 text-base text-brand-600 dark:text-brand-200">
+                  {selectedOption.icon}
+                </span>
+              ) : null}
+              <span className="min-w-0 truncate">
+                {valuePrefix ? (
+                  <span className="text-slate-500 dark:text-slate-300">
+                    {valuePrefix}
+                  </span>
+                ) : null}
+                {multiple ? selectedLabel : selectedOption?.label}
               </span>
-            ) : null}
-            {multiple ? selectedLabel : selectedOption?.label}
-          </span>
-        </span>
-        <MdKeyboardArrowDown
-          className={`shrink-0 text-xl transition ${isOpen ? "rotate-180" : ""}`}
-        />
+            </span>
+            <MdKeyboardArrowDown
+              className={`shrink-0 text-xl transition ${isOpen ? "rotate-180" : ""}`}
+            />
+          </>
+        )}
       </button>
 
       {isOpen ? (
@@ -133,7 +147,10 @@ function DropdownSelect<TValue extends string>({
                   if (multiple || !isSelected) {
                     onChange(option.value);
                   }
-                  if (!multiple) setIsOpen(false);
+                  if (!multiple) {
+                    setIsOpen(false);
+                    triggerRef.current?.focus({ preventScroll: true });
+                  }
                 }}
                 className={mergeClasses(
                   "flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left transition disabled:pointer-events-none disabled:opacity-40",

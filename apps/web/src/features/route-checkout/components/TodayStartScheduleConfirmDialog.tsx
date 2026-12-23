@@ -35,7 +35,7 @@ export default function TodayStartScheduleConfirmDialog({
         aria-labelledby="today-start-schedule-title"
         className="center-modal-panel-enter w-full max-w-[360px] rounded-[1.5rem] border border-brand-200 bg-white p-5 shadow-2xl dark:border-brand-400/30 dark:bg-[#102a27]"
       >
-        <p className="font-trip text-sm text-brand-700 dark:text-brand-200">
+        <p className="font-medium text-sm text-brand-700 dark:text-brand-200">
           SCHEDULE CHECK
         </p>
         <h2

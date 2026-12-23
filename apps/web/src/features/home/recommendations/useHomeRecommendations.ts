@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { queryOptions, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { saveHomeSnapshot, useHomeCacheReady } from "../homePublicCache";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { getServiceArea, resolveServiceRegion, type ServiceAreaId } from "@/data/serviceAreas";
+import { GANGWON_ONLY, getServiceArea, resolveServiceRegion, type ServiceAreaId } from "@/data/serviceAreas";
 import { selectExploreRegion } from "@/features/service-area/serviceAreaSelection";
 import { findServiceRegionAtLocation } from "@/features/home/map/serviceRegionSelection";
 import { HomeTourCoursesByDistrictsDocument, HomeTourCoursesDocument } from "@/generated/graphql";
@@ -21,6 +22,7 @@ import { useRouteEditFlowStore } from "@/stores/routeEditFlowStore";
 import { useEffectiveServiceArea, useServiceAreaStore } from "@/stores/serviceAreaStore";
 import type { MapSheetPlace } from "@/types/place";
 import {
+  courseScenery,
   createHomeSelectionParams,
   findTourCourseRegion,
   formatTourCourseMeasurement,
@@ -34,9 +36,9 @@ const COURSE_DETAIL_STALE_TIME = 60 * 60 * 1000;
 
 /** 추천 목록 검증, 썸네일과 방문지 상세에서 같은 원본 코스 순서를 재사용한다. */
 function homeCourseItineraryOptions(courseId: string) {
-  return queryOptions({
+  return queryOptions<Awaited<ReturnType<typeof fetchTourCourseStops>>>({
     queryKey: ["home-official-tour-course-itinerary", courseId],
-    staleTime: COURSE_DETAIL_STALE_TIME,
+    staleTime: query => query.state.data?.length ? COURSE_DETAIL_STALE_TIME : 0,
     retry: false,
     queryFn: ({ signal }) => fetchTourCourseStops(TOUR_API_SERVICE_KEY, courseId, signal),
   });
@@ -44,9 +46,9 @@ function homeCourseItineraryOptions(courseId: string) {
 
 /** 목록에서 검증한 장소 원본을 대표 사진과 펼친 코스에서도 재사용한다. */
 function homeCoursePlaceOptions(contentId: string) {
-  return queryOptions({
+  return queryOptions<Awaited<ReturnType<typeof fetchTourCourseStopPlace>>>({
     queryKey: ["home-official-tour-course-place", contentId],
-    staleTime: COURSE_DETAIL_STALE_TIME,
+    staleTime: query => query.state.data ? COURSE_DETAIL_STALE_TIME : 0,
     retry: false,
     queryFn: ({ signal }) => fetchTourCourseStopPlace(TOUR_API_SERVICE_KEY, contentId, signal),
   });
@@ -54,6 +56,16 @@ function homeCoursePlaceOptions(contentId: string) {
 
 function getCourseStopContentIds(stops: { contentId: string }[]) {
   return [...new Set(stops.map(({ contentId }) => contentId).filter((id) => /^\d+$/.test(id)))];
+}
+
+/** 목록과 상세가 같은 방문지 범위를 검증한다. 코드가 없을 때만 행정 경계를 조회한다. */
+async function loadCoursePlace(client: ReturnType<typeof useQueryClient>, contentId: string) {
+  const place = await client.fetchQuery(homeCoursePlaceOptions(contentId));
+  if (!GANGWON_ONLY || !place) return place;
+  if (/^\d{5}$/.test(place.adminCode)) return place.adminCode.startsWith("51") ? place : null;
+  if (place.areaCode) return place.areaCode === getServiceArea("gangwon").tourAreaCode ? place : null;
+  const boundaries = await client.ensureQueryData(serviceRegionBoundariesQueryOptions);
+  return findServiceRegionAtLocation(place.attraction, boundaries) ? place : null;
 }
 
 /** 관광공사 이미지 서버의 HTTP 주소를 앱에서도 열리는 HTTPS 주소로 바꾼다. */
@@ -87,10 +99,10 @@ export function useHomeRecommendations() {
   const mapRegion = mapCandidates.find(({ sigunguCode }) =>
     sigunguCode === (exploreRegionCode ?? savedRegionCode)
   ) ?? selectedRegions[0] ?? area.defaultRegion;
-  const query = useInfiniteQuery({
-    queryKey: ["home-official-tour-courses", selection.areaId, regionCodes],
-    initialPageParam: 1,
-    queryFn: ({ pageParam, signal }) => loadAvailableHomeCoursePage(pageParam, {
+  const listKey = ["home-official-tour-courses", selection.areaId, regionCodes] as const;
+  const listReady = useHomeCacheReady(listKey);
+  const loadPage = async ({ pageParam, signal }: { pageParam: number; signal: AbortSignal }) => {
+    const page = await loadAvailableHomeCoursePage(pageParam, {
       signal,
       loadPage: async (page) => {
         const variables = { areaCode: area.tourAreaCode, page };
@@ -101,19 +113,57 @@ export function useHomeRecommendations() {
         return result.homeTourCourses;
       },
       loadStops: (courseId) => queryClient.fetchQuery(homeCourseItineraryOptions(courseId)),
-      loadPlace: (contentId) => queryClient.fetchQuery(homeCoursePlaceOptions(contentId)),
-    }),
+      loadPlace: contentId => loadCoursePlace(queryClient, contentId),
+    });
+    // 목록 검증으로 이미 받은 순서와 방문지에서 표지 정보를 만든다. 추가 API 요청은 하지 않는다.
+    const courses = page.courses.map(course => {
+      const stops = queryClient.getQueryData(homeCourseItineraryOptions(course.id).queryKey) ?? [];
+      const place = stops[0] && queryClient.getQueryData(homeCoursePlaceOptions(stops[0].contentId).queryKey);
+      return {
+        ...course,
+        sourcePage: pageParam,
+        district: place ? findTourCourseRegion(place)?.region.label : undefined,
+        stopCount: stops.length,
+        scenery: courseScenery([course.title, ...stops.map(stop => stop.title)].join(" ")),
+      };
+    });
+    const result = { ...page, courses };
+    // 다시 진입할 때는 첫 페이지만 복원한다. 더 보기는 사용자가 요청할 때 이어 받는다.
+    if (pageParam === 1 && !signal.aborted && !page.hadLookupError) {
+      void saveHomeSnapshot(listKey, { pages: [result], pageParams: [1] });
+    }
+    return result;
+  };
+  const query = useInfiniteQuery({
+    queryKey: listKey,
+    enabled: listReady,
+    initialPageParam: 1,
+    queryFn: loadPage,
     getNextPageParam: (lastPage) => lastPage.nextPage,
-    staleTime: Infinity,
+    staleTime: COURSE_DETAIL_STALE_TIME,
+    refetchOnWindowFocus: false,
     refetchInterval: (currentQuery) => getHomeCourseRetryInterval(currentQuery.state.data?.pages),
     // 같은 지역을 다시 골라도 이전에 펼친 페이지까지 자동으로 불러오지 않는다.
     gcTime: 0,
-    retry: false,
+    retry: 1,
   });
   const pages = query.data?.pages ?? [];
   const courses = Array.from(new Map(pages.flatMap(({ courses: pageCourses }) =>
     pageCourses.map((course) => [course.id, course] as const)
   )).values());
+
+  // 더 보기로 연 상세 주소를 새로고침하면 이전 페이지를 차례로 훑지 않고 원래 페이지를 검증한다.
+  const courseId = params.get("course");
+  const sourcePage = Number(params.get("coursePage"));
+  const current = courses.find(course => course.id === courseId);
+  const restored = useQuery({
+    queryKey: ["home-course-restore", resultScope, sourcePage],
+    enabled: !!courseId && !current && Number.isSafeInteger(sourcePage) && sourcePage > 1,
+    queryFn: ({ signal }) => loadPage({ pageParam: sourcePage, signal }),
+    staleTime: COURSE_DETAIL_STALE_TIME,
+    retry: false,
+  });
+  const selectedCourse = current ?? restored.data?.courses.find(course => course.id === courseId);
 
   /** 시·도가 바뀌면 새 시·도 전체를 즉시 조회하고 지도의 시작 지역도 맞춘다. */
   const selectArea = (areaId: ServiceAreaId) => {
@@ -152,22 +202,22 @@ export function useHomeRecommendations() {
     const { addSavedPlaces, openSavedList } = usePlaceCartStore.getState();
     addSavedPlaces(places, language);
     openSavedList();
-    navigate(mapHref);
+    navigate(mapHref, { replace: params.has("course") });
   };
 
   return {
     selection, area, selectedRegions, language, resultScope,
-    query, courses,
+    query, courses, selectedCourse,
     mapHref,
     actions: { selectArea, selectRegions, openPlace, prepareMap, startCourse },
   };
 }
 
 /** 화면에 가까워진 카드의 소개·코스 정보와 번역을 조회하고, 대표 사진이 없으면 방문지 사진을 찾는다. */
-export function useHomeCoursePreview(course: HomeTourCourse, language: AppLanguage) {
+export function useHomeCoursePreview(course: HomeTourCourse, language: AppLanguage, immediate = false) {
   const queryClient = useQueryClient();
   const coverRef = useRef<HTMLDivElement>(null);
-  const [isNearViewport, setIsNearViewport] = useState(() => typeof IntersectionObserver === "undefined");
+  const [isNearViewport, setIsNearViewport] = useState(() => immediate || typeof IntersectionObserver === "undefined");
   const [failedImages, setFailedImages] = useState<string[]>([]);
   const officialImage = normalizeCourseCoverUrl(course.image);
   const courseImage = failedImages.includes(officialImage) ? "" : officialImage;
@@ -250,20 +300,34 @@ export function useHomeCoursePreview(course: HomeTourCourse, language: AppLangua
   };
 }
 
+export type CourseVisit = {
+  title: string;
+  place: MapSheetPlace | null;
+  description: MapSheetCourseStopDescription;
+};
+
 /** 펼친 코스의 방문지를 순서대로 정리한다. 영어 모드에서는 첫 조회부터 이름과 주소 번역을 기다린다. */
 export function useHomeCourseStops(courseId: string, language: AppLanguage, enabled: boolean) {
   const queryClient = useQueryClient();
-  return useQuery({
-    queryKey: ["home-official-tour-course-stops", courseId, language],
-    enabled,
-    staleTime: COURSE_DETAIL_STALE_TIME,
+  const key = ["home-official-tour-course-stops", courseId, language] as const;
+  const ready = useHomeCacheReady(key, enabled);
+  return useQuery<CourseVisit[]>({
+    queryKey: key,
+    enabled: enabled && ready,
+    staleTime: query => {
+      const visits = query.state.data;
+      return visits?.length && visits.every(visit => visit.place) ? COURSE_DETAIL_STALE_TIME : 0;
+    },
     retry: 1,
     queryFn: async ({ signal }) => {
       const stops = await queryClient.fetchQuery(homeCourseItineraryOptions(courseId));
       signal.throwIfAborted();
       const contentIds = getCourseStopContentIds(stops);
-      const results = await Promise.allSettled(contentIds.map((id) => queryClient.fetchQuery(homeCoursePlaceOptions(id))));
+      const results = await Promise.allSettled(contentIds.map((id) => loadCoursePlace(queryClient, id)));
       signal.throwIfAborted();
+      // 통신 실패를 장소 정보 없음으로 저장하면 다시 열어도 원본을 조회하지 않는다.
+      const failed = results.find(result => result.status === "rejected");
+      if (failed) throw failed.reason;
       const placesById = new Map(results.flatMap((result, index) =>
         result.status === "fulfilled" && result.value ? [[contentIds[index], result.value] as const] : []
       ));
@@ -280,7 +344,7 @@ export function useHomeCourseStops(courseId: string, language: AppLanguage, enab
         ? await queryClient.ensureQueryData(serviceRegionBoundariesQueryOptions).catch(() => undefined)
         : undefined;
 
-      return stops.map((stop, index) => {
+      const details = stops.map((stop, index) => {
         const description = {
           contentId: `tour-course:${courseId}:stop:${index}:${stop.contentId}`,
           text: stop.description,
@@ -301,6 +365,9 @@ export function useHomeCourseStops(courseId: string, language: AppLanguage, enab
         const translatedTitle = attraction.title !== entry.attraction.title ? attraction.title : "";
         return { title: translatedTitle || stop.title || place.title, place, description };
       });
+      signal.throwIfAborted();
+      void saveHomeSnapshot(key, details);
+      return details;
     },
   });
 }

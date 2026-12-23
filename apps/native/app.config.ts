@@ -187,7 +187,7 @@ const googleIosUrlScheme =
         ""
       )}`
     : "");
-const splashBackgroundColor = "#104A3E";
+const splashBackgroundColor = "#10483C";
 const plugins: unknown[] = [
   [
     "@sentry/react-native",
@@ -206,12 +206,12 @@ const plugins: unknown[] = [
     "expo-splash-screen",
     {
       backgroundColor: splashBackgroundColor,
-      image: "./assets/splash-brand-icon.png",
+      image: "./assets/splash-icon.png",
       imageWidth: 240,
       resizeMode: "contain",
       dark: {
         backgroundColor: "#092C25",
-        image: "./assets/splash-brand-icon.png"
+        image: "./assets/splash-icon.png"
       }
     }
   ],

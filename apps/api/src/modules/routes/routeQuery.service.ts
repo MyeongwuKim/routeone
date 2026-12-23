@@ -11,7 +11,7 @@ import type {
   Route,
   User,
 } from "@prisma/client";
-import { getRouteRegionWhere } from "./routeRegions.js";
+import { getPublicRegionWhere, getRouteRegionWhere } from "./routeRegions.js";
 import { getBlockedUserIds } from "../user/userBlock.service.js";
 import { getReportedSharedRouteIds } from "../moderation/sharedRouteReport.service.js";
 
@@ -323,7 +323,7 @@ export async function getPublicRoutes(
             primaryRegionCode: options.regionCode,
           }
         : {}),
-      ...getRouteRegionWhere(options.regionTag),
+      ...getPublicRegionWhere(options.regionTag),
     },
     orderBy: {
       sharedAt: "desc",
@@ -357,7 +357,7 @@ export async function getPublicRouteConnection(
             primaryRegionCode: options.regionCode,
           }
         : {}),
-      ...getRouteRegionWhere(options.regionTag),
+      ...getPublicRegionWhere(options.regionTag),
     },
     orderBy: [
       {

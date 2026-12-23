@@ -12,7 +12,7 @@ import {
   Legend,
 } from "chart.js";
 import { Line } from "react-chartjs-2";
-import { IoStatsChart } from "react-icons/io5";
+import { LuChartColumn } from "react-icons/lu";
 import {
   toWeeklyAndMonthlySeries,
   type TouristConcentrationPoint,
@@ -22,6 +22,7 @@ import { useUiText } from "@/lib/uiText";
 type TrendTabType = "weekly" | "monthly";
 
 type PlaceTrendChartProps = {
+  isDarkMode: boolean;
 
   points: TouristConcentrationPoint[];
 
@@ -54,7 +55,8 @@ function formatYmdLabel(ymd: string) {
 
 function buildTrendChartData(
   points: TouristConcentrationPoint[],
-  trendLabel: string
+  trendLabel: string,
+  isDarkMode: boolean
 ) {
   return {
     labels: points.map((point) => formatYmdLabel(point.baseYmd)),
@@ -62,8 +64,8 @@ function buildTrendChartData(
       {
         label: trendLabel,
         data: points.map((point) => point.concentrationRate),
-        borderColor: "#0d9488",
-        backgroundColor: "rgba(13, 148, 136, 0.14)",
+        borderColor: isDarkMode ? "#83d9ac" : "#197052",
+        backgroundColor: "rgba(60, 161, 115, 0.14)",
         borderWidth: 2.5,
         pointRadius: 2.5,
         pointHoverRadius: 4,
@@ -111,6 +113,7 @@ function TrendChartSkeleton() {
 }
 
 function PlaceTrendChart({
+  isDarkMode,
   points,
   isLoading,
   errorMessage,
@@ -127,12 +130,13 @@ function PlaceTrendChart({
       ? concentrationSeries.weekly
       : concentrationSeries.monthly;
   const trendChartData = useMemo(
-    () => buildTrendChartData(activeTrendPoints, text.placeSheet.trendLabel),
-    [activeTrendPoints, text.placeSheet.trendLabel]
+    () => buildTrendChartData(activeTrendPoints, text.placeSheet.trendLabel, isDarkMode),
+    [activeTrendPoints, text.placeSheet.trendLabel, isDarkMode]
   );
   const trendChartOptions = useMemo(
     () => ({
       responsive: true,
+      animation: false as const,
       maintainAspectRatio: false,
       plugins: {
         legend: {
@@ -151,9 +155,9 @@ function PlaceTrendChart({
         x: {
           ticks: {
             maxTicksLimit: trendTab === "weekly" ? 7 : 8,
-            color: "#475569",
+            color: isDarkMode ? "#cbd5e1" : "#475569",
             font: {
-              size: 11,
+              size: 12,
             },
           },
           grid: {
@@ -164,10 +168,10 @@ function PlaceTrendChart({
           beginAtZero: true,
           suggestedMax: 100,
           ticks: {
-            color: "#64748b",
+            color: isDarkMode ? "#cbd5e1" : "#475569",
             callback: (value: string | number) => `${value}`,
             font: {
-              size: 11,
+              size: 12,
             },
           },
           grid: {
@@ -180,34 +184,36 @@ function PlaceTrendChart({
         intersect: false,
       },
     }),
-    [text.placeSheet, trendTab]
+    [text.placeSheet, trendTab, isDarkMode]
   );
 
   return (
-    <section className="rounded-3xl border border-brand-200 bg-white p-4 shadow-sm dark:border-brand-400/30 dark:bg-slate-900/70">
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <p className="font-trip text-sm text-brand-700">
+    <section className="border-t border-brand-100 pt-5 dark:border-brand-400/20">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-lg font-bold text-brand-900 dark:text-brand-100">
           {text.placeSheet.trendTitle}
         </p>
         <div className="inline-flex rounded-full border border-brand-200 bg-brand-50 p-1 dark:border-brand-400/30 dark:bg-slate-950/45">
           <button
             type="button"
+            aria-pressed={trendTab === "weekly"}
             onClick={() => setTrendTab("weekly")}
-            className={`rounded-full px-3 py-1 text-xs font-semibold ${
+            className={`min-h-10 rounded-full px-3 py-1 text-[13px] font-semibold ${
               trendTab === "weekly"
-                ? "bg-brand-600 text-white shadow-sm"
-                : "text-brand-700"
+                ? "bg-brand-800 text-white dark:bg-brand-700 shadow-sm"
+                : "text-brand-700 dark:text-brand-200"
             }`}
           >
             {text.placeSheet.weekly}
           </button>
           <button
             type="button"
+            aria-pressed={trendTab === "monthly"}
             onClick={() => setTrendTab("monthly")}
-            className={`rounded-full px-3 py-1 text-xs font-semibold ${
+            className={`min-h-10 rounded-full px-3 py-1 text-[13px] font-semibold ${
               trendTab === "monthly"
-                ? "bg-brand-600 text-white shadow-sm"
-                : "text-brand-700"
+                ? "bg-brand-800 text-white dark:bg-brand-700 shadow-sm"
+                : "text-brand-700 dark:text-brand-200"
             }`}
           >
             {text.placeSheet.monthly}
@@ -215,7 +221,7 @@ function PlaceTrendChart({
         </div>
       </div>
 
-      <div className="rounded-2xl border border-brand-100 bg-white px-3 py-3 dark:border-brand-400/25 dark:bg-slate-950/40">
+      <div className="py-2">
         {isLoading ? (
           <TrendChartSkeleton />
         ) : activeTrendPoints.length > 0 ? (
@@ -223,8 +229,8 @@ function PlaceTrendChart({
             <Line data={trendChartData} options={trendChartOptions} />
           </div>
         ) : (
-          <div className="flex min-h-44 flex-col items-center justify-center rounded-xl border border-dashed border-brand-200 bg-brand-50/70 px-3 text-center text-sm text-slate-500 dark:border-brand-400/30 dark:bg-slate-950/35 dark:text-slate-300">
-            <IoStatsChart className="mb-2 text-lg text-brand-500" />
+          <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-300">
+            <LuChartColumn className="mb-2 text-lg text-brand-500" />
             <p>
               {errorMessage ??
                 (isTouristAttraction

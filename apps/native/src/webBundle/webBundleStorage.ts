@@ -437,6 +437,7 @@ async function runWebBundleInstallAttempt({
     emitWebBundleProgress(reportProgress, {
       stage: "downloading",
       progress: 0.26,
+      downloadRatio: 0,
       message: getInstallAttemptProgressMessage("download", attempt)
     });
 
@@ -449,6 +450,8 @@ async function runWebBundleInstallAttempt({
 
           emitWebBundleProgress(reportProgress, {
             stage: "downloading",
+            downloadRatio: ratio,
+            indeterminate: totalBytes <= 0,
             progress: 0.26 + Math.max(0, Math.min(1, ratio)) * 0.36,
             message: getInstallAttemptProgressMessage("download", attempt)
           });

@@ -7,6 +7,7 @@ import {
   useColorScheme,
   View,
 } from "react-native";
+import NativeProgressBar from "../NativeProgressBar";
 import { ONBOARDING_THEME } from "@/constants/nativeOnboarding";
 
 type NativeOnboardingAction = {
@@ -74,16 +75,14 @@ export default function NativeOnboardingStep({
         <Text style={[styles.description, { color: colors.description }]}>
           {description}
         </Text>
-        {progress === null ? (
-          <ActivityIndicator accessibilityLabel="영어 언어팩 다운로드" color={colors.brandText} />
-        ) : progress !== undefined ? (
-          <View
-            accessibilityRole="progressbar"
-            accessibilityLabel="영어 언어팩 다운로드"
-            accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}
-            style={[styles.progressTrack, { backgroundColor: colors.cardBorder }]}
-          >
-            <View style={[styles.progressFill, { width: `${progress * 100}%`, backgroundColor: colors.primaryBackground }]} />
+        {progress !== undefined ? (
+          <View style={styles.progressArea}>
+            <NativeProgressBar
+              progress={progress}
+              label="영어 언어팩 다운로드"
+              rail={colors.cardBorder}
+              line={colors.primaryBackground}
+            />
           </View>
         ) : null}
         <View style={secondaryAction ? styles.actions : undefined}>
@@ -168,15 +167,7 @@ const styles = StyleSheet.create({
   headerText: {
     width: "100%"
   },
-  progressTrack: {
-    height: 6,
-    borderRadius: 3,
-    overflow: "hidden",
-    marginTop: 12,
-  },
-  progressFill: {
-    height: "100%",
-  },
+  progressArea: { marginTop: 12, width: "100%" },
   title: {
     fontSize: 20,
     fontWeight: "900",

@@ -3,11 +3,13 @@ import { before, after, test } from "node:test";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
+import { serviceScope } from "./helpers/serviceScope.mjs";
 import { loadEnglishUiText } from "./helpers/englishUiText.mjs";
 
 let server, areas, regions, boundaries, findRegion, buildBoundaryMap, englishText;
 before(async () => {
   server = await createServer({
+    plugins: [serviceScope("all")],
     configFile: false,
     root: fileURLToPath(new URL("..", import.meta.url)),
     envDir: fileURLToPath(new URL(".", import.meta.url)),

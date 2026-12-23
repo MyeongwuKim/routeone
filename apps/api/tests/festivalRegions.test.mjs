@@ -1,3 +1,5 @@
+import { deliverPendingNotifications } from "../src/modules/notifications/pushDelivery.service.ts";
+import { GANGWON_ONLY } from "../src/serviceScope.ts";
 import assert from "node:assert/strict";
 import { before, after, test } from "node:test";
 import { readFile } from "node:fs/promises";
@@ -131,8 +133,8 @@ test("기존 강원 설정과 다른 지방의 행정 코드는 혼동하지 않
   assert.equal(isFestivalRegionSelected("invalid", ["invalid"]), false);
 });
 
-function settingsDatabase() {
-  let state = { id: "setting", userId: "user", festivalEnabled: true, festivalRegionCodes: ["1"], routeStartEnabled: true, routeReviewEnabled: true, routeArrivalEnabled: true };
+function settingsDatabase(festivalRegionCodes = ["1"]) {
+  let state = { id: "setting", userId: "user", festivalEnabled: true, festivalRegionCodes, routeStartEnabled: true, routeReviewEnabled: true, routeArrivalEnabled: true };
   const cancellations = [];
   const prisma = {
     userNotificationSetting: { upsert: async () => state, update: async ({ data }) => (state = { ...state, ...data }) },
@@ -142,13 +144,18 @@ function settingsDatabase() {
   return { prisma, cancellations };
 }
 
-test("축제 알림 지역은 다른 도를 포함해 최대 두 곳 저장하고 기존 단축 코드를 정규화한다", async () => {
+test("축제 알림 지역은 지원 지역 중 최대 두 곳 저장하고 기존 단축 코드를 정규화한다", async () => {
   const db = settingsDatabase();
-  const updated = await updateNotificationSettings(db.prisma, { id: "user" }, { festivalRegionCodes: ["1", "51150", "46130"] });
-  assert.deepEqual(updated.festivalRegionCodes, ["51150", "46130"]);
+  if (GANGWON_ONLY) {
+    await assert.rejects(updateNotificationSettings(db.prisma, { id: "user" }, { festivalRegionCodes: ["1", "46130"] }));
+    assert.equal(db.cancellations.length, 0);
+  }
+  const second = GANGWON_ONLY ? "51110" : "46130";
+  const updated = await updateNotificationSettings(db.prisma, { id: "user" }, { festivalRegionCodes: ["1", "51150", second] });
+  assert.deepEqual(updated.festivalRegionCodes, ["51150", second]);
   assert.equal(updated.festivalLastEvaluationKey, null);
   assert.equal(db.cancellations.length, 1);
-  await assert.rejects(updateNotificationSettings(db.prisma, { id: "user" }, { festivalRegionCodes: ["51150", "46130", "26350"] }));
+  await assert.rejects(updateNotificationSettings(db.prisma, { id: "user" }, { festivalRegionCodes: ["51150", "51110", "51210"] }));
   await assert.rejects(updateNotificationSettings(db.prisma, { id: "user" }, { festivalRegionCodes: ["invalid"] }));
   const disabled = await updateNotificationSettings(db.prisma, { id: "user" }, { festivalRegionCodes: [] });
   assert.equal(disabled.festivalEnabled, false);
@@ -182,9 +189,9 @@ test("예약 알림은 선택한 지방과 당일 여행 지역을 합치고 반
   }]);
   await runNotificationSchedulerOnce(db.prisma, now);
   assert.equal(db.notifications.length, 1);
-  assert.deepEqual([...db.notifications[0].festivalRegionCodes].sort(), ["26350", "46130", "51150"]);
-  assert.equal(db.notifications[0].festivalKind, "TRIP");
-  assert.ok(db.notifications[0].regionLabel.includes("전남 여수시"));
+  assert.deepEqual([...db.notifications[0].festivalRegionCodes].sort(), GANGWON_ONLY ? ["51150"] : ["26350", "46130", "51150"]);
+  assert.equal(db.notifications[0].festivalKind, GANGWON_ONLY ? "WEEKLY" : "TRIP");
+  assert.equal(db.notifications[0].regionLabel.includes("전남 여수시"), !GANGWON_ONLY);
   await runNotificationSchedulerOnce(db.prisma, now);
   assert.equal(db.notifications.length, 1);
   assert.equal(db.evaluations.length, 1);
@@ -200,6 +207,12 @@ test("한 사용자의 권역 조회가 실패해도 다른 사용자는 처리�
   const previousCount = requests.filter(request => request.area === "3").length;
   failedAreas.add("3");
   await runNotificationSchedulerOnce(db.prisma, now);
+  if (GANGWON_ONLY) {
+    failedAreas.delete("3");
+    assert.equal(requests.filter(request => request.area === "3").length, previousCount);
+    assert.equal(db.notifications.length, 1);
+    return;
+  }
   assert.equal(requests.filter(request => request.area === "3").length - previousCount, 3);
   assert.equal(db.notifications.length, 1);
   assert.deepEqual(db.evaluations.map(evaluation => evaluation.id), ["success"]);
@@ -245,10 +258,75 @@ test("이전 네이티브의 여러 지역 알림 동기화는 서버의 지역 
     $runCommandRaw: async command => { updates.push(...command.updates); return { ok: 1, n: command.updates.length }; },
     userNotification: { deleteMany: async () => ({ count: 0 }) },
   };
-  await syncFestivalNotificationInbox(prisma, { id: "user" }, [{
+  const legacy = {
     notificationKey: "festival:legacy", kind: "WEEKLY", regionCode: "MULTIPLE", regionLabel: "강릉, 춘천", dateKey: "2026-11-03",
     festivalIds: ["festival"], festivalTitles: ["축제"],
-  }]);
+  };
+  if (GANGWON_ONLY) {
+    for (const codes of [[], ["51150", "46130"]]) {
+      await assert.rejects(syncFestivalNotificationInbox(prisma, { id: "user" }, [{ ...legacy, festivalRegionCodes: codes }]), /지역/);
+    }
+    assert.equal(updates.length, 0);
+    return;
+  }
+  await syncFestivalNotificationInbox(prisma, { id: "user" }, [legacy]);
   assert.equal(updates.length, 1);
   assert.equal(Object.hasOwn(updates[0].u.$set, "festivalRegionCodes"), false);
+});
+
+test("혼합 배치는 지원 지역 알림만 동기화하고 잘못된 입력이나 전부 제외된 배치는 저장·삭제하지 않는다", async () => {
+  const updates = [];
+  const deletions = [];
+  const prisma = {
+    $transaction: async callback => callback(prisma),
+    $runCommandRaw: async command => { updates.push(...command.updates); return { ok: 1, n: command.updates.length }; },
+    userNotification: { deleteMany: async ({ where }) => deletions.push(where) },
+  };
+  const sync = inputs => syncFestivalNotificationInbox(prisma, { id: "user" }, inputs);
+  const gangwon = {
+    notificationKey: "festival:gangwon", kind: "WEEKLY", regionCode: "1", regionLabel: "강릉", dateKey: "2026-11-03",
+    festivalIds: ["festival"], festivalTitles: ["축제"],
+  };
+  const other = { ...gangwon, notificationKey: "festival:other", regionCode: "46130", regionLabel: "여수" };
+  const legacy = { ...gangwon, notificationKey: "festival:legacy", regionCode: "MULTIPLE" };
+  const mixed = { ...legacy, notificationKey: "festival:mixed", festivalRegionCodes: ["1", "46130"] };
+
+  await assert.rejects(sync([gangwon, { ...other, festivalRegionCodes: ["invalid"] }]), /지역/);
+  await assert.rejects(sync([gangwon, { ...other, festivalTitles: [] }]), /목록/);
+  if (GANGWON_ONLY) await assert.rejects(sync([other, legacy, mixed]), /지역/);
+  assert.equal(updates.length, 0);
+  assert.equal(deletions.length, 0);
+
+  const inputs = [other, gangwon, legacy, mixed];
+  const expected = GANGWON_ONLY ? [gangwon] : inputs;
+  assert.equal((await sync(inputs)).syncedCount, expected.length);
+  assert.deepEqual(updates.map(update => update.u.$set.regionCode), GANGWON_ONLY ? ["51150"] : ["46130", "51150", "MULTIPLE", "MULTIPLE"]);
+  assert.deepEqual(deletions[0].OR.find(filter => filter.notificationKey).notificationKey.notIn, expected.map(item => item.notificationKey));
+});
+
+test("강원 전용에서는 기존 혼합 지역 푸시도 기기 조회 전에 취소한다", { skip: !GANGWON_ONLY }, async () => {
+  const updates = [];
+  const prisma = {
+    user: { findUnique: async () => null },
+    userNotificationSetting: { findUnique: async () => ({ festivalEnabled: true }) },
+    userNotification: {
+      findMany: async () => [{
+        id: "pending", userId: "user", type: "FESTIVAL_SUMMARY", notificationKey: "festival:daily:old",
+        pushAttemptCount: 0, regionCode: "MULTIPLE", festivalRegionCodes: ["1", "46130"],
+      }],
+      updateMany: async () => ({ count: 1 }),
+      update: async ({ data }) => updates.push(data.pushStatus),
+    },
+  };
+  await deliverPendingNotifications(prisma, now, ["pending"]);
+  assert.deepEqual(updates, ["CANCELED"]);
+});
+
+test("과거 타 지역 설정은 다른 알림을 변경해도 보존하고 신규 활성화만 제한한다", async () => {
+  const db = settingsDatabase(["46130"]);
+  const result = await updateNotificationSettings(db.prisma, { id: "user" }, { routeReviewEnabled: false });
+  assert.deepEqual(result.festivalRegionCodes, ["46130"]);
+  const enable = updateNotificationSettings(db.prisma, { id: "user" }, { festivalEnabled: true });
+  if (GANGWON_ONLY) await assert.rejects(enable, /지원 지역/);
+  else assert.deepEqual((await enable).festivalRegionCodes, ["46130"]);
 });

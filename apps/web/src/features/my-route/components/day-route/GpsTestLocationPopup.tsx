@@ -80,7 +80,7 @@ function GpsTestLocationPopup({
       <div className="flex h-full flex-col">
         <header className="app-safe-area-header flex shrink-0 items-center justify-between border-b border-violet-100 bg-white px-4 py-3 dark:border-violet-400/20 dark:bg-slate-950">
           <div className="min-w-0">
-            <p className="flex items-center gap-1 font-trip text-sm text-violet-700 dark:text-violet-200">
+            <p className="flex items-center gap-1 font-medium text-sm text-violet-700 dark:text-violet-200">
               <MdGpsFixed />
               GPS TEST
             </p>

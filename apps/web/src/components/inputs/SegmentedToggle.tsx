@@ -52,45 +52,53 @@ function SegmentedToggle<TValue extends string>({
   fullWidth = false,
   size = "sm",
 }: SegmentedToggleProps<TValue>) {
+  const index = options.findIndex(option => option.value === value);
+  const slide = fullWidth && !selectedItemClassName && index >= 0;
   return (
     <div
       role="group"
       aria-label={ariaLabel}
       className={mergeClasses(
-        "inline-flex rounded-full border border-brand-200 bg-brand-50 p-1",
-        fullWidth && "w-full",
+        "rounded-full bg-brand-50 p-1",
+        fullWidth ? "w-full" : "inline-block",
         className
       )}
     >
-      {options.map((option) => {
-        const isSelected = option.value === value;
+      <div className="relative isolate flex">
+        {slide && (
+          <span aria-hidden className="segment-indicator absolute inset-y-0 left-0 -z-10 rounded-xl bg-brand-800 dark:bg-brand-600"
+            style={{ width: `${100 / options.length}%`, transform: `translateX(${index * 100}%)` }} />
+        )}
+        {options.map((option) => {
+          const isSelected = option.value === value;
 
-        return (
-          <button
-            key={option.value}
-            type="button"
-            aria-pressed={isSelected}
-            aria-label={option.ariaLabel}
-            disabled={option.disabled}
-            onClick={() => {
-              if (!isSelected) {
-                onChange(option.value);
-              }
-            }}
-            className={mergeClasses(
-              "rounded-full font-black transition disabled:pointer-events-none disabled:opacity-40",
-              SIZE_CLASS[size],
-              fullWidth && "flex-1 justify-center",
-              itemClassName,
-              isSelected
-                ? (selectedItemClassName ?? "bg-brand-600 text-white shadow-sm")
-                : (idleItemClassName ?? "text-brand-700 hover:bg-white/60")
-            )}
-          >
-            {option.label}
-          </button>
-        );
-      })}
+          return (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={isSelected}
+              aria-label={option.ariaLabel}
+              disabled={option.disabled}
+              onClick={() => {
+                if (!isSelected) {
+                  onChange(option.value);
+                }
+              }}
+              className={mergeClasses(
+                "rounded-full font-semibold motion-safe:transition-colors disabled:pointer-events-none disabled:opacity-40",
+                SIZE_CLASS[size],
+                fullWidth && "min-w-0 flex-1 justify-center px-0",
+                itemClassName,
+                isSelected
+                  ? (selectedItemClassName ?? (slide ? "text-white" : "bg-brand-800 text-white"))
+                  : (idleItemClassName ?? "text-brand-700 hover:bg-white/60")
+              )}
+            >
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

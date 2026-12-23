@@ -1,14 +1,15 @@
 
 import { type PointerEvent as ReactPointerEvent } from "react";
 import {
-  MdAccessTime,
-  MdCheckCircle,
-  MdDirectionsCar,
-  MdDeleteOutline,
-  MdEdit,
-  MdExpandMore,
-  MdMyLocation,
-} from "react-icons/md";
+  LuClock3,
+  LuCircleCheck,
+  LuCar,
+  LuTrash2,
+  LuPencil,
+  LuChevronDown,
+  LuLocateFixed,
+  LuMapPin,
+} from "react-icons/lu";
 import { AppLoadingCard } from "@/components/feedback/AppLoadingOverlay";
 import { useUiText, type UiText } from "@/lib/uiText";
 import { isResolvedStop, isSkippedStop, isVisitedStop } from "../../routeDisplay";
@@ -397,26 +398,26 @@ function DayRouteAccordionItem({
   const hasActualEnd =
     isDayCleared && lastStopSchedule?.kind === "actual";
   const startRouteCard = (
-    <div className="mb-3 rounded-2xl border border-brand-100 bg-brand-50 px-4 py-3">
+    <div className="mb-4 border-t border-brand-900/10 pt-4 dark:border-white/15">
       <div className="flex items-center gap-3">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white text-lg text-brand-700">
-          <MdMyLocation />
+        <span className="flex size-8 shrink-0 items-center justify-center text-lg text-brand-700">
+          <LuLocateFixed />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-black text-brand-700">
+          <p className="break-words text-[15px] font-bold text-brand-800 dark:text-brand-100">
             {startTitlePrefix}
             {startLocation && firstStop
               ? ` → ${dayStartTitle}`
               : ` · ${dayStartTitle}`}
           </p>
           {firstTravelSummary ? (
-            <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-black text-brand-700">
-              <MdDirectionsCar className="text-sm" />
+            <p className="mt-1 inline-flex items-center gap-1 py-1 text-[13px] font-semibold text-brand-700 dark:text-brand-200">
+              <LuCar className="text-sm" />
               {firstTravelSummary}
             </p>
           ) : startLocation || !hasDayStops ? null : (
-            <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-black text-slate-500">
-              <MdDirectionsCar className="text-sm" />
+            <p className="mt-1 inline-flex items-center gap-1 py-1 text-[13px] font-medium text-slate-600 dark:text-slate-300">
+              <LuCar className="text-sm" />
               {text.dayRoute.noStartGps}
             </p>
           )}
@@ -426,9 +427,9 @@ function DayRouteAccordionItem({
             type="button"
             aria-label={`DAY ${routeDay.dayIndex} ${text.dayRoute.editStartLocationAria}`}
             onClick={() => onRequestStartLocationEdit(routeDay)}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-brand-200 bg-white px-3 py-2 text-[11px] font-black text-brand-700"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1 text-sm font-bold text-brand-700"
           >
-            <MdEdit className="text-sm" />
+            <LuPencil className="text-sm" />
             {startLocation ? text.common.edit : text.dayRoute.setStartLocation}
           </button>
         ) : null}
@@ -437,14 +438,8 @@ function DayRouteAccordionItem({
   );
 
   return (
-    <section
-      className={`overflow-hidden rounded-2xl border transition ${
-        isExpanded
-          ? "border-brand-200 bg-white shadow-sm"
-          : "border-slate-100 bg-slate-50"
-      }`}
-    >
-      <div className="flex items-center gap-2 px-4 py-3">
+    <section>
+      {isOrderEditing && <div className="flex items-center gap-2 py-3">
         <button
           type="button"
           aria-expanded={isExpanded}
@@ -453,33 +448,33 @@ function DayRouteAccordionItem({
         >
           <div className="flex min-w-0 items-center gap-3">
             <div
-              className={`flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-black ${
+              className={`flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
                 isDayCleared
-                  ? "bg-brand-600 text-white"
+                  ? "bg-brand-800 text-white"
                   : isExpanded
-                    ? "bg-brand-50 text-brand-700 ring-1 ring-brand-200"
-                    : "bg-white text-slate-500 ring-1 ring-slate-200"
+                    ? "bg-brand-100 text-brand-800 dark:bg-brand-400/15 dark:text-brand-100"
+                    : "text-slate-600 dark:text-slate-300"
               }`}
             >
               {isDayCleared ? (
-                <MdCheckCircle className="text-xl" />
+                <LuCircleCheck className="text-xl" />
               ) : (
                 routeDay.dayIndex
               )}
             </div>
             <div className="min-w-0">
-              <p className="font-trip text-sm text-slate-900">
+              <p className="text-base font-bold text-brand-900 dark:text-brand-100">
                 DAY {routeDay.dayIndex}
               </p>
-              <p className="mt-0.5 truncate text-xs font-semibold text-slate-500">
+              <p className="mt-0.5 truncate text-[13px] font-medium text-slate-600 dark:text-slate-300">
                 {getLocalizedDayDateLabel(routeDay, text)} ·{" "}
                 {getLocalizedDaySummary(
                   { ...routeDay, stops: dayStops },
                   text
                 )}
               </p>
-              <p className="mt-1 flex items-center gap-1 truncate text-[11px] font-bold text-brand-700">
-                <MdMyLocation className="shrink-0 text-sm" />
+              <p className="mt-1 flex items-center gap-1 truncate text-xs font-bold text-brand-700">
+                <LuLocateFixed className="shrink-0 text-sm" />
                 <span className="truncate">
                   {startLocation
                     ? `START → ${dayStartTitle}${firstTravelSummary ? ` · ${firstTravelSummary}` : ""}`
@@ -491,16 +486,16 @@ function DayRouteAccordionItem({
           <div className="flex shrink-0 items-center gap-2">
             <span
               aria-label={skippedStopCount > 0 ? text.dayRoute.visitSkippedSummary(completedStopCount, skippedStopCount) : undefined}
-              className={`rounded-full px-2.5 py-1 text-[11px] font-black ${
+              className={`rounded-full px-2.5 py-1 text-xs font-bold ${
                 isDayCleared
-                  ? "bg-brand-600 text-white"
-                  : "bg-white text-brand-700 ring-1 ring-brand-100"
+                  ? "bg-brand-800 text-white"
+                  : "text-brand-800 dark:text-brand-100"
               }`}
             >
               {resolvedStopCount}/{dayStops.length}
             </span>
-            <MdExpandMore
-              className={`text-xl text-brand-700 transition-transform ${
+            <LuChevronDown
+              className={`text-xl text-brand-700 motion-safe:transition-transform ${
                 isExpanded ? "rotate-180" : ""
               }`}
             />
@@ -509,36 +504,23 @@ function DayRouteAccordionItem({
         {canDeleteDay ? (
           <button
             type="button"
-            aria-label={`DAY ${routeDay.dayIndex} 삭제`}
+            aria-label={`DAY ${routeDay.dayIndex} ${text.myRoute.delete}`}
             onClick={() => onRequestDeleteDay(routeDay)}
-            className="flex size-9 shrink-0 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-600 transition active:scale-95"
+            className="flex size-11 shrink-0 items-center justify-center rounded-full text-rose-700 dark:text-rose-300 motion-safe:transition motion-safe:active:scale-95"
           >
-            <MdDeleteOutline />
+            <LuTrash2 />
           </button>
         ) : null}
-      </div>
+      </div>}
 
       {isExpanded ? (
-        <div className="route-day-accordion-enter border-t border-brand-100 px-4 py-4">
+        <div className={isOrderEditing ? "route-day-accordion-enter -mx-1 px-1 py-1" : "py-1"}>
           {hasDayStops ? (
             <>
-              <div
-                className={`mb-4 rounded-2xl border px-4 py-3 ${
-                  isDayCleared
-                    ? "border-brand-200 bg-brand-600 text-white"
-                    : "border-brand-100 bg-brand-50 text-brand-800"
-                }`}
-              >
+              <div className="mb-2 text-brand-800 dark:text-brand-100">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="font-trip text-sm">
-                      {isDayCleared ? "DAY CLEAR" : `DAY ${routeDay.dayIndex}`}
-                    </p>
-                    <p
-                      className={`mt-0.5 text-xs font-bold ${
-                        isDayCleared ? "text-white/85" : "text-brand-700"
-                      }`}
-                    >
+                    <p className="text-[15px] font-bold">
                       {skippedStopCount > 0
                         ? text.dayRoute.visitSkippedSummary(completedStopCount, skippedStopCount)
                         : isDayCleared
@@ -548,7 +530,7 @@ function DayRouteAccordionItem({
                           )}
                     </p>
                   </div>
-                  <span className="shrink-0 rounded-full bg-white px-3 py-1 text-xs font-black text-brand-700">
+                  <span className="shrink-0 text-sm font-bold tabular-nums text-brand-700 dark:text-brand-200">
                     {resolvedStopCount}/{dayStops.length}
                   </span>
                 </div>
@@ -558,18 +540,13 @@ function DayRouteAccordionItem({
                   aria-valuemax={dayStops.length}
                   aria-valuenow={resolvedStopCount}
                   aria-valuetext={skippedStopCount > 0 ? text.dayRoute.visitSkippedSummary(completedStopCount, skippedStopCount) : text.dayRoute.fullRouteProgress(completedStopCount, dayStops.length)}
-                  className={`mt-3 h-2 overflow-hidden rounded-full ${
-                    isDayCleared ? "bg-white/25" : "bg-white"
-                  }`}
+                  className="mt-2 masil-progress"
                 >
                   <div
-                    className={`h-full rounded-full ${
-                      isDayCleared ? "bg-white" : "bg-brand-600"
-                    }`}
                     style={{ width: `${progressPercent}%` }}
                   />
                 </div>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 [&_button]:min-h-11">
                   {canEditDayStartTime && !hasActualStart ? (
                     <button
                       type="button"
@@ -577,16 +554,16 @@ function DayRouteAccordionItem({
                         routeDay.dayIndex
                       )}
                       onClick={() => onRequestPlannedStartEdit(routeDay)}
-                      className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-black text-brand-700"
+                      className="inline-flex items-center gap-1 py-1 text-[13px] font-semibold text-brand-700 dark:text-brand-200"
                     >
-                      <MdAccessTime className="text-sm" />
+                      <LuClock3 className="text-sm" />
                       {text.dayRoute.plannedDeparture}{" "}
                       {formatClock(plannedDayStartMinutes, text)}
-                      <MdEdit className="text-xs" />
+                      <LuPencil className="text-xs" />
                     </button>
                   ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-black text-brand-700">
-                      <MdAccessTime className="text-sm" />
+                    <span className="inline-flex items-center gap-1 py-1 text-[13px] font-semibold text-brand-700 dark:text-brand-200">
+                      <LuClock3 className="text-sm" />
                       {text.dayRoute.plannedDeparture}{" "}
                       {formatClock(plannedDayStartMinutes, text)}
                     </span>
@@ -599,16 +576,16 @@ function DayRouteAccordionItem({
                           routeDay.dayIndex
                         )}
                         onClick={() => onRequestActualStartEdit(routeDay)}
-                        className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-black text-brand-700"
+                        className="inline-flex items-center gap-1 py-1 text-[13px] font-semibold text-brand-700 dark:text-brand-200"
                       >
-                        <MdMyLocation className="text-sm" />
+                        <LuLocateFixed className="text-sm" />
                         {text.dayRoute.actualStart}{" "}
                         {formatClock(actualDayStartMinutes, text)}
-                        <MdEdit className="text-xs" />
+                        <LuPencil className="text-xs" />
                       </button>
                     ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-black text-brand-700">
-                        <MdMyLocation className="text-sm" />
+                      <span className="inline-flex items-center gap-1 py-1 text-[13px] font-semibold text-brand-700 dark:text-brand-200">
+                        <LuLocateFixed className="text-sm" />
                         {text.dayRoute.actualStart}{" "}
                         {formatClock(actualDayStartMinutes, text)}
                       </span>
@@ -617,9 +594,9 @@ function DayRouteAccordionItem({
                     <button
                       type="button"
                       onClick={() => onRequestActualStartEdit(routeDay)}
-                      className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-black text-brand-700"
+                      className="inline-flex items-center gap-1 py-1 text-[13px] font-semibold text-brand-700 dark:text-brand-200"
                     >
-                      <MdEdit className="text-xs" />
+                      <LuPencil className="text-xs" />
                       {text.dayRoute.recordActualStart}
                     </button>
                   ) : null}
@@ -627,38 +604,17 @@ function DayRouteAccordionItem({
               </div>
 
               {isOrderEditing ? (
-                <div className="mb-3 rounded-2xl border border-brand-100 bg-brand-50 px-3 py-2 text-xs font-semibold text-brand-700">
+                <div className="mb-3 py-2 text-sm font-semibold text-brand-700">
                   {text.dayRoute.dragGuide}
                 </div>
               ) : null}
               {firstStopSchedule && lastStopSchedule ? (
-                <div className="mb-4 grid grid-cols-3 gap-2">
-                  <div className="rounded-2xl border border-brand-100 bg-white px-1.5 py-2 shadow-sm min-[375px]:px-3">
-                    <p className="text-[10px] font-black text-slate-400">
-                      {text.dayRoute.expectedStart}
-                    </p>
-                    <p className="mt-0.5 whitespace-nowrap text-[11px] font-black tracking-tight text-slate-900 min-[375px]:text-xs min-[430px]:text-sm">
-                      {formatClock(routeDayStartMinutes, text)}
-                    </p>
-                  </div>
-                  <div className="rounded-2xl border border-brand-100 bg-white px-1.5 py-2 shadow-sm min-[375px]:px-3">
-                    <p className="text-[10px] font-black text-slate-400">
-                      {text.dayRoute.expectedEnd}
-                    </p>
-                    <p className="mt-0.5 whitespace-nowrap text-[11px] font-black tracking-tight text-slate-900 min-[375px]:text-xs min-[430px]:text-sm">
-                      {formatClock(lastStopSchedule.endMinutes, text)}
-                    </p>
-                  </div>
-                  <div className="rounded-2xl border border-brand-100 bg-white px-1.5 py-2 shadow-sm min-[375px]:px-3">
-                    <p className="text-[10px] font-black text-slate-400">
-                      {hasActualEnd
-                        ? text.dayRoute.actualTotalDuration
-                        : text.dayRoute.totalDuration}
-                    </p>
-                    <p className="mt-0.5 whitespace-nowrap text-[11px] font-black tracking-tight text-slate-900 min-[375px]:text-xs min-[430px]:text-sm">
-                      {formatTravelMinutes(totalScheduleMinutes, text)}
-                    </p>
-                  </div>
+                <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] font-medium tabular-nums text-slate-600 dark:text-slate-200">
+                  <span>{text.dayRoute.expectedEnd} {formatClock(lastStopSchedule.endMinutes, text)}</span>
+                  <span>
+                    {hasActualEnd ? text.dayRoute.actualTotalDuration : text.dayRoute.totalDuration}{" "}
+                    {formatTravelMinutes(totalScheduleMinutes, text)}
+                  </span>
                 </div>
               ) : null}
               {activeStops.length > 0 ? startRouteCard : null}
@@ -672,7 +628,7 @@ function DayRouteAccordionItem({
                   className="relative"
                 >
                   {isOrderEditing && activeDropIndex === index ? (
-                    <div className="mb-2 rounded-2xl border border-dashed border-brand-500 bg-brand-50 px-3 py-2 text-center text-xs font-black text-brand-700">
+                    <div className="mb-2 rounded-2xl border border-dashed border-brand-500 bg-brand-50 px-3 py-2 text-center text-xs font-bold text-brand-700">
                       {text.dayRoute.dropHere}
                     </div>
                   ) : null}
@@ -755,7 +711,7 @@ function DayRouteAccordionItem({
                   className="min-h-8"
                 >
                   {activeDropIndex === dayStops.length ? (
-                    <div className="rounded-2xl border border-dashed border-brand-500 bg-brand-50 px-3 py-2 text-center text-xs font-black text-brand-700">
+                    <div className="rounded-2xl border border-dashed border-brand-500 bg-brand-50 px-3 py-2 text-center text-xs font-bold text-brand-700">
                       {text.dayRoute.dropToEnd}
                     </div>
                   ) : null}
@@ -769,13 +725,13 @@ function DayRouteAccordionItem({
                 title={text.dayRoute.emptyDayTitle}
                 description={text.dayRoute.emptyDayDescription}
                 animation="empty"
+                emptyIcon={LuMapPin}
                 compact
-                className="shadow-sm"
               />
               {isOrderEditing ? (
                 <div
                   ref={(node) => onRegisterDropZone(0, node)}
-                  className={`mt-3 rounded-2xl border border-dashed px-3 py-3 text-center text-xs font-black ${
+                  className={`mt-3 rounded-2xl border border-dashed px-3 py-3 text-center text-xs font-bold ${
                     activeDropIndex === 0
                       ? "border-brand-500 bg-brand-50 text-brand-700"
                       : "border-brand-200 bg-white text-brand-500"

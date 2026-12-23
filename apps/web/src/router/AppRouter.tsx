@@ -19,6 +19,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   BrowserRouter,
   HashRouter,
+  Link,
   Navigate,
   Outlet,
   Route,
@@ -27,20 +28,8 @@ import {
   useMatch,
   useNavigate,
 } from "react-router-dom";
-import { FaHeart } from "react-icons/fa";
-import {
-  MdArrowBack,
-  MdChevronRight,
-  MdHistory,
-  MdLocationOn,
-  MdNotifications,
-  MdOutlineAccountCircle,
-  MdOutlineHub,
-  MdOutlineRoute,
-  MdPhotoCamera,
-  MdPhotoLibrary,
-  MdPolicy,
-} from "react-icons/md";
+import SettingsPageHeader from "@/components/settings/SettingsPageHeader";
+import { LuHeart, LuChevronRight, LuMapPin, LuBell, LuCamera, LuImages, LuShieldCheck } from "react-icons/lu";
 import NativeWebBundleReadySignal from "@/components/NativeWebBundleReadySignal";
 import { AppLoadingCard } from "@/components/feedback/AppLoadingOverlay";
 import LoginRequiredCard from "@/components/auth/LoginRequiredCard";
@@ -61,6 +50,8 @@ import {
 import { useAuthSession } from "@/hooks/useAuthSession";
 import { getLoginNavigation } from "@/hooks/useLoginRequest";
 import { UI_LAYER_CLASS } from "@/lib/uiLayers";
+import { getLikedRoutesOrigin, LIKED_ROUTES_PATH, PROFILE_LIKED_ROUTES_PATH } from "@/features/shared-route/likedRoutesNavigation";
+import { useHistoryBack } from "@/features/my-route/hooks/useHistoryBack";
 import { useUiText } from "@/lib/uiText";
 import { nativeBridge } from "@/native-bridge";
 import { AUTH_SESSION_CHANGE_EVENT, getAuthToken } from "@/lib/authToken";
@@ -129,34 +120,14 @@ const LikedSharedRoutePage = lazyWithPreload(
   () => import("@/features/shared-route/pages/LikedSharedRoutePage")
 );
 
-type RoutePageShellProps = {
-
-  icon: ReactNode;
-
+function RoutePageShell({ title, action, children }: {
   title: string;
-
-  description?: string;
-
-  action?: ReactNode;
-
+  action: ReactNode;
   children: ReactNode;
-};
-
-function RoutePageShell({
-  icon,
-  title,
-  description,
-  action,
-  children,
-}: RoutePageShellProps) {
+}) {
   return (
     <section className="flex h-full min-h-0 flex-col gap-4 pb-4 text-slate-900 dark:text-slate-100">
-      <RoutePageHeader
-        icon={icon}
-        title={title}
-        description={description}
-        action={action}
-      />
+      <RoutePageHeader title={title} action={action} />
       <div className="min-h-0 flex-1">{children}</div>
     </section>
   );
@@ -164,100 +135,46 @@ function RoutePageShell({
 
 function RouteHistoryLazyFallback() {
   const text = useUiText();
-  const navigate = useNavigate();
 
+  const { backLabel, handleBack } = useHistoryBack();
   return (
     <section
       aria-busy="true"
       className="space-y-4 pb-4 text-slate-900 dark:text-slate-100"
     >
-      <header className="flex items-center gap-3">
-        <button
-          type="button"
-          aria-label={text.common.backToMyInfo}
-          onClick={() => navigate("/me")}
-          className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-brand-200 bg-brand-50 text-xl text-brand-700 shadow-sm transition hover:bg-brand-100 dark:border-brand-400/30 dark:bg-[#0f3431] dark:text-brand-200 dark:shadow-[0_10px_24px_rgba(0,0,0,0.22)] dark:hover:bg-[#13423e]"
-        >
-          <MdArrowBack />
-        </button>
-        <div className="min-w-0">
-          <p className="text-xs font-black text-brand-700 dark:text-brand-200">
-            {text.routeHistory.eyebrow}
-          </p>
-          <h1 className="truncate text-lg font-bold text-slate-900 dark:text-white">
-            {text.routeHistory.title}
-          </h1>
-        </div>
-      </header>
-
-      <div className="rounded-2xl border border-brand-100 bg-white p-4 shadow-sm dark:border-brand-400/25 dark:bg-[#071f1d] dark:shadow-[0_16px_34px_rgba(0,0,0,0.28)]">
-        <div className="flex items-center gap-3">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-xl text-brand-700 dark:bg-brand-400/15 dark:text-brand-100">
-            <MdHistory />
-          </span>
-          <div className="min-w-0">
-            <p className="text-sm font-bold text-slate-900 dark:text-white">
-              {text.routeHistory.description}
-            </p>
-            <p className="mt-0.5 text-xs font-semibold text-slate-500 dark:text-slate-200/75">
-              {text.routeHistory.loadingTitle}
-            </p>
-          </div>
-        </div>
-      </div>
-
+      <SettingsPageHeader
+        title={text.routeHistory.title}
+        back={{ label: backLabel, onClick: handleBack }}
+      />
       <RouteListSkeleton variant="history" />
     </section>
   );
 }
 
-function LikedSharedRoutesLazyFallback() {
+/** 로그인 안내와 목록 로딩 중에도 같은 복귀 버튼을 제공한다. */
+function LikedRoutesLayout() {
   const text = useUiText();
   const navigate = useNavigate();
+  const { search, state } = useLocation();
+  const origin = getLikedRoutesOrigin(search);
+
+  function handleBack() {
+    if (state?.likedFrom === origin) navigate(-1);
+    else navigate(origin, { replace: true });
+  }
 
   return (
-    <section
-      aria-busy="true"
-      className="flex h-full min-h-0 flex-col gap-3 text-slate-900 dark:text-slate-100"
-    >
-      <header className="flex items-center gap-3">
-        <button
-          type="button"
-          aria-label={text.sharedRoute.likedBackAria}
-          onClick={() => navigate("/me")}
-          className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-brand-200 bg-brand-50 text-xl text-brand-700 shadow-sm transition hover:bg-brand-100 dark:border-brand-400/30 dark:bg-[#0f3431] dark:text-brand-200 dark:shadow-[0_10px_24px_rgba(0,0,0,0.22)] dark:hover:bg-[#13423e]"
-        >
-          <MdArrowBack />
-        </button>
-        <div className="min-w-0">
-          <p className="text-xs font-black text-brand-700 dark:text-brand-200">
-            {text.routeShell.myInfoTitle}
-          </p>
-          <h1 className="truncate text-lg font-bold text-slate-900 dark:text-white">
-            {text.sharedRoute.likedTitle}
-          </h1>
-        </div>
-      </header>
-
-      <div className="rounded-2xl border border-brand-200 bg-white p-4 shadow-sm dark:border-brand-400/25 dark:bg-slate-950/40">
-        <div className="flex items-center gap-3">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-xl text-brand-700 dark:bg-brand-400/15 dark:text-brand-100">
-            <FaHeart />
-          </span>
-          <div className="min-w-0">
-            <p className="text-sm font-bold text-slate-900 dark:text-white">
-              {text.sharedRoute.likedTitle}
-            </p>
-            <p className="mt-0.5 text-xs font-semibold text-slate-500 dark:text-slate-300">
-              {text.sharedRoute.likedDescription}
-            </p>
-          </div>
-        </div>
+    <section className="flex h-full min-h-0 flex-col gap-3">
+      <SettingsPageHeader
+        title={text.sharedRoute.likedTitle}
+        back={{
+          label: origin === "/me" ? text.common.backToMyInfo : text.sharedRoute.likedBackAria,
+          onClick: handleBack,
+        }}
+      />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <Outlet />
       </div>
-
-      <SharedRouteFilterBarSkeleton />
-
-      <SharedRouteListLazySkeleton />
     </section>
   );
 }
@@ -266,14 +183,13 @@ function LoginRouteFallback() {
   const text = useUiText();
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-brand-50 px-5 py-8 text-slate-900">
-      <section className="w-full max-w-md">
+    <main className="flex min-h-dvh items-center justify-center bg-paper dark:bg-[#071718] px-5 py-8 text-slate-900">
+      <section role="status" className="w-full max-w-md">
         <AppLoadingCard
           title={text.routeShell.loginLoadingTitle}
           description={text.routeShell.loginLoadingDescription}
           animation="running"
           compact
-          className="shadow-sm"
         />
       </section>
     </main>
@@ -284,51 +200,16 @@ function HomeRouteFallback({ isMap = false }: { isMap?: boolean }) {
   const text = useUiText();
 
   return (
-    <div className="flex h-full items-center justify-center bg-brand-50 px-5 text-slate-900 dark:bg-[#071718] dark:text-slate-100">
+    <div className="flex h-full items-center justify-center bg-paper px-5 text-slate-900 dark:bg-[#071718] dark:text-slate-100">
       <div role="status" className="w-full max-w-sm">
         <AppLoadingCard
           title={isMap ? text.routeShell.homeLoadingTitle : text.routeShell.defaultLoadingTitle}
           description={isMap ? text.routeShell.homeLoadingDescription : undefined}
           animation={isMap ? "map-rendering" : "generic"}
           compact
-          className="shadow-sm"
         />
       </div>
     </div>
-  );
-}
-
-function SettingsFallbackHeader({
-  eyebrow,
-  title,
-  back,
-}: {
-  eyebrow: string;
-  title: string;
-  back?: { to: string; label: string };
-}) {
-  const navigate = useNavigate();
-  const text = useUiText();
-
-  return (
-    <header className="flex items-center gap-3">
-      <button
-        type="button"
-        aria-label={back?.label ?? text.common.backToMyInfo}
-        onClick={() => navigate(back?.to ?? "/me", { replace: Boolean(back) })}
-        className="inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-brand-200 bg-brand-50 text-xl text-brand-700 shadow-sm transition hover:bg-brand-100 dark:border-brand-400/30 dark:bg-[#0f3431] dark:text-brand-200 dark:shadow-[0_10px_24px_rgba(0,0,0,0.22)] dark:hover:bg-[#13423e]"
-      >
-        <MdArrowBack />
-      </button>
-      <div className="min-w-0">
-        <p className="text-xs font-black leading-4 text-brand-700 dark:text-brand-200">
-          {eyebrow}
-        </p>
-        <h1 className="truncate text-base font-bold leading-6 text-slate-900 dark:text-white">
-          {title}
-        </h1>
-      </div>
-    </header>
   );
 }
 
@@ -365,10 +246,7 @@ function AccountLazyFallback() {
 
   return (
     <section className="space-y-4 pb-8 text-slate-900 dark:text-slate-100">
-      <SettingsFallbackHeader
-        eyebrow={text.routeShell.myInfoTitle}
-        title={text.routeShell.accountTitle}
-      />
+      <SettingsPageHeader title={text.routeShell.accountTitle} />
 
       <div className="rounded-3xl border border-brand-100 bg-white p-5 shadow-sm dark:border-brand-400/25 dark:bg-[#071f1d]">
         <div className="flex items-center gap-4">
@@ -419,31 +297,25 @@ function AccountLazyFallback() {
 
 function LanguageLazyFallback() {
   const text = useUiText();
-  const { search } = useLocation();
+  const { pathname, search } = useLocation();
 
   return (
-    <section className="space-y-4 pb-4 text-slate-900 dark:text-slate-100">
-      <SettingsFallbackHeader
-        eyebrow={text.routeShell.appSettings}
+    <section aria-busy="true" className="space-y-6 pb-6 text-slate-900 dark:text-slate-100">
+      <SettingsPageHeader
         title={text.routeShell.languageTitle}
-        back={{ to: `/home${search}`, label: text.common.backToHome }}
+        back={pathname === "/me/language"
+          ? { to: "/me", label: text.common.backToMyInfo }
+          : { to: `/home${search}`, label: text.common.backToHome }}
       />
 
-      <section className="space-y-3">
+      <div aria-hidden="true" className="divide-y divide-brand-700/10 dark:divide-white/10">
         {["ko", "en"].map((languageKey) => (
-          <div
-            key={languageKey}
-            className="flex w-full items-center gap-3 rounded-lg border border-slate-200 bg-white px-4 py-4 shadow-sm dark:border-brand-400/20 dark:bg-[#0b211f]"
-          >
-            <div className="size-11 shrink-0 animate-pulse rounded-lg bg-brand-50 dark:bg-brand-400/10" />
-            <div className="min-w-0 flex-1">
-              <div className="h-4 w-28 animate-pulse rounded-full bg-slate-200 dark:bg-slate-700" />
-              <div className="mt-2 h-3 w-full animate-pulse rounded-full bg-slate-100 dark:bg-slate-800" />
-            </div>
-            <div className="size-7 shrink-0 animate-pulse rounded-full border border-slate-200 bg-white dark:border-brand-400/25 dark:bg-[#071f1d]" />
+          <div key={languageKey} className="flex min-h-16 items-center justify-between">
+            <div className="skeleton-shimmer h-4 w-28 rounded-full bg-slate-200 dark:bg-slate-700" />
+            <div className="skeleton-shimmer size-6 rounded-full bg-brand-100 dark:bg-brand-400/15" />
           </div>
         ))}
-      </section>
+      </div>
 
       <div className="space-y-2 px-1">
         <div className="h-3 w-full animate-pulse rounded-full bg-slate-100 dark:bg-slate-800" />
@@ -481,22 +353,22 @@ function AppInfoLazyFallback() {
   const permissionRows = [
     {
       key: "location",
-      icon: <MdLocationOn />,
+      icon: <LuMapPin aria-hidden="true" />,
       label: text.appInfo.locationPermission,
     },
     {
       key: "notification",
-      icon: <MdNotifications />,
+      icon: <LuBell aria-hidden="true" />,
       label: text.appInfo.notificationPermission,
     },
     {
       key: "camera",
-      icon: <MdPhotoCamera />,
+      icon: <LuCamera aria-hidden="true" />,
       label: text.appInfo.cameraPermission,
     },
     {
       key: "photo-library",
-      icon: <MdPhotoLibrary />,
+      icon: <LuImages aria-hidden="true" />,
       label: text.appInfo.photoLibraryPermission,
     },
   ];
@@ -504,23 +376,18 @@ function AppInfoLazyFallback() {
   return (
     <section
       aria-busy="true"
-      className="space-y-4 pb-4 text-slate-900 dark:text-slate-100"
+      className="space-y-6 pb-6 text-slate-900 dark:text-slate-100"
     >
-      <SettingsFallbackHeader
-        eyebrow={text.routeShell.appSettings}
+      <SettingsPageHeader
         title={text.routeShell.appInfoTitle}
       />
 
-      <section className="overflow-hidden rounded-2xl border border-brand-100 bg-white shadow-sm dark:border-brand-400/25 dark:bg-[#071f1d]">
-        <div className="border-b border-brand-50 px-4 py-3 dark:border-brand-400/15">
-          <p className="text-xs font-black text-brand-700 dark:text-brand-200">
-            {text.appInfo.infoSection}
-          </p>
-        </div>
+      <section>
+        <h2 className="mb-1 text-lg font-semibold">{text.appInfo.infoSection}</h2>
         {rows.map((row, index) => (
           <div key={row.key}>
-            <div className="flex items-center justify-between gap-4 px-4 py-3">
-              <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">
+            <div className="flex items-center justify-between gap-4 py-3">
+              <span className="text-base font-medium">
                 {row.label}
               </span>
               <div
@@ -528,54 +395,45 @@ function AppInfoLazyFallback() {
               />
             </div>
             {index < rows.length - 1 ? (
-              <div className="border-b border-brand-50 dark:border-brand-400/15" />
+              <div className="border-b border-brand-700/10 dark:border-white/10" />
             ) : null}
           </div>
         ))}
       </section>
 
       {isNativeRuntime ? (
-        <section className="overflow-hidden rounded-2xl border border-brand-100 bg-white shadow-sm dark:border-brand-400/25 dark:bg-[#071f1d]">
-          <div className="border-b border-brand-50 px-4 py-3 dark:border-brand-400/15">
-            <p className="text-xs font-black text-brand-700 dark:text-brand-200">
-              {text.appInfo.permissionsSection}
-            </p>
-          </div>
+        <section>
+          <h2 className="mb-1 text-lg font-semibold">{text.appInfo.permissionsSection}</h2>
           {permissionRows.map((row, index) => (
             <div key={row.key}>
-              <div className="flex w-full items-center gap-3 px-4 py-3 text-left">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-lg text-brand-700">
+              <div className="flex w-full items-center gap-3 py-3 text-left">
+                <span className="shrink-0 text-xl text-brand-700 dark:text-brand-200">
                   {row.icon}
                 </span>
-                <span className="min-w-0 flex-1 text-sm font-semibold text-slate-700">
+                <span className="min-w-0 flex-1 text-base font-medium">
                   {row.label}
                 </span>
                 <span className="skeleton-shimmer h-3 w-12 shrink-0 rounded-full bg-slate-200 dark:bg-slate-700" />
-                <MdChevronRight className="shrink-0 text-lg text-slate-400" />
+                <LuChevronRight aria-hidden="true" className="shrink-0 text-lg text-slate-400" />
               </div>
               {index < permissionRows.length - 1 ? (
-                <div className="border-b border-brand-50 dark:border-brand-400/15" />
+                <div className="border-b border-brand-700/10 dark:border-white/10" />
               ) : null}
             </div>
           ))}
         </section>
       ) : null}
 
-      <section className="overflow-hidden rounded-2xl border border-brand-100 bg-white shadow-sm dark:border-brand-400/25 dark:bg-[#071f1d]">
-        <div className="border-b border-brand-50 px-4 py-3 dark:border-brand-400/15">
-          <p className="text-xs font-black text-brand-700 dark:text-brand-200">
-            {text.appInfo.legalSection}
-          </p>
-        </div>
-        <div className="flex w-full items-center gap-3 px-4 py-3 text-left">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-lg text-brand-700">
-            <MdPolicy />
+      <section>
+        <h2 className="mb-1 text-lg font-semibold">{text.appInfo.legalSection}</h2>
+        <div className="flex w-full items-center gap-3 py-3 text-left">
+          <span className="shrink-0 text-xl text-brand-700 dark:text-brand-200">
+            <LuShieldCheck aria-hidden="true" />
           </span>
-          <span className="min-w-0 flex-1 text-sm font-semibold text-slate-700">
+          <span className="min-w-0 flex-1 text-base font-medium">
             {text.appInfo.privacyPolicy}
           </span>
-          <span className="skeleton-shimmer h-3 w-32 shrink-0 rounded-full bg-slate-200 dark:bg-slate-700" />
-          <MdChevronRight className="shrink-0 text-lg text-slate-400" />
+          <LuChevronRight aria-hidden="true" className="shrink-0 text-lg text-slate-400" />
         </div>
       </section>
     </section>
@@ -771,10 +629,16 @@ function AppRoutes() {
             path="/shared-route"
             element={
               <RoutePageShell
-                icon={<MdOutlineHub />}
                 title={text.routeShell.sharedRouteTitle}
-                description={text.routeShell.sharedRouteDescription}
-                action={<TabHelpButton topic="sharedRoute" />}
+                action={
+                  <div className="flex items-center gap-1">
+                    <Link to={LIKED_ROUTES_PATH} state={{ likedFrom: "/shared-route" }} aria-label={text.sharedRoute.likedTitle}
+                      className="inline-flex size-11 items-center justify-center text-[22px] text-brand-800 dark:text-brand-100">
+                      <LuHeart aria-hidden="true" />
+                    </Link>
+                    <TabHelpButton topic="sharedRoute" />
+                  </div>
+                }
               >
                 {withRouteSuspense(
                   <SharedRoutePage />,
@@ -790,15 +654,25 @@ function AppRoutes() {
               <LanguageLazyFallback />
             )}
           />
-          <Route path="/me/language" element={<Navigate to="/home/language" replace />} />
+          <Route
+            path="/me/language"
+            element={withRouteSuspense(
+              <LanguageSettingsPage />,
+              <LanguageLazyFallback />
+            )}
+          />
+          <Route path="/me/liked-routes" element={<Navigate to={PROFILE_LIKED_ROUTES_PATH} replace />} />
+          <Route path={LIKED_ROUTES_PATH} element={<LikedRoutesLayout />}>
+            <Route element={<RequireAuth />}>
+              <Route index element={withRouteSuspense(<LikedSharedRoutePage />, <SharedRouteLazyFallback />)} />
+            </Route>
+          </Route>
           <Route element={<RequireAuth />}>
             <Route
               path="/my-route"
               element={
                 <RoutePageShell
-                  icon={<MdOutlineRoute />}
                   title={text.routeShell.myRouteTitle}
-                  description={text.routeShell.myRouteDescription}
                   action={<TabHelpButton topic="myRoute" />}
                 >
                   {withRouteSuspense(
@@ -812,30 +686,12 @@ function AppRoutes() {
               path="/notifications"
               element={withRouteSuspense(<NotificationCenterPage />)}
             />
-            <Route
-              path="/me"
-              element={
-                <RoutePageShell
-                  icon={<MdOutlineAccountCircle />}
-                  title={text.routeShell.myInfoTitle}
-                  description={text.routeShell.myInfoDescription}
-                >
-                  <MyInfoPage />
-                </RoutePageShell>
-              }
-            />
+            <Route path="/me" element={<MyInfoPage />} />
             <Route
               path="/me/routes"
               element={withRouteSuspense(
                 <MyRouteHistoryPage />,
                 <RouteHistoryLazyFallback />
-              )}
-            />
-            <Route
-              path="/me/liked-routes"
-              element={withRouteSuspense(
-                <LikedSharedRoutePage />,
-                <LikedSharedRoutesLazyFallback />
               )}
             />
             <Route

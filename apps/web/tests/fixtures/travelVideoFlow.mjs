@@ -1,0 +1,135 @@
+// 별도 테스트 컨텍스트에서 실제 미리보기·인코딩을 실행하고 파일 전달 직전에만 가로챈다.
+async (page) => {
+  const context = await page
+    .context()
+    .browser()
+    .newContext({ viewport: { width: 390, height: 844 } });
+  const p = await context.newPage();
+  const errors = [],
+    checks = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  p.setDefaultTimeout(6000);
+  const check = (condition, label) => {
+    if (!condition) throw new Error(label);
+    checks.push(label);
+  };
+  const button = (name) => p.getByRole("button", { name, exact: true });
+  const tap = (name) => button(name).click();
+  const open = async () => {
+    await p.goto("http://127.0.0.1:5173/tests/fixtures/travelCardEditor.html");
+    await button("추억 만들기").waitFor();
+  };
+  const ready = () =>
+    p.waitForFunction(
+      () =>
+        !!document.querySelector("dialog canvas") &&
+        [...document.querySelectorAll("footer button")].some(
+          (b) => !b.disabled && b.textContent === "영상 만들기",
+        ),
+    );
+  try {
+    await p.addInitScript(() => localStorage.setItem("routeone.authToken", "local-video-fixture"));
+    await open();
+    await tap("추억 만들기");
+    await tap("여행 영상");
+    await ready();
+    await tap("일시 정지");
+    await p.locator('input[type="range"]').fill("8");
+    check(await p.getByText("0:08 / 0:15").isVisible(), "15초 미리보기 탐색");
+    await tap("사진");
+    await tap("뒤로 이동");
+    await tap("문구");
+    await p.getByLabel("영상 제목").fill("가을 바다");
+    await tap("DAY 2");
+    await ready();
+    await tap("사진");
+    check(await button("사진 1 · 작은 공원").isVisible(), "DAY 2 사진 범위");
+    await tap("여행 전체");
+    await ready();
+    await tap("문구");
+    check((await p.getByLabel("영상 제목").inputValue()) === "가을 바다", "여행 제목 유지");
+    await tap("사진");
+    check(await button("사진 1 · 오후의 카페").isVisible(), "사진 순서 유지");
+    await tap("장면");
+    const toggle = p.getByRole("switch", { name: "여행 통계" });
+    await toggle.click();
+    check((await toggle.getAttribute("aria-checked")) === "false", "통계 끄기");
+    await tap("스타일");
+    await tap("Cinematic");
+    await tap("영상 만들기");
+    await tap("취소");
+    await ready();
+    check(await button("영상 만들기").isEnabled(), "인코딩 취소 후 재시도");
+    await tap("영상 만들기");
+    await button("MP4 저장").waitFor({ timeout: 90000 });
+    const result = await p.evaluate(async () => {
+      const click = HTMLAnchorElement.prototype.click;
+      let source;
+      try {
+        HTMLAnchorElement.prototype.click = function () {
+          source = fetch(this.href).then((r) => r.blob());
+        };
+        document.querySelector("footer button").click();
+      } finally {
+        HTMLAnchorElement.prototype.click = click;
+      }
+      const blob = await source;
+      const video = document.createElement("video");
+      const url = URL.createObjectURL(blob);
+      try {
+        video.muted = true;
+        video.src = url;
+        await video.play();
+        video.playbackRate = 3;
+        await new Promise((resolve, reject) => {
+          video.onended = resolve;
+          video.onerror = reject;
+        });
+        return [
+          blob.type,
+          video.duration,
+          video.videoWidth,
+          video.videoHeight,
+          video.getVideoPlaybackQuality().totalVideoFrames,
+        ];
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    });
+    check(
+      result[0] === "video/mp4" && result[1] === 15 && result[2] * 16 === result[3] * 9 && result[4] === 450,
+      "9:16 MP4 전체 재생",
+    );
+    await tap("Film Diary");
+    check((await button("MP4 저장").count()) === 0, "스타일 변경 후 이전 파일 제거");
+    await tap("닫기");
+    await tap("편집 종료");
+    await tap("여행 결산");
+    await tap("월간");
+    await tap("2026년 9월");
+    await ready();
+    check(await p.getByText("20초").isVisible(), "월간 결산 20초");
+    await tap("뒤로");
+    check((await button("월간").getAttribute("aria-pressed")) === "true", "결산 월간 탭 복귀");
+    await tap("연간");
+    await tap("2026년");
+    await ready();
+    check(await p.getByText("25초").isVisible(), "연간 결산 25초");
+    check(
+      await p.evaluate(() => {
+        const test = window.travelCardTest;
+        return (
+          test.original === JSON.stringify(test.route) && test.requests.every((q) => !q.includes("mutation"))
+        );
+      }),
+      "방문·사진 원본과 서버 데이터 보존",
+    );
+    await p.evaluate(() => window.dispatchEvent(new StorageEvent("storage", { key: "routeone.authToken" })));
+    await p.locator("dialog[open]").waitFor({ state: "detached" });
+    check(!(await p.locator("canvas").count()), "세션 변경 시 편집기 제거");
+    check(!errors.length, "런타임 오류 없음");
+    return { passed: true, checked: checks.length, checks, result };
+  } finally {
+    await context.close();
+  }
+}

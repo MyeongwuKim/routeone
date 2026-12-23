@@ -4,6 +4,9 @@ import { MemoryRouter } from "react-router-dom";
 import { useAuthUserStore, type AuthUser } from "/src/stores/authUserStore";
 import MyRouteHistoryPage from "/src/features/my-route/pages/MyRouteHistoryPage";
 import "/src/index.css";
+import { installHistoryNavigationGuard } from "/src/lib/historyNavigationGuard";
+
+installHistoryNavigationGuard();
 
 // 실제 목록·편집 화면을 사용하며 외부 조회 응답만 테스트 데이터로 바꾼다.
 const colors = ["#397b9b", "#b76838", "#578651", "#c8a25a"];
@@ -33,7 +36,7 @@ const days = [1, 2].map(dayIndex => ({
       address: "테스트 여행지", lat: 37, lng: 128, categoryLabel: "여행지", imageUrl: null },
   })),
 }));
-const route = { id: runId, isMine: true, countryCode: "KR", status: "COMPLETED", visibility: "PRIVATE", tripDays: 2,
+const route = { id: runId, owner: { id: "travel-card-test-owner" }, isMine: true, countryCode: "KR", status: "COMPLETED", visibility: "PRIVATE", tripDays: 2,
   travelStartDate: "2026-09-07", travelEndDate: "2026-09-08", primaryRegionCode: "강릉", primaryRegionLabelKey: null,
   totalStopCount: 4, completedStopCount: 4, likeCount: 0, saveCount: 0, sharedAt: null, shareTags: [],
   startedAt: "2026-09-07T00:00:00Z", completedAt: "2026-09-08T10:00:00Z", createdAt: "2026-09-01T00:00:00Z", updatedAt: "2026-09-08T10:00:00Z",
@@ -55,6 +58,7 @@ window.fetch = async (input, init) => {
   if (query.includes("mutation")) throw new Error("여행 카드 검증 중 서버 쓰기 요청이 발생했어요.");
   if (testState.delay) await new Promise(resolve => setTimeout(resolve, testState.delay));
   if (testState.failRead) return Response.json({ errors: [{ message: "Test read failure" }] });
+  if (query.includes("query Me ")) return Response.json({ data: { me: route.owner } });
   if (query.includes("myRouteHistoryConnection")) return Response.json({ data: { myRouteHistoryConnection: { nodes: [route], pageInfo: { hasNextPage: false, endCursor: null } } } });
   if (/\broute\s*\(/.test(query)) return Response.json({ data: { route } });
   throw new Error(`예상하지 않은 카드 조회: ${query.split("{")[0]}`);

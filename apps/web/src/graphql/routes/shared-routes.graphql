@@ -12,6 +12,7 @@ query SharedRoutes($regionCode: String, $regionTag: String, $limit: Int) {
         contentId
         contentTypeId
         title
+        imageUrl
         address
         categoryLabel
         categoryName
