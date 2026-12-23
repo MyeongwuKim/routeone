@@ -10,7 +10,7 @@ type Props = {
   busy: boolean;
 };
 
-/** 미리보기와 저장은 같은 타임라인을 사용한다. 미리보기에서만 해상도와 갱신 빈도를 낮춘다. */
+/** 미리보기와 저장은 같은 타임라인을 사용한다. 미리보기는 작은 캔버스에서 최대 60fps로 재생한다. */
 export default function TravelVideoPlayer({ draft, images, duration, busy }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const time = useRef(0);
@@ -26,13 +26,17 @@ export default function TravelVideoPlayer({ draft, images, duration, busy }: Pro
   useEffect(() => {
     const ctx = canvas.current?.getContext("2d");
     if (!ctx || busy || hidden) return;
+    time.current = Math.min(time.current, duration);
     const start = performance.now() - time.current * 1000;
     let frame = 0;
-    let last = -Infinity;
+    let lastFrame = -1;
     function tick(now: number) {
-      if (now - last >= 48 && ctx) {
-        last = now;
-        if (active) time.current = ((now - start) / 1000) % duration;
+      // 프레임 간격을 누적하지 않아 늦어진 프레임은 건너뛰고 재생 시간은 유지한다.
+      const elapsed = Math.max(0, now - start);
+      const frameIndex = Math.floor((elapsed * 60) / 1000);
+      if (frameIndex !== lastFrame && ctx) {
+        lastFrame = frameIndex;
+        if (active) time.current = (elapsed / 1000) % duration;
         drawTravelVideo(ctx, draft, images, time.current, duration);
         setPosition(Math.floor(time.current * 10) / 10);
       }
@@ -81,7 +85,7 @@ export default function TravelVideoPlayer({ draft, images, duration, busy }: Pro
           onChange={(e) => seek(+e.target.value)}
         />
         <span className="w-20 text-right text-xs tabular-nums">
-          0:{String(Math.floor(position)).padStart(2, "0")} / 0:{duration}
+          0:{String(Math.floor(position)).padStart(2, "0")} / 0:{String(duration).padStart(2, "0")}
         </span>
       </div>
     </>

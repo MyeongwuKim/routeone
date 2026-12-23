@@ -387,7 +387,7 @@ function MyRouteHistoryPage() {
             aria-label={english ? "Compact photos" : "사진 축소"}
             aria-pressed={compact}
             onClick={() => setCompact(value => !value)}
-            className="ml-auto -mr-2 flex size-11 shrink-0 items-center justify-center rounded-full text-xl hover:bg-brand-100/60 dark:hover:bg-brand-400/10"
+            className="ml-auto flex size-11 shrink-0 items-center justify-center rounded-full text-xl hover:bg-brand-100/60 dark:hover:bg-brand-400/10"
           >
             {compact ? <LuImages aria-hidden /> : <LuGalleryVertical aria-hidden />}
           </button>

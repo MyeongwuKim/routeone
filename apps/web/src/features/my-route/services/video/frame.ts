@@ -64,14 +64,6 @@ export class Frame {
       region: photo.region,
       date: photo.date,
     }));
-    if (!photos.length) {
-      const count = d.showPlaces ? Math.min(4, d.stops.length) : 0;
-      for (let i = 0; i < count; i++) {
-        const stop = d.stops[Math.round((i * (d.stops.length - 1)) / Math.max(1, count - 1))];
-        this.shots.push({ name: stop.title, date: stop.date, region: stop.region });
-      }
-      if (!count) this.shots.push({ name: this.title, date: first, region: "" });
-    }
     const n = d.stops.length,
       m = photos.length,
       r = d.tripCount;

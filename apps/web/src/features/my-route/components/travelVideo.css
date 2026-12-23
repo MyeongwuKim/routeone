@@ -47,13 +47,8 @@
   display: flex;
   flex-direction: column;
 }
-.video-sample span {
+.video-sample > span {
   height: clamp(60px, 27dvh - 102px, 134px);
-}
-.video-sample[aria-pressed="true"] span {
-  box-shadow:
-    0 0 0 2px var(--color-paper),
-    0 0 0 4px var(--color-brand-600);
 }
 @media (min-width: 768px), (orientation: landscape) {
   .video-layout {
@@ -62,7 +57,7 @@
     width: min(100%, 1100px);
     margin-inline: auto;
   }
-  .video-sample span {
+  .video-sample > span {
     height: min(40dvh, 184px);
   }
 }

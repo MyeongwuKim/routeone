@@ -90,16 +90,13 @@ export function numbers(f: Frame, t: number) {
   );
 }
 
-/** 체류 시간이 있는 경우에만 최장 방문을 강조한다. 일치하는 사진이 없으면 풍경을 그린다. */
+/** 체류 시간이 있는 경우에만 최장 방문을 강조한다. 방문 사진이 없으면 글자로만 보여 준다. */
 export function highlight(f: Frame, t: number) {
   const { d, c } = f;
   const place = (d.showStats && f.longest) || d.stops[0];
-  const shot = f.shotFor(place) ?? {
-    name: place.title,
-    date: place.date,
-    region: place.region,
-  };
-  f.picture(shot, 0, 0, 540, 960, 1 + 0.095 * t);
+  const shot = f.shotFor(place);
+  if (shot) f.picture(shot, 0, 0, 540, 960, 1 + 0.095 * t);
+  else f.rect(0, 0, 540, 960, ink);
   const g = c.createLinearGradient(0, 0, 0, 960);
   g.addColorStop(0, "#052b3710");
   g.addColorStop(0.58, "#02242198");

@@ -13,6 +13,7 @@ export type TravelVideoPhoto = {
   id: string;
   /** 방문에 연결된 사진은 교체 후에도 원래 방문 기록의 ID를 유지한다. */
   stopId?: string;
+  representative?: boolean;
   src: string;
   label: string;
   date: string;
@@ -27,6 +28,7 @@ export type TravelVideoDraft = {
   /** 편집에서 선택한 최대 여덟 장과 다시 선택할 수 있는 전체 인증 사진 후보. */
   photos: TravelVideoPhoto[];
   candidates: TravelVideoPhoto[];
+  placePhotos: TravelVideoPhoto[];
   stops: {
     id: string;
     title: string;
@@ -101,6 +103,7 @@ export function createTravelVideoDraft(routes: MyRoute[], scope: TravelVideoScop
 
   const stops: TravelVideoDraft["stops"] = [];
   const candidates: TravelVideoPhoto[] = [];
+  const placePhotos: TravelVideoPhoto[] = [];
   const trips = new Set<string>();
   const seen = new Set<string>();
   const tripPhotos = new Set<string>();
@@ -123,6 +126,10 @@ export function createTravelVideoDraft(routes: MyRoute[], scope: TravelVideoScop
         ? actualStayMinutes : null;
       stops.push({ id, title, lat, lng, date, region, routeId: route.id, stayMinutes });
       const src = verificationPhotoUrl?.trim();
+      const cover = place.imageUrl?.trim().replace(/^http:\/\/tong\.visitkorea\.or\.kr\//i, "https://tong.visitkorea.or.kr/");
+      if (!src && cover) {
+        placePhotos.push({ id: "place:" + id, stopId: id, src: cover, label: title, date, region, representative: true });
+      }
       if (!src || seen.has(src)) continue;
       seen.add(src);
       const photo = { id, stopId: id, src, label: title, date, region };
@@ -154,8 +161,29 @@ export function createTravelVideoDraft(routes: MyRoute[], scope: TravelVideoScop
   }
 
   return {
-    style: "magazine", title, caption: "", subtitle, candidates,
+    style: "magazine", title, caption: "", subtitle, candidates, placePhotos,
     photos: recommendPhotos(candidates, [firstByTrip, firstByDay, otherPhotos]),
     stops, tripCount, scope: scope.type, showMap: true, showPlaces: true, showStats: true, english,
   };
+}
+
+/** 사용자가 고른 사진과 인증 사진을 그대로 두고 남은 칸에만 대표 사진을 넣는다. */
+export function togglePlacePhotos(draft: TravelVideoDraft) {
+  const photos = draft.photos.filter((photo) => !photo.representative);
+  if (photos.length !== draft.photos.length) return photos;
+  const used = new Set(photos.map((photo) => photo.src));
+  const linked = new Set(photos.map((photo) => photo.stopId));
+  for (const photo of draft.placePhotos) {
+    if (photos.length >= 8) break;
+    if (linked.has(photo.stopId) || used.has(photo.src)) continue;
+    photos.push(photo);
+    used.add(photo.src);
+  }
+  return photos;
+}
+
+/** 사진이 적을 때는 결산도 짧게 편집하고 네 장부터 기존 재생 시간을 유지한다. */
+export function travelVideoDuration(scope: TravelVideoDraft["scope"], count: number) {
+  if (count < 4) return 8 + 2 * count;
+  return scope === "year" ? 25 : scope === "month" ? 20 : 15;
 }

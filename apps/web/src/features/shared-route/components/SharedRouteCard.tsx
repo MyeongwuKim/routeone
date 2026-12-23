@@ -95,7 +95,7 @@ const SharedRouteCard = memo(function SharedRouteCard({
           {onOpen ? (
             <button
               type="button"
-              className="block w-full truncate text-left after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2"
+              className="block w-full truncate text-left after:absolute after:inset-0 after:rounded-xl"
               onClick={() => onOpen(route)}
             >
               {title}

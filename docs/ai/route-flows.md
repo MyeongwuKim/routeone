@@ -62,7 +62,7 @@
 - `MyRouteHistoryPage.tsx`의 추억 만들기에서 여행 영상을 선택한다. `TravelMemoryDialog.tsx`는 목록에서는 여행 전체, 일차 상세에서는 현재 DAY로 연다. 상단 여행 결산에서는 연도나 월을 고른다.
 - `services/travelVideoHistory.ts`는 여행 상세의 소유자를 확인한다. 결산은 서버 계정과 현재 사용자가 일치할 때 기록을 마지막 페이지까지 읽는다. `models/travelVideo.ts`는 방문이 있는 완료 일차를 날짜별로 선별한다. 월을 걸친 여행은 해당 월의 일차만 담는다. 계정이 바뀌면 진행 중인 조회 결과를 버리고 편집기를 닫는다.
 - `TravelVideoEditor.tsx`는 여행 전체와 각 DAY의 임시 편집본을 따로 유지한다. 최대 8장의 사진을 골라 순서를 바꾸거나 앨범 사진으로 교체한다. 사진을 따로 올리거나 방문 기록을 수정하지 않는다. 제목·한 줄 기록, 지도·방문 장소·통계 표시를 조절할 수 있다.
-- `services/travelVideoRenderer.ts`와 `services/video/`가 Magazine, Cinematic, Film Diary의 미리보기와 저장 영상을 그린다. 지도는 최대 여섯 곳을 이은 방문 순서이며 강원 경계는 근사치다. 여행과 DAY는 15초, 월간은 20초, 연간은 25초로 만든다.
+- `services/travelVideoRenderer.ts`와 `services/video/`가 Magazine, Cinematic, Film Diary의 미리보기와 저장 영상을 그린다. 지도는 최대 여섯 곳을 이은 방문 순서이며 강원 경계는 근사치다. 강원 근거리 일정은 시군 경계와 핀을 함께 확대한다. 인증 사진이 없는 방문에는 사용자가 선택하면 장소 대표 사진을 추가하고, 읽지 못한 대표 사진은 생략한다. 사진이 없으면 날짜와 지도, 방문 기록을 중심으로 8초 동안 보여 준다. 1~3장은 각각 10·12·14초다. 4장부터 여행과 DAY는 15초, 월간은 20초, 연간은 25초다. 미리보기는 최대 60fps, 저장은 30fps를 목표로 한다.
 - `useTravelVideoOutput.ts`와 `services/travelVideoExport.ts`는 기기에서 무음 영상을 만든다. WebCodecs H.264는 1080×1920, 720×1280 순으로 시도하고 지원 환경에서는 MediaRecorder를 이용한다. 일반 웹은 WebM도 허용한다. 생성과 저장·공유를 구분하며 편집을 재개하면 이전 출력 파일은 비운다. 앱 전송은 [WebView 브리지](account-platform-flows.md)를 참조한다.
 - `apps/web/tests/travelVideo*.test.mjs`에서 기간 경계, 세션, 사진 연결, 장면 표시, 인코딩 취소를 검증한다. `tests/fixtures/travelVideoFlow.mjs`는 Playwright의 격리된 Chromium에서 `travelCardEditor.html`의 테스트 기록으로 DAY 전환, 편집, 취소·재시도, MP4 재생과 결산을 검사한다. 운영 계정을 사용하지 않는다.
 

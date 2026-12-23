@@ -5,6 +5,7 @@ import { LuChevronLeft, LuDownload, LuShare2, LuX } from "react-icons/lu";
 import type { MyRoute } from "../types";
 import {
   createTravelVideoDraft,
+  travelVideoDuration,
   getTravelVideoDays,
   type TravelVideoDraft,
   type TravelVideoScope,
@@ -48,7 +49,13 @@ export default function TravelVideoEditor({ routes, scope, english, onClose, onB
   const draft = edits.get(key) ?? initial;
   const [picking, setPicking] = useState(false);
   const assets = useTravelVideoAssets(draft?.photos ?? emptyPhotos);
-  const duration = scope.type === "year" ? 25 : scope.type === "month" ? 20 : 15;
+  // 로드할 수 없는 대표 사진은 편집과 저장에서 같이 제외한다. 개인 사진은 재시도를 제공한다.
+  const playable = useMemo(() => {
+    if (!draft || !assets.images) return draft;
+    const photos = draft.photos.filter((p) => !p.representative || assets.images?.has(p.id));
+    return photos.length === draft.photos.length ? draft : { ...draft, photos };
+  }, [draft, assets.images]);
+  const duration = travelVideoDuration(current.type, playable?.photos.length ?? 0);
   const pending = useRef(onBack);
   const { dialog, confirm } = useCardEditorDialog(() => leave(onBack));
   const title = english ? "Travel video" : "여행 영상";
@@ -115,17 +122,17 @@ export default function TravelVideoEditor({ routes, scope, english, onClose, onB
             ))}
           </div>
         )}
-        {draft ? (
+        {playable ? (
           <VideoSession
             key={key}
-            draft={draft}
+            draft={playable}
             duration={duration}
             images={images}
             retry={assets.retry}
             picking={picking}
             setPicking={setPicking}
             setBusy={setBusy}
-            edit={(changes) => setEdits((prev) => new Map(prev).set(key, { ...draft, ...changes }))}
+            edit={(changes) => setEdits((prev) => new Map(prev).set(key, { ...playable, ...changes }))}
           />
         ) : (
           <p role="alert" className="m-auto">

@@ -15,6 +15,7 @@ import AppErrorBoundary from "./components/AppErrorBoundary";
 import { isGraphQLRequestError } from "./lib/graphqlClient";
 import { startLocalizedApp } from "./lib/startLocalizedApp";
 import { installHistoryNavigationGuard } from "./lib/historyNavigationGuard";
+import { installFocusIndicator } from "./lib/focusIndicator";
 import "./index.css";
 
 const queryClient = new QueryClient({
@@ -60,5 +61,6 @@ function renderApp() {
 }
 
 preventMediaAndLinkDrag();
+installFocusIndicator();
 installHistoryNavigationGuard();
 void startLocalizedApp(renderApp);

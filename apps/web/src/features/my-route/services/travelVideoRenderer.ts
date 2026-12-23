@@ -2,10 +2,42 @@ import type { TravelVideoDraft } from "../models/travelVideo";
 import { atlas, mapPoints } from "./video/atlas";
 import { chapter, credits, opening } from "./video/cinematic";
 import { album, cover, filmFrame, grain, leak } from "./video/diary";
-import { Frame, clamp, ease } from "./video/frame";
+import { Frame, clamp, ease, cream, ink, film, stock, gold, serial } from "./video/frame";
 import { ending, highlight, intro, numbers } from "./video/magazine";
 
 type Scene = { weight: number; draw: (progress: number) => void; reveal?: boolean };
+
+/** 사진이 없을 때는 빈 액자 대신 날짜와 방문 순서를 보여 준다. */
+function journal(f: Frame, t: number, page: "cover" | "visits" | "end") {
+  const { d } = f;
+  const diary = d.style === "diary";
+  const dark = d.style === "cinematic";
+  const fg = diary ? film : cream;
+  const accent = diary ? ink : gold;
+  f.rect(0, 0, 540, 960, diary ? stock : dark ? "#0a191b" : ink);
+  if (page === "visits") {
+    const count = Math.min(5, d.stops.length);
+    for (let i = 0; i < count; i++) {
+      const index = Math.round(i * (d.stops.length - 1) / Math.max(1, count - 1));
+      const y = 494 + (i - (count - 1) / 2) * 99;
+      f.rise((t - i * 0.12) / 0.24, () => {
+        f.text(serial(index), 46, y, 22, accent, 62, "mono", "left");
+        f.text(d.stops[index].title, 116, y, 36, fg, 385, "700", "left");
+      });
+    }
+    return;
+  }
+  const end = page === "end";
+  const minutes = d.stops.reduce((total, stop) => total + (stop.stayMinutes ?? 0), 0);
+  const stats = d.english
+    ? [d.stops.length + (d.stops.length === 1 ? " stop" : " stops"), minutes && minutes + " min"]
+    : ["방문 " + d.stops.length + "곳", minutes && "체류 " + minutes + "분"];
+  f.rise(t / 0.28, () => f.text(end ? f.range : f.stamp, 270, 380, 26, accent, 452, "mono"));
+  f.rise((t - 0.1) / 0.3, () => f.text(end && d.caption.trim() ? d.caption : f.title,
+    270, 490, 52, fg, 452, dark ? "italic" : "700"));
+  f.rise((t - 0.2) / 0.3, () => f.text(end ? (d.showStats ? stats.filter(Boolean).join("   ·   ") : "")
+    : f.coverStats || f.range, 270, 574, 24, accent));
+}
 
 /** 시안의 초 단위를 비중으로 사용한다. 숨긴 장면과 좌표가 없는 지도는 시간 배분에서 제외한다. */
 function storyboard(f: Frame) {
@@ -13,7 +45,12 @@ function storyboard(f: Frame) {
   const scenes: Scene[] = [];
   const add = (weight: number, draw: Scene["draw"]) => scenes.push({ weight, draw });
   const map = d.showMap ? mapPoints(d.stops) : null;
-  if (d.style === "magazine") {
+  if (!shots.length) {
+    add(2, (t) => journal(f, t, "cover"));
+    if (map?.points.length) add(3.3, (t) => atlas(f, t, map));
+    if (d.showPlaces && d.stops.length) add(2.1, (t) => journal(f, t, "visits"));
+    add(2, (t) => journal(f, t, "end"));
+  } else if (d.style === "magazine") {
     add(3.35, (t) => intro(f, t));
     if (d.showStats) add(3.1, (t) => numbers(f, t));
     if (map?.points.length)
@@ -44,9 +81,12 @@ function storyboard(f: Frame) {
   return scenes;
 }
 
+// 캔버스별로 현재 편집본 한 건만 유지한다. 프레임마다 방문 기록과 지도 좌표를 다시 계산하지 않는다.
+const timelines = new WeakMap<CanvasRenderingContext2D, { frame: Frame; scenes: Scene[]; total: number }>();
+
 /**
  * 여행 기록의 미리보기와 MP4에 같은 프레임을 그린다. 이전 프레임에 의존하지 않으므로
- * 15초와 25초 모두 임의 시점에서 재생하거나 탐색할 수 있다.
+ * 사진 수와 길이가 달라도 임의 시점에서 재생하거나 탐색할 수 있다.
  */
 export function drawTravelVideo(
   ctx: CanvasRenderingContext2D,
@@ -55,9 +95,14 @@ export function drawTravelVideo(
   seconds: number,
   duration: number,
 ): void {
-  const f = new Frame(ctx, draft, images);
-  const scenes = storyboard(f);
-  const total = scenes.reduce((sum, s) => sum + s.weight, 0);
+  let timeline = timelines.get(ctx);
+  if (!timeline || timeline.frame.d !== draft || timeline.frame.images !== images) {
+    const frame = new Frame(ctx, draft, images);
+    const scenes = storyboard(frame);
+    timeline = { frame, scenes, total: scenes.reduce((sum, s) => sum + s.weight, 0) };
+    timelines.set(ctx, timeline);
+  }
+  const { frame: f, scenes, total } = timeline;
   const progressTime = duration > 0 ? clamp(seconds / duration) : 0;
   let elapsed = total * progressTime;
   let index = 0;

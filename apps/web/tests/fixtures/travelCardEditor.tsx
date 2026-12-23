@@ -5,10 +5,13 @@ import { useAuthUserStore, type AuthUser } from "/src/stores/authUserStore";
 import MyRouteHistoryPage from "/src/features/my-route/pages/MyRouteHistoryPage";
 import "/src/index.css";
 import { installHistoryNavigationGuard } from "/src/lib/historyNavigationGuard";
+import { installFocusIndicator } from "/src/lib/focusIndicator";
 
+installFocusIndicator();
 installHistoryNavigationGuard();
 
 // 실제 목록·편집 화면을 사용하며 외부 조회 응답만 테스트 데이터로 바꾼다.
+const placePhotosOnly = new URLSearchParams(location.search).has("placePhotosOnly");
 const colors = ["#397b9b", "#b76838", "#578651", "#c8a25a"];
 function photo(index: number) {
   if (new URLSearchParams(location.search).has("testPhotos")) return `routeone-test://travel-card/photo-${index}`;
@@ -29,11 +32,11 @@ const days = [1, 2].map(dayIndex => ({
     id: `stop-${dayIndex}-${index}`, routeId: runId, dayId: `day-${dayIndex}`, order: index + 1,
     stayMinutes: 30, travelMinutesFromPrevious: 10, memo: null,
     visitStatus: "VISITED", visitedAt: "2026-09-07T01:00:00Z", verificationStatus: "GPS_PHOTO",
-    verifiedAt: "2026-09-07T01:00:00Z", verificationPhotoUrl: photo((dayIndex - 1) * 2 + index),
+    verifiedAt: "2026-09-07T01:00:00Z", verificationPhotoUrl: placePhotosOnly ? null : photo((dayIndex - 1) * 2 + index),
     verificationPhotoImageId: `image-${dayIndex}-${index}`, verificationPhotoPublicationConsent: false,
     checkedInAt: null, checkedOutAt: null, actualStayMinutes: null,
     place: { provider: "CUSTOM", title: ["바다 산책", "오후의 카페", "작은 공원", "해변의 노을"][(dayIndex - 1) * 2 + index],
-      address: "테스트 여행지", lat: 37, lng: 128, categoryLabel: "여행지", imageUrl: null },
+      address: "테스트 여행지", lat: 37, lng: 128, categoryLabel: "여행지", imageUrl: placePhotosOnly && index === 0 ? photo(dayIndex) : null },
   })),
 }));
 const route = { id: runId, owner: { id: "travel-card-test-owner" }, isMine: true, countryCode: "KR", status: "COMPLETED", visibility: "PRIVATE", tripDays: 2,

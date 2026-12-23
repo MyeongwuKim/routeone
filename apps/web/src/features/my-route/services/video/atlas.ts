@@ -1,7 +1,10 @@
 import { districts } from "./districts";
 import { Frame, ease, mix, ink, cream, film, stock, red, white, shortDate, type Stop } from "./frame";
 
-/** 강원 시안의 평면에 맞춘 근사 투영이다. 다른 지역 또는 근거리 일정은 방문 좌표의 범위에 맞춰 확대한다. */
+const projectX = (lng: number) => 45 + (lng - 127.09) * 197;
+const projectY = (lat: number) => 276 + (38.62 - lat) * 245;
+
+/** 강원 시안의 평면에 맞춘 근사 투영이다. 강원 안의 짧은 동선도 시군 경계와 같은 좌표계를 쓴다. */
 export function mapPoints(stops: Stop[]) {
   const valid = stops.filter(
     (s) =>
@@ -21,12 +24,17 @@ export function mapPoints(stops: Stop[]) {
     south = Math.min(south, s.lat);
     north = Math.max(north, s.lat);
   }
+  const local = Math.max(east - west, north - south) <= 0.12;
   const regional =
+    valid.length > 0 &&
     west >= 127.08 &&
     east <= 129.39 &&
     north <= 38.64 &&
     south >= 37 &&
-    Math.max(east - west, north - south) > 0.12;
+    (!local || valid.every((s) =>
+      Object.hasOwn(districts, s.region) ||
+      Object.values(districts).some((p) => contains(p, projectX(s.lng), projectY(s.lat))),
+    ));
   const ratio = Math.max(0.01, Math.cos(((north + south) * Math.PI) / 360));
   const scale = Math.min(356 / Math.max(0.001, (east - west) * ratio), 354 / Math.max(0.001, north - south));
   const points = [];
@@ -35,12 +43,12 @@ export function mapPoints(stops: Stop[]) {
   for (let i = 0; i < count; i++) {
     const stop = valid[Math.round((i * (valid.length - 1)) / Math.max(1, count - 1))];
     const x = regional
-      ? 45 + (stop.lng - 127.09) * 197
+      ? projectX(stop.lng)
       : 270 + (stop.lng - (west + east) / 2) * ratio * scale;
-    const y = regional ? 276 + (38.62 - stop.lat) * 245 : 475 - (stop.lat - (north + south) / 2) * scale;
+    const y = regional ? projectY(stop.lat) : 475 - (stop.lat - (north + south) / 2) * scale;
     points.push({ x, y, stop });
   }
-  return { points, regional };
+  return { points, regional, closeUp: regional && local && points.length > 1 };
 }
 
 /** 영문 지역명이나 도 단위 이름도 같은 경계를 칠하도록 수평선과 다각형의 교차 횟수를 센다. */
@@ -72,9 +80,15 @@ export function atlas(f: Frame, t: number, map: ReturnType<typeof mapPoints>) {
   const cx = mix(current.x, next.x, k),
     cy = mix(current.y, next.y, k);
   const pan = ease(t * 4);
-  const zoom = 1 + 0.16 * pan;
-  const X = (x: number) => 270 + (x - 270) * zoom + (270 - cx) * 0.38 * pan;
-  const Y = (y: number) => 475 + (y - 475) * zoom + (475 - cy) * 0.45 * pan;
+  // 먼저 도 전체를 보여 주고 가까운 방문지는 경계와 핀을 함께 확대한다.
+  const focus = map.closeUp ? ease((t - 0.21) / 0.35) * ease((1 - t) / 0.24) : 0;
+  const baseZoom = 1 + 0.16 * pan;
+  const extraZoom = 4 * focus;
+  const zoom = baseZoom + extraZoom;
+  const followX = mix(0.38 * pan, baseZoom, focus) + extraZoom;
+  const followY = mix(0.45 * pan, baseZoom, focus) + extraZoom;
+  const X = (x: number) => 270 + (x - 270) * zoom + (270 - cx) * followX;
+  const Y = (y: number) => 475 + (y - 475) * zoom + (475 - cy) * followY;
   f.layer(() => {
     c.beginPath();
     c.rect(0, 212, 540, 513);

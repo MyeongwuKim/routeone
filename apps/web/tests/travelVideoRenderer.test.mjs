@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 
-let server, drawTravelVideo;
+let server, drawTravelVideo, mapPoints;
 before(async () => {
   server = await createServer({
     configFile: false,
@@ -12,6 +12,7 @@ before(async () => {
     server: { middlewareMode: true, hmr: false, ws: false },
     optimizeDeps: { noDiscovery: true, include: [] },
   });
+  ({ mapPoints } = await server.ssrLoadModule("/src/features/my-route/services/video/atlas.ts"));
   ({ drawTravelVideo } = await server.ssrLoadModule(
     "/src/features/my-route/services/travelVideoRenderer.ts",
   ));
@@ -250,4 +251,29 @@ test("매거진 엔딩 카드로 전환할 때 한 줄 기록을 동시에 두 �
     assert.ok(texts.filter((s) => s === d.caption).length <= 1);
   }
   assert.ok(render(d, 25).texts.includes(d.caption));
+});
+
+test("강릉 근거리 동선은 시군 지도에서 확대하고 단일 핀과 타 지역은 구분한다", () => {
+  const a = { ...second, lat: 37.7796, lng: 128.8785 };
+  const b = { ...second, lat: 37.8056, lng: 128.9098 };
+  const local = mapPoints([a, b]);
+  assert.ok(local.regional && local.closeUp);
+  assert.deepEqual(local.points[0], mapPoints([a]).points[0]);
+  assert.equal(mapPoints([a]).closeUp, false);
+  assert.equal(mapPoints([first, second]).closeUp, false);
+  assert.equal(mapPoints([{ ...a, region: "서울", lng: 126.98 }]).regional, false);
+  assert.equal(mapPoints([]).regional, false);
+});
+
+test("사진 없는 영상도 한영 세 스타일에서 지도, 장소, 체류 시간과 한 줄 기록을 그린다", () => {
+  for (const style of styles) for (const english of [false, true]) {
+    const d = draft(style, { english, photos: [], caption: "Next time" });
+    const frames = Array.from({ length: 81 }, (_, i) => render(d, i / 10, 8));
+    const texts = frames.flatMap(frame => frame.texts);
+    assert.ok(texts.includes(english ? "On the map" : "여행의 발자취"));
+    assert.ok(texts.includes(first.title) && texts.includes(second.title));
+    assert.ok(texts.some(s => s.includes(english ? "153 min" : "체류 153분")));
+    assert.ok(texts.includes("Next time"));
+    assert.deepEqual(frames.flatMap(frame => frame.ids), []);
+  }
 });

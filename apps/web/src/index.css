@@ -108,8 +108,18 @@ body {
   overscroll-behavior: none;
 }
 
+/* 버튼의 선택 상태는 배경과 글자색으로 표시한다. 입력 필드와 키보드 포커스는 유지한다. */
+:is(button, [role="button"], a[class*="rounded"]) {
+  -webkit-tap-highlight-color: transparent;
+  border-color: transparent;
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-inset-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+}
+
 /* 클릭으로 남은 포커스는 숨기고 키보드 탐색과 입력 필드의 표시는 유지한다. */
-:where(button, a, [role="button"]):focus:not(:focus-visible) {
+:where(button, a, [role="button"]):focus:not(:focus-visible),
+html[data-pointer-focus] :is(button, a, [role="button"], [tabindex]):focus:not(input, textarea, select, [contenteditable]) {
   outline: none;
 }
 

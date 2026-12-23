@@ -199,3 +199,26 @@ test("다른 탭에서 세션이 바뀌고 같은 토큰으로 돌아와도 이�
   });
   await assert.rejects(loadHistory({ type: "day", route: trip(), dayIndex: 1 }, signal()), { name: "AbortError" });
 });
+
+test("대표 사진은 기본 제외하고 인증 사진이 없는 방문에만 추가한다", () => {
+  const route = trip();
+  const [b, a] = route.days[0].stops;
+  b.verificationPhotoUrl = null;
+  b.place.imageUrl = "http://tong.visitkorea.or.kr/example.jpg";
+  a.place.imageUrl = "https://example.org/a.jpg";
+  const draft = video.createTravelVideoDraft([route], { type: "trip", route }, false);
+  assert.deepEqual(draft.photos.map(p => p.id), ["dec", "a"]);
+  assert.deepEqual(draft.placePhotos.map(p => p.stopId), ["b"]);
+  const photos = video.togglePlacePhotos(draft);
+  assert.equal(photos[2].src, "https://tong.visitkorea.or.kr/example.jpg");
+  assert.deepEqual(video.togglePlacePhotos({ ...draft, photos }), draft.photos);
+  const replacement = { ...photos[2], id: "album", representative: false, src: "album" };
+  assert.deepEqual(video.togglePlacePhotos({ ...draft, photos: [replacement] }), [replacement]);
+  assert.equal(video.togglePlacePhotos({ ...draft, photos: Array(8).fill(replacement) }).length, 8);
+});
+
+test("사진이 없을 때 8초부터 시작하고 네 장부터 기간별 길이를 유지한다", () => {
+  for (const [scope, max] of Object.entries({ trip: 15, day: 15, month: 20, year: 25 })) {
+    assert.deepEqual([0, 1, 2, 3, 4, 8].map(n => video.travelVideoDuration(scope, n)), [8, 10, 12, 14, max, max]);
+  }
+});

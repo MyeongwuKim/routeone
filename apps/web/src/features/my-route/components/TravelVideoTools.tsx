@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import SettingsSwitch from "@/components/settings/SettingsSwitch";
-import type { TravelVideoDraft, TravelVideoStyle } from "../models/travelVideo";
+import { togglePlacePhotos, type TravelVideoDraft, type TravelVideoStyle } from "../models/travelVideo";
 import { drawTravelVideo } from "../services/travelVideoRenderer";
+import CardSelectionCheck from "./CardSelectionCheck";
 import TravelVideoPhotos from "./TravelVideoPhotos";
 
 const styles = { magazine: "Magazine", cinematic: "Cinematic", diary: "Film Diary" };
@@ -30,6 +31,7 @@ function StyleSample({ draft, style, images }: Pick<Props, "draft" | "images"> &
 
 export default function TravelVideoTools({ draft, edit, images, picking, setPicking, busy }: Props) {
   const { english } = draft;
+  const filled = draft.photos.some((photo) => photo.representative);
   const [tab, setTab] = useState<(typeof tabs)[number]>("style");
   const labels = english ? ["Style", "Photos", "Text", "Scenes"] : ["스타일", "사진", "문구", "장면"];
   const switches = [
@@ -68,8 +70,9 @@ export default function TravelVideoTools({ draft, edit, images, picking, setPick
                   if (draft.style !== style) edit({ style });
                 }}
               >
-                <span className="mb-2 block overflow-hidden rounded-xl bg-brand-50 dark:bg-white/10">
+                <span className="relative mb-2 block overflow-hidden rounded-xl bg-brand-50 dark:bg-white/10">
                   <StyleSample draft={draft} style={style} images={images} />
+                  {draft.style === style && <CardSelectionCheck />}
                 </span>
                 {styles[style]}
               </button>
@@ -77,12 +80,26 @@ export default function TravelVideoTools({ draft, edit, images, picking, setPick
           </div>
         )}
         {tab === "photo" && (
-          <TravelVideoPhotos
-            draft={draft}
-            picking={picking}
-            setPicking={setPicking}
-            change={(photos) => edit({ photos })}
-          />
+          <>
+            {draft.placePhotos.length > 0 && (filled || togglePlacePhotos(draft).length > draft.photos.length) && (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={filled}
+                className="flex min-h-12 w-full items-center justify-between text-sm font-bold"
+                onClick={() => edit({ photos: togglePlacePhotos(draft) })}
+              >
+                {english ? "Fill gaps with place photos" : "장소 대표 사진으로 채우기"}
+                <SettingsSwitch checked={filled} />
+              </button>
+            )}
+            <TravelVideoPhotos
+              draft={draft}
+              picking={picking}
+              setPicking={setPicking}
+              change={(photos) => edit({ photos })}
+            />
+          </>
         )}
         {tab === "text" &&
           (["title", "caption"] as const).map((key) => (
