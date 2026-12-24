@@ -120,7 +120,7 @@ async (page) => {
         return create.call(this);
       };
     });
-    await p.getByRole("button", { name: /느린 오후/ }).click();
+    await p.getByRole("button", { name: /피아노/ }).click();
     await button("음악 적용").waitFor();
     check(await button("일시 정지").isVisible(), "곡 선택 후 영상과 함께 재생");
     await p.waitForFunction(() => window.previewContext?.state === "running");
@@ -158,12 +158,13 @@ async (page) => {
     check(await button("일시 정지").isVisible(), "잠금 해제 후 음악과 영상 자동 재개");
     await p.getByRole("slider", { name: /음량/ }).fill("55");
     await p.getByRole("slider", { name: /시작점/ }).fill("2");
+    await p.getByText("사용 구간 2초 ~ 17초", { exact: true }).waitFor();
     await tap("음악 적용");
-    await p.getByRole("button", { name: /바다를 따라서/ }).click();
+    await p.getByRole("button", { name: /보사노바/ }).click();
     await button("음악 적용").waitFor();
     await tap("문구");
     await tap("음악");
-    check((await p.getByRole("button", { name: /느린 오후/ }).getAttribute("aria-pressed")) === "true", "탭 이탈 시 적용곡 복원");
+    check((await p.getByRole("button", { name: /피아노/ }).getAttribute("aria-pressed")) === "true", "탭 이탈 시 적용곡 복원");
     check((await p.getByRole("slider", { name: /음량/ }).inputValue()) === "55", "적용한 음량 유지");
     check((await p.getByRole("slider", { name: /시작점/ }).inputValue()) === "2", "적용한 시작점 유지");
     await tap("영상 만들기");

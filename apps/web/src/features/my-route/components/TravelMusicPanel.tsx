@@ -30,12 +30,12 @@ async function localDuration(file: File) {
 }
 
 const tracks = [
-  ["departure", "설레는 출발", "First Steps"],
-  ["coast", "바다를 따라서", "Coastline"],
-  ["funky", "재즈 하우스", "Jazz House"],
-  ["afternoon", "느린 오후", "Slow Afternoon"],
-  ["moments", "우리의 순간", "Our Moments"],
-  ["again", "다시 떠나는 날", "On the Road Again"],
+  ["departure", "하우스", "House"],
+  ["coast", "보사노바", "Bossa Nova"],
+  ["funky", "펑키", "Funk"],
+  ["afternoon", "피아노", "Piano"],
+  ["moments", "몽환적", "Dreamy"],
+  ["again", "재즈힙합", "Jazz Hop"],
 ] as const;
 const recommended = { replay: "again", magazine: "departure", cinematic: "moments", diary: "afternoon" };
 
@@ -108,8 +108,13 @@ export default function TravelMusicPanel({ draft, duration, audio, audition, pla
   const input = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState("");
   const [error, setError] = useState("");
-  const max = music ? Math.max(0, Math.floor((music.buffer.duration - duration) * 10) / 10) : 0;
+  const length = music?.buffer.duration ?? 0;
+  const max = Math.max(0, Math.floor((length - duration) * 10) / 10);
   const start = Math.min(max, music?.start ?? 0);
+  const seconds = (value: number) => Number(value.toFixed(1)) + (en ? "s" : "초");
+  const range = length < duration
+    ? (en ? `Loop to fill ${seconds(duration)}` : `${seconds(duration)} 영상에 맞춰 반복`)
+    : (en ? `Clip ${seconds(start)}–${seconds(start + duration)}` : `사용 구간 ${seconds(start)} ~ ${seconds(start + duration)}`);
   const pick =
     "flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-brand-100 px-3 text-sm font-semibold aria-pressed:border-brand-700 aria-pressed:bg-brand-50 aria-pressed:text-brand-900 dark:border-slate-700 dark:aria-pressed:bg-brand-100";
 
@@ -240,6 +245,7 @@ export default function TravelMusicPanel({ draft, duration, audio, audition, pla
               step="0.1"
               value={start}
               disabled={!max}
+              aria-valuetext={range}
               onChange={(e) => audition({ ...music, start: +e.target.value })}
             />
             <span className="w-14 text-right tabular-nums">
@@ -250,15 +256,19 @@ export default function TravelMusicPanel({ draft, duration, audio, audition, pla
         </>
       )}
       {error && <p role="alert" className="text-sm text-rose-600 dark:text-rose-300">{error}</p>}
-      <p className="text-xs text-slate-500 dark:text-slate-300">
-        {music?.id === "local" ? (
-          <span className="block truncate">{music.name}</span>
-        ) : music ? (
-          en ? "Short tracks repeat. Music fades out in the last second." : "짧은 곡은 반복하고 마지막 1초는 소리가 서서히 줄어들어요."
+      <div className="text-xs text-slate-500 dark:text-slate-300">
+        {music ? (
+          <>
+            <p className="flex flex-wrap justify-between gap-x-2 tabular-nums">
+              <span>{range}</span>
+              <span>{en ? "Track" : "곡 길이"} {seconds(length)}</span>
+            </p>
+            {music.id === "local" && <p className="truncate">{music.name}</p>}
+          </>
         ) : (
           en ? "Tap a track to preview or import audio (5 min, 20 MB max)." : "곡을 눌러 미리 들어보세요. 내 음악은 5분, 20MB까지 가능해요."
         )}
-      </p>
+      </div>
     </fieldset>
   );
 }

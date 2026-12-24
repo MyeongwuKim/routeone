@@ -69,16 +69,16 @@
 
 ### 여행 영상 내장 음원
 
-2026년 12월 24일 Free Music Archive의 각 곡 페이지에서 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)과 AI 생성 여부가 No로 표시된 것을 확인했다. 아래 시작점부터 30초를 잘라 평균 음량을 약 -21.7 LUFS로 맞추고 양 끝을 페이드 처리했다. 앱에서 표시하는 시작점 0초는 편집본의 시작이다.
+2026년 12월 24일 Free Music Archive의 각 곡 페이지에서 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)과 AI 생성 여부가 No로 표시된 것을 확인했다. 아래 시작점부터 60초를 잘라 평균 음량을 약 -21.7 LUFS로 맞추고 양 끝을 페이드 처리했다. 앱의 내장곡 선택 버튼은 장르나 분위기를 표시한다. 시작점 0초는 편집본의 시작이다. 디코딩한 곡 길이와 영상에 쓰는 구간을 함께 표시하고, 영상보다 짧으면 반복을 안내한다.
 
 | 앱 표시명 | 파일 | 아티스트 | 원곡 | 원본 시작점 |
 | --- | --- | --- | --- | --- |
-| 설레는 출발 | departure.m4a | HoliznaCC0 | [Drama](https://freemusicarchive.org/music/holiznacc0/power-pop/drama/) | 8.26초 |
-| 바다를 따라서 | coast.m4a | Lao Ban | [ウニInst](https://freemusicarchive.org/music/lao-ban/single/inst/) | 10.26초 |
-| 우리의 순간 | moments.m4a | HoliznaCC0 | [Internal Panic](https://freemusicarchive.org/music/holiznacc0/waves-of-nostalgia-2/internal-panic/) | 16.52초 |
-| 재즈 하우스 | funky.m4a | HoliznaCC0 | [Make Funk](https://freemusicarchive.org/music/holiznacc0/bassic/make-funk/) | 0초 |
-| 느린 오후 | afternoon.m4a | HoliznaCC0 | [Drifting Piano](https://freemusicarchive.org/music/holiznacc0/background-music/drifting-piano/) | 8.02초 |
-| 다시 떠나는 날 | again.m4a | HoliznaCC0 | [No One Is Perfect](https://freemusicarchive.org/music/holiznacc0/be-happy-with-who-you-are/no-one-is-perfect/) | 10.58초 |
+| 하우스 | departure.m4a | HoliznaCC0 | [Drama](https://freemusicarchive.org/music/holiznacc0/power-pop/drama/) | 8.26초 |
+| 보사노바 | coast.m4a | Lao Ban | [ウニInst](https://freemusicarchive.org/music/lao-ban/single/inst/) | 10.26초 |
+| 몽환적 | moments.m4a | HoliznaCC0 | [Internal Panic](https://freemusicarchive.org/music/holiznacc0/waves-of-nostalgia-2/internal-panic/) | 16.52초 |
+| 펑키 | funky.m4a | HoliznaCC0 | [Make Funk](https://freemusicarchive.org/music/holiznacc0/bassic/make-funk/) | 0초 |
+| 피아노 | afternoon.m4a | HoliznaCC0 | [Drifting Piano](https://freemusicarchive.org/music/holiznacc0/background-music/drifting-piano/) | 8.02초 |
+| 재즈힙합 | again.m4a | HoliznaCC0 | [No One Is Perfect](https://freemusicarchive.org/music/holiznacc0/be-happy-with-who-you-are/no-one-is-perfect/) | 10.58초 |
 
 ## 공유 루트와 찜
 
