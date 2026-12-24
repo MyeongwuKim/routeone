@@ -201,103 +201,25 @@ iOS 앱 아이콘 배지는 알림함의 읽지 않은 알림 총개수와 맞�
 
 ## 문제 해결 기록
 
-<details>
-<summary>휴대폰 잠금을 풀면 여행 영상만 재생되고 음악이 멈추는 문제</summary>
+### 성능 최적화 · 추천 코스가 화면에 나타나기까지
 
-화면이 다시 보일 때 오디오 재개가 거절돼도 영상은 기기 시간에 맞춰 계속 진행했습니다. Chrome에서 첫 재개 요청을 거절하도록 설정하자 5초가 지나도 소리가 돌아오지 않았습니다.
+강원 전체에서 ‘코스 더 보기’를 누르면 목록 응답은 60ms 만에 도착했지만 카드가 나타나기까지 약 6초가 걸렸습니다. 한 페이지의 모든 코스에 대해 방문지를 지도에 표시할 수 있는지 확인한 뒤에야 첫 카드를 그렸기 때문입니다.
 
-[미리보기 플레이어](apps/web/src/features/my-route/components/TravelVideoPlayer.tsx)가 음악이 있는 영상의 재생 위치를 오디오 시간에 맞추도록 변경했습니다. 화면이 보인 뒤 앱이 활성화되는 경우도 처리하고, 오디오 시간이 멈춰 있으면 재개를 다시 시도합니다. 계속 차단되면 영상을 일시 정지해 사용자가 직접 재생할 수 있게 합니다.
+[방문지 검증](apps/web/src/features/home/recommendations/homeRecommendations.ts)을 후보 8개씩 나눠 통과한 코스부터 표시하고, [다음 한 묶음](apps/web/src/features/home/recommendations/useHomeRecommendations.ts)은 미리 준비했습니다. 로컬 Chrome에서 첫 목록이 뜨자마자 눌렀을 때는 **약 0.8~0.9초**, 다음 묶음이 준비된 뒤에는 **약 25ms**가 걸렸습니다.
 
-[Chrome 재현 테스트](apps/web/tests/fixtures/travelVideoFlow.mjs)에서 첫 재개 요청을 거절해도 재시도 후 오디오 출력 신호가 돌아오는 것을 확인했습니다.
+### 알고리즘 설계 · 이동시간과 영업시간을 반영한 일정 조정
 
-</details>
+한 일정에 식당 두 곳이 12시 24분과 13시 42분에 연달아 배치됐습니다. 각 식당에 도착하는 시각을 따로 평가하다 보니 직전 식사를 놓쳤습니다.
 
-<details>
-<summary>Cloud Run에서 관광공사 연결 시간 초과로 추천 코스를 불러오지 못한 문제</summary>
+[일정 생성 단계](apps/web/src/features/route-checkout/utils/routePlanBuilder.ts)에서 식당 사이에 관광지를 넣거나 휴관일을 피해 방문 날짜를 바꾸는 후보를 비교합니다. [차량 경로 재검토](apps/web/src/features/route-checkout/utils/routeDrivingReview.ts)에서는 대안 하나의 변경 구간만 추가 조회합니다. 식사 간격을 조정할 때는 예정 종료 시각을 넘기는 시간이 늘지 않을 때만 순서를 바꿉니다. 강릉·속초 테스트에서는 월요일에 휴관하는 전시관을 화요일로 옮기고 월요일에는 해변을 먼저 방문하도록 배치했습니다.
 
-- **문제:** 개발 API를 배포한 Cloud Run에서 관광공사 원본 목록을 가져오지 못해 추천 코스가 표시되지 않았습니다. 다른 지역을 선택해도 같은 조회 실패가 발생했습니다.
-- **확인한 실패 지점:** 기존 로그에 서비스 키와 요청 URL을 제외한 네트워크 오류 코드를 추가한 뒤, 약 10.5초 후 `UND_ERR_CONNECT_TIMEOUT`이 발생하는 것을 확인했습니다. 당시 설정한 15초 제한에 도달하기 전, 관광공사 서버와 연결을 맺는 단계에서 실패한 것입니다. Cloud Run에 등록한 같은 키로 Cloud Shell에서 조회했을 때는 HTTP 200과 정상 응답 코드 `0000`을 확인했습니다.
-- **Cloud Run의 외부 통신 구조:** Cloud Run은 기본적으로 여러 서버리스 워크로드가 공유하는 동적 IP 풀을 통해 외부 API에 접속합니다. 외부 API가 출발 IP를 기준으로 통신을 제한하면 같은 코드와 키라도 실행 환경에 따라 접속 결과가 달라질 수 있습니다. 이를 근거로 개발 Cloud Run의 외부 통신 경로나 출발 IP에 따른 제한 가능성을 조사했지만, 실제 IP 차단 여부는 확인하지 못했습니다. [Cloud Run 외부 IP 공식 문서](https://docs.cloud.google.com/run/docs/configuring/static-outbound-ip)
-- **조회 실패가 모든 지역에 영향을 준 이유:** 당시에는 서버 프로세스 메모리에만 코스 색인을 저장하고 모든 지역이 하나의 원본 목록에서 만든 색인을 사용했습니다. Cloud Run은 트래픽에 따라 인스턴스를 늘리고 줄일 수 있고, 재배포·재시작으로 교체된 인스턴스에는 이전 메모리 캐시가 없습니다. 기존 인스턴스는 원본 갱신이 실패해도 저장된 목록을 제공할 수 있지만, 새 인스턴스는 최초 원본 조회부터 성공해야 합니다. 이때 원본 요청을 한 번만 시도하던 구조가 일시적인 연결 실패를 전체 지역의 조회 실패로 이어지게 했습니다. [Cloud Run 인스턴스 수명 공식 문서](https://docs.cloud.google.com/run/docs/container-contract#instance-lifecycle)
-- **복구와 보완:** 당시에는 같은 이미지·환경변수로 재배포한 뒤 조회가 복구된 것을 확인했습니다. 이후 일시적인 연결 실패에 대응하도록 실패한 페이지를 최대 3회 시도하고, 시도별 4초·전체 목록 10초로 제한해 웹의 12초 대기 시간 안에 응답하도록 보완했습니다. 인증 응답·인증서 오류는 재시도하지 않습니다. 기존의 갱신 요청 공유와 캐시 유지 구조도 사용해 여러 지역의 동시 조회가 같은 재시도를 기다리고, 갱신에 실패해도 이전 목록이 있으면 계속 제공합니다.
-- **검증:** [원본 조회 테스트](apps/api/tests/tourCourseSource.test.mjs)는 재시도 횟수, 실패한 페이지만 재조회, 제한 시간, 인증·인증서 오류 제외와 키 노출 방지를 다룹니다. [추천 코스 복구 테스트](apps/api/tests/homeTourCourseRecovery.test.mjs)는 첫 연결 시간 초과 후 서울·경기·강원 동시 조회 복구와 캐시 만료 후 갱신 실패 시 기존 목록 유지를 검증합니다. 외부 API 응답은 테스트 대역을 사용합니다.
-- **한계:** 연결 시간 초과가 시작된 정확한 원인은 확정하지 못했습니다. 재배포에 따른 실행 환경·연결 변화와 관광공사 측 일시 장애 중 무엇이 복구에 영향을 줬는지도 구분하지 못했습니다. 현재 보완은 일시적인 실패를 재시도로 복구하는 범위이며, 캐시가 없는 새 인스턴스에서 외부 연결이 계속 실패하면 목록을 제공할 수 없습니다.
+### 데이터 정합성 · 저장 응답이 끊겨도 일정은 한 번만 생성
 
-관련 코드: [관광공사 원본 조회와 재시도](apps/api/src/modules/home-tour-courses/tourCourseSource.ts), [지역별 조회와 캐시 갱신](apps/api/src/modules/home-tour-courses/tourCourseIndex.service.ts)
+서버가 일정을 저장한 직후 응답이 끊기면 사용자는 성공 여부를 모른 채 저장을 다시 누릅니다. 이때 화면을 다시 열면서 이동시간이 자동으로 갱신되면 같은 일정도 다른 요청처럼 보일 수 있습니다.
 
-</details>
+[웹](apps/web/src/features/route-checkout/hooks/useRouteCheckoutSave.ts)은 최초 요청 ID와 전송 내용을 초안에 함께 보관합니다. 이동시간만 자동 갱신됐다면 최초 요청을 다시 보내고, 사용자가 날짜나 장소를 바꾸면 새 ID를 발급합니다. [서버](apps/api/src/modules/routes/routeCommand.service.ts)는 계정과 요청 ID로 저장 이력을 찾고 입력값의 해시가 일치하면 기존 일정을 반환합니다. [재시도 테스트](apps/web/tests/routeCheckoutDraftLifecycle.test.mjs)에서 응답 유실 후 같은 요청을 다시 보낼 때 이미 저장된 일정과 날짜 충돌이 발생하지 않는지 확인했습니다.
 
-<details>
-<summary>저장 응답 유실 후 재시도에서 중복 일정과 장바구니 혼선 방지</summary>
-
-- **문제:** 서버가 일정을 저장한 뒤 응답만 유실되면, 내 루트에는 일정이 있지만 작성 중인 초안과 담은 장소는 남을 수 있었습니다. 이후 재시도가 새 저장으로 처리되면 중복 일정이나 날짜 충돌이 발생할 수 있었습니다.
-- **원인:** 재시도를 구분할 요청 ID와 최초 전송 본문을 유지해야 했습니다. ID를 보관하더라도 화면 재진입 후 이동 시간이 자동 갱신되면 본문 비교에서 다른 일정으로 판단하는 문제가 남았습니다.
-- **해결:** 최초 요청 ID와 본문을 초안에 함께 보관하고, 이동 시간만 자동 갱신된 경우 최초 본문으로 재전송하도록 했습니다. 서버는 계정·요청 ID·입력 해시로 기존 저장 결과를 반환하며, 클라이언트는 성공을 확인한 뒤 초안과 담은 장소를 정리합니다. 사용자가 날짜·장소·순서·체류시간을 직접 바꾸면 새 요청으로 구분합니다.
-- **검증:** [저장 흐름 테스트](apps/web/tests/routeCheckoutDraftLifecycle.test.mjs)에서 저장 전 통신 실패, 저장 후 응답 유실, 이동 시간 갱신 후 재시도, 직접 편집 후 새 저장을 구분했습니다. [요청 변환 테스트](apps/web/tests/routeCheckoutApi.test.mjs)에서는 동일 본문 재전송과 손상된 이전 본문의 처리도 확인했습니다.
-
-관련 코드: [클라이언트 저장 흐름](apps/web/src/features/route-checkout/hooks/useRouteCheckoutSave.ts), [서버 중복 생성 방지](apps/api/src/modules/routes/routeCommand.service.ts)
-
-</details>
-
-<details>
-<summary>저장 중 날짜를 바꾸면 다른 날짜의 장소가 표시되는 문제</summary>
-
-- **문제:** DAY 1의 건너뛰기 요청을 보낸 뒤 DAY 2를 선택하면, 늦게 도착한 DAY 1 응답이 현재 화면의 장소 목록을 덮어쓸 수 있었습니다. 서버 재조회 뒤에도 이전 미방문 목록이 다시 표시될 수 있었습니다.
-- **원인:** 저장 요청이 시작된 날짜와 응답을 반영할 때 선택된 날짜가 다를 수 있는데, 응답 처리에서 이전 선택과 장소 배열을 사용했습니다.
-- **해결:** 최신 선택 DAY의 ID를 기준으로 응답 루트에서 해당 날짜를 다시 찾아 반영하도록 했습니다. 서버에서 확인한 장소 상태와 편집 중인 초안을 구분하고, 편집 취소 시에도 최신 서버 상태로 돌아가도록 정리했습니다. 현재 UI에서는 건너뛰기 처리 중 화면 조작도 막습니다.
-- **검증:** [DAY 화면 동기화 테스트](apps/web/tests/dayRouteControllerSync.test.mjs)에서 날짜 전환 후 지연 응답, 재조회로 바뀐 방문 상태, 편집 초안 유지, 저장 실패와 재시도를 확인했습니다.
-
-관련 코드: [DAY 화면 제어](apps/web/src/features/my-route/hooks/useDayRoutePopupController.ts), [DAY 화면 상태](apps/web/src/features/my-route/hooks/useDayRoutePopupState.ts)
-
-</details>
-
-<details>
-<summary>계정 전환 뒤 이전 방문·사진 요청이 새 화면을 변경하는 문제</summary>
-
-- **문제:** 방문 인증이나 사진 업로드를 기다리는 동안 계정을 바꾸면, 이전 계정의 늦은 성공·실패 응답이 새 계정의 캐시·입력창·알림을 변경할 수 있었습니다.
-- **원인:** 토큰 변경만 확인하면 같은 토큰으로 다시 로그인한 경우를 구분하기 어려웠고, 위치·사진·업로드처럼 여러 비동기 단계 사이에도 세션이 바뀔 수 있었습니다.
-- **해결:** 요청 시작 시 토큰과 세션 변경 세대를 함께 기억하고, 후속 요청 전과 응답 반영 전에 현재 세션인지 확인하도록 했습니다. 이전 요청의 정리 작업도 새 세션의 잠금이나 진행 표시를 해제하지 않도록 구분했습니다. 적용 범위는 방문·사진·체류시간 요청이며, 서버에 이미 접수된 작업의 취소는 별도 문제입니다.
-- **검증:** [방문 요청 테스트](apps/web/tests/routeStopVisitMutation.test.mjs)에서 계정 전환 후 지연 성공·실패, 같은 토큰의 재로그인, 위치·사진·업로드·기기 정보 조회 대기 중 전환을 재현했습니다. 이전 요청이 새 계정의 상태를 변경하지 않는지 확인했습니다.
-
-관련 코드: [요청별 세션 검사](apps/web/src/lib/authToken.ts), [방문·사진 요청 처리](apps/web/src/features/my-route/hooks/useRouteStopVisitMutation.ts)
-
-</details>
-
-<details>
-<summary>루트 비공개 전환과 사진 공개 범위가 따로 저장되는 문제</summary>
-
-- **문제:** 완료한 공유 루트에서 방문을 취소해 진행 중·비공개로 되돌릴 때, 사진 공개 범위나 회고 알림 정리가 실패하면 루트 상태와 관련 데이터가 서로 달라질 수 있었습니다.
-- **원인:** 방문 기록과 루트 진행 상태, 사진이 상속하는 루트 공개 범위, 완료 후 알림을 하나의 저장 단위로 처리해야 했습니다. 이미 일부만 비공개로 바뀐 데이터도 재시도로 정리할 필요가 있었습니다.
-- **해결:** 진행 상태 갱신과 관련 데이터 정리를 같은 트랜잭션에서 처리하도록 했습니다. 정리가 실패하면 함께 되돌리고, 재시도 시 이미 비공개인 루트의 남은 불일치도 정리합니다. 사진별로 사용자가 명시한 공개 동의는 유지합니다.
-- **검증:** [공개 범위 회귀 테스트](apps/api/tests/routeProgressPrivacy.test.mjs)에서 사진·알림 정리 실패 시 원복, 재시도, 기존 불일치 복구, 트랜잭션 충돌을 확인했습니다. 다른 사용자의 장소 사진 조회 경로에서도 공개 범위가 반영되는지 검사했습니다.
-
-관련 코드: [루트 진행 상태와 공개 범위 갱신](apps/api/src/modules/routes/route.shared.ts), [방문 취소 처리](apps/api/src/modules/routes/routeVisit.service.ts)
-
-</details>
-
-<details>
-<summary>WebView 내장 번들에서 도보 Worker와 보행로 데이터 로딩 복구</summary>
-
-- **문제:** 일반 웹의 파일 URL을 전제로 만든 도보 기능은 JavaScript를 data: 모듈로 포함하는 Native 내장 번들에서 Worker나 보행로 JSON을 불러오는 경로가 맞지 않았습니다.
-- **원인:** Worker를 별도 상대 URL로 만들고 보행로 JSON을 웹 공개 경로에서 조회했지만, Native 패키징에는 해당 파일을 포함하는 처리가 빠져 있었습니다.
-- **해결:** Worker 코드를 인라인 번들로 바꾸고, Native 패키징 단계에서 강릉 보행로 JSON도 data: URL로 포함하도록 했습니다. 웹에서는 기존 공개 파일 조회를 유지합니다. 지원 범위는 강릉 시내·경포·안목이며 범위 밖 좌표는 계산 전에 구분합니다.
-- **검증:** [Native 번들 테스트](apps/web/tests/walkingNativeBundle.test.mjs)에서 실제 패키징 스크립트로 만든 data: 모듈을 불러와 외부 요청 없이 강릉 경로를 계산했습니다. 테스트 대역으로 지원 범위 밖의 좌표는 Worker 생성 전에 거부하고, 계산을 취소하면 Worker를 종료하는 동작도 확인했습니다.
-
-관련 코드: [도보 경로 요청](apps/web/src/features/walking/walkingDirections.ts), [Native 웹 번들 패키징](apps/native/scripts/sync-web-build.mjs)
-
-</details>
-
-<details>
-<summary>건너뛰기 처리 중 화면 이탈과 꺼둔 도착 알림의 재등록 방지</summary>
-
-- **문제:** 건너뛰기 저장과 기기 알림 갱신이 진행 중이어도 화면을 닫거나 뒤로갈 수 있었습니다. 요청 대기 중 알림 설정이 OFF로 바뀌면, 이전 ON 설정을 기억한 후속 처리가 등록 대상을 다시 보낼 수도 있었습니다.
-- **원인:** 비동기 작업 시작 시 읽은 설정을 이후에도 사용했습니다. 또한 진행 화면에서 popstate 리스너를 뒤늦게 등록하는 방식은 라우터가 먼저 이동을 처리해 화면을 닫는 경우를 막지 못했습니다.
-- **해결:** 실제 Mutation 진행 상태로 경로 점이 다음 지점으로 뛰는 대화상자를 표시하고 배경 조작·닫기·Escape를 막았습니다. 앱 시작 시 라우터보다 먼저 뒤로가기 보호를 설치하고 처리 중에만 잠급니다. 알림은 대기 후 최신 설정을 다시 읽고, 이미 보낸 등록이 OFF 이후 완료되면 마지막에 빈 대상을 전송해 해제합니다. 성공과 실패 모두 진행 표시와 이동 잠금을 정리합니다.
-- **검증:** [건너뛰기 요청 테스트](apps/web/tests/routeSkippingMutation.test.mjs)에서 저장 성공·실패·취소·DAY 마무리 중 설정 변경과 늦은 기기 응답을 확인했습니다. [이동 보호 테스트](apps/web/tests/historyNavigationGuard.test.mjs)와 별도 브라우저 검증으로 닫기·Escape·BrowserRouter/HashRouter 뒤로가기, 완료 후 해제, 좁은 화면·다크 모드·동작 줄이기를 확인했습니다. 기기 알림 호출은 테스트 대역으로 검증했습니다.
-
-관련 코드: [건너뛰기 진행 화면](apps/web/src/features/my-route/components/day-route/RouteSkippingProgressDialog.tsx), [도착 알림 동기화](apps/web/src/features/my-route/services/routeArrivalNotificationService.ts), [앱 내부 이동 보호](apps/web/src/lib/historyNavigationGuard.ts)
-
-</details>
+[트러블슈팅 상세 기록과 검증 결과](docs/TROUBLESHOOTING.md)
 
 ## 빠른 시작
 
