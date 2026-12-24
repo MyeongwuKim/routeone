@@ -1,9 +1,11 @@
+import { playTravelMusic } from "../services/travelVideoMusic";
 import { useEffect, useRef, useState } from "react";
 import { LuPause, LuPlay } from "react-icons/lu";
 import type { TravelVideoDraft } from "../models/travelVideo";
 import { drawTravelVideo } from "../services/travelVideoRenderer";
 
 type Props = {
+  audio: () => AudioContext;
   draft: TravelVideoDraft;
   images: ReadonlyMap<string, HTMLImageElement>;
   duration: number;
@@ -11,11 +13,13 @@ type Props = {
 };
 
 /** 미리보기와 저장은 같은 타임라인을 사용한다. 미리보기는 작은 캔버스에서 최대 60fps로 재생한다. */
-export default function TravelVideoPlayer({ draft, images, duration, busy }: Props) {
+export default function TravelVideoPlayer({ audio, draft, images, duration, busy }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const time = useRef(0);
   const [position, setPosition] = useState(0);
-  const [playing, setPlaying] = useState(() => !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [playing, setPlaying] = useState(
+    () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
   const [hidden, setHidden] = useState(document.hidden);
   const active = playing && !busy && !hidden;
   useEffect(() => {
@@ -28,6 +32,9 @@ export default function TravelVideoPlayer({ draft, images, duration, busy }: Pro
     if (!ctx || busy || hidden) return;
     time.current = Math.min(time.current, duration);
     const start = performance.now() - time.current * 1000;
+    // 탐색·일시 정지·탭 전환 후에는 그림과 같은 위치에서 한 번만 재생한다.
+    let cycle = -1;
+    let stop: (() => void) | undefined;
     let frame = 0;
     let lastFrame = -1;
     function tick(now: number) {
@@ -37,14 +44,24 @@ export default function TravelVideoPlayer({ draft, images, duration, busy }: Pro
       if (frameIndex !== lastFrame && ctx) {
         lastFrame = frameIndex;
         if (active) time.current = (elapsed / 1000) % duration;
+        const current = Math.floor(elapsed / (duration * 1000));
+        if (active && draft.music && cycle !== current) {
+          cycle = current;
+          stop?.();
+          const context = audio();
+          stop = playTravelMusic(context, context.destination, draft.music, duration, time.current);
+        }
         drawTravelVideo(ctx, draft, images, time.current, duration);
         setPosition(Math.floor(time.current * 10) / 10);
       }
       if (active) frame = requestAnimationFrame(tick);
     }
     tick(performance.now());
-    return () => cancelAnimationFrame(frame);
-  }, [active, draft, images, duration, busy, hidden]);
+    return () => {
+      cancelAnimationFrame(frame);
+      stop?.();
+    };
+  }, [active, audio, draft, images, duration, busy, hidden]);
   const english = draft.english;
   function seek(value: number) {
     setPlaying(false);
@@ -69,7 +86,10 @@ export default function TravelVideoPlayer({ draft, images, duration, busy }: Pro
           className="grid size-11 shrink-0 place-items-center"
           disabled={busy}
           aria-label={playing ? (english ? "Pause" : "일시 정지") : english ? "Play" : "재생"}
-          onClick={() => setPlaying((v) => !v)}
+          onClick={() => {
+            if (!playing && draft.music) audio();
+            setPlaying((v) => !v);
+          }}
         >
           {playing ? <LuPause /> : <LuPlay />}
         </button>

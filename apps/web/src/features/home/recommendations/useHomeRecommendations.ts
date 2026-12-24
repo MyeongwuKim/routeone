@@ -29,6 +29,7 @@ import {
   getHomeCourseRetryInterval,
   loadAvailableHomeCoursePage,
   readHomeSelection,
+  type CourseCursor,
   type HomeTourCourse,
 } from "./homeRecommendations";
 
@@ -75,7 +76,7 @@ function normalizeCourseCoverUrl(image?: string) {
 
 /**
  * URL에 선택된 시·군·구의 공식 코스 중 모든 방문지를 지도에 연결할 수 있는 코스를 조회한다.
- * 선택이 바뀌면 첫 페이지로 돌아가고, 다음 페이지는 더 보기로 요청한다.
+ * 선택이 바뀌면 첫 페이지로 돌아가고, 다음 한 묶음만 미리 검증한 뒤 더 보기에서 표시한다.
  */
 export function useHomeRecommendations() {
   const queryClient = useQueryClient();
@@ -101,16 +102,31 @@ export function useHomeRecommendations() {
   ) ?? selectedRegions[0] ?? area.defaultRegion;
   const listKey = ["home-official-tour-courses", selection.areaId, regionCodes] as const;
   const listReady = useHomeCacheReady(listKey);
-  const loadPage = async ({ pageParam, signal }: { pageParam: number; signal: AbortSignal }) => {
-    const page = await loadAvailableHomeCoursePage(pageParam, {
+  // 같은 원본 페이지에서 여러 묶음을 꺼낼 때 목록과 진행 중인 요청을 공유한다.
+  const sourcePageOptions = (page: number) => queryOptions({
+    queryKey: ["home-course-source", resultScope, page],
+    staleTime: COURSE_DETAIL_STALE_TIME,
+    retry: false,
+    queryFn: async () => {
+      const variables = { areaCode: area.tourAreaCode, page };
+      const options = { authToken: null, maxRetryCount: 0 };
+      const result = regionCodes.length > 1
+        ? await requestGraphQL(HomeTourCoursesByDistrictsDocument, { ...variables, sigunguCodes: regionCodes }, options)
+        : await requestGraphQL(HomeTourCoursesDocument, { ...variables, sigunguCode: regionCodes[0] }, options);
+      return result.homeTourCourses;
+    },
+  });
+  const loadPage = async (cursor: CourseCursor, signal: AbortSignal, restoreId?: string) => {
+    const page = await loadAvailableHomeCoursePage(cursor, {
       signal,
       loadPage: async (page) => {
-        const variables = { areaCode: area.tourAreaCode, page };
-        const options = { authToken: null, maxRetryCount: 0 };
-        const result = regionCodes.length > 1
-          ? await requestGraphQL(HomeTourCoursesByDistrictsDocument, { ...variables, sigunguCodes: regionCodes }, options)
-          : await requestGraphQL(HomeTourCoursesDocument, { ...variables, sigunguCode: regionCodes[0] }, options);
-        return result.homeTourCourses;
+        const source = await queryClient.fetchQuery(sourcePageOptions(page));
+        const candidates = restoreId ? source.courses.filter(course => course.id === restoreId) : source.courses;
+        return {
+          ...source,
+          hasNextPage: !restoreId && source.hasNextPage,
+          courses: candidates.map(course => ({ ...course, sourcePage: page })),
+        };
       },
       loadStops: (courseId) => queryClient.fetchQuery(homeCourseItineraryOptions(courseId)),
       loadPlace: contentId => loadCoursePlace(queryClient, contentId),
@@ -121,7 +137,6 @@ export function useHomeRecommendations() {
       const place = stops[0] && queryClient.getQueryData(homeCoursePlaceOptions(stops[0].contentId).queryKey);
       return {
         ...course,
-        sourcePage: pageParam,
         district: place ? findTourCourseRegion(place)?.region.label : undefined,
         stopCount: stops.length,
         scenery: courseScenery([course.title, ...stops.map(stop => stop.title)].join(" ")),
@@ -129,16 +144,25 @@ export function useHomeRecommendations() {
     });
     const result = { ...page, courses };
     // 다시 진입할 때는 첫 페이지만 복원한다. 더 보기는 사용자가 요청할 때 이어 받는다.
-    if (pageParam === 1 && !signal.aborted && !page.hadLookupError) {
+    if (!restoreId && cursor === 1 && !signal.aborted && !page.hadLookupError) {
       void saveHomeSnapshot(listKey, { pages: [result], pageParams: [1] });
     }
     return result;
   };
+  // 30초 뒤 부분 실패를 재검증할 때는 이전의 불완전한 묶음을 재사용하지 않는다.
+  const batchOptions = (cursor: CourseCursor) => queryOptions({
+    queryKey: ["home-course-batch", resultScope, cursor],
+    queryFn: ({ signal }) => loadPage(cursor, signal),
+    staleTime: query => query.state.data?.hadLookupError ? 0 : COURSE_DETAIL_STALE_TIME,
+    retry: false,
+  });
   const query = useInfiniteQuery({
     queryKey: listKey,
     enabled: listReady,
-    initialPageParam: 1,
-    queryFn: loadPage,
+    initialPageParam: 1 as CourseCursor,
+    queryFn: ({ pageParam, signal }) => pageParam === 1
+      ? loadPage(pageParam, signal)
+      : queryClient.fetchQuery(batchOptions(pageParam)),
     getNextPageParam: (lastPage) => lastPage.nextPage,
     staleTime: COURSE_DETAIL_STALE_TIME,
     refetchOnWindowFocus: false,
@@ -148,18 +172,25 @@ export function useHomeRecommendations() {
     retry: 1,
   });
   const pages = query.data?.pages ?? [];
+  const next = pages.at(-1)?.nextPage;
+  // 다음 묶음이 준비되기 전에 눌러도 같은 조회를 기다린다. 지역을 떠나면 미리보기를 취소한다.
+  useQuery({
+    ...batchOptions(next ?? 1),
+    enabled: next !== undefined && listReady,
+    refetchOnWindowFocus: false,
+  });
   const courses = Array.from(new Map(pages.flatMap(({ courses: pageCourses }) =>
     pageCourses.map((course) => [course.id, course] as const)
   )).values());
 
-  // 더 보기로 연 상세 주소를 새로고침하면 이전 페이지를 차례로 훑지 않고 원래 페이지를 검증한다.
+  // 더 보기로 연 상세 주소를 새로고침하면 원본 페이지에서 해당 코스만 검증한다.
   const courseId = params.get("course");
   const sourcePage = Number(params.get("coursePage"));
   const current = courses.find(course => course.id === courseId);
   const restored = useQuery({
-    queryKey: ["home-course-restore", resultScope, sourcePage],
-    enabled: !!courseId && !current && Number.isSafeInteger(sourcePage) && sourcePage > 1,
-    queryFn: ({ signal }) => loadPage({ pageParam: sourcePage, signal }),
+    queryKey: ["home-course-restore", resultScope, sourcePage, courseId],
+    enabled: !!courseId && !current && Number.isSafeInteger(sourcePage) && sourcePage >= 1,
+    queryFn: ({ signal }) => loadPage(sourcePage, signal, courseId!),
     staleTime: COURSE_DETAIL_STALE_TIME,
     retry: false,
   });

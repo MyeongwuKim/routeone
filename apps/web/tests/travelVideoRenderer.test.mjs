@@ -21,7 +21,7 @@ after(async () => {
   await server?.close();
 });
 
-const styles = ["magazine", "cinematic", "diary"];
+const styles = ["replay", "magazine", "cinematic", "diary"];
 const first = {
   id: "a",
   title: "첫 방문지",
@@ -133,7 +133,7 @@ function render(d, seconds, duration = 25, loaded = d.photos) {
   return { texts, fonts, ids };
 }
 
-test("월·연 결산의 지도, 방문 장소, 통계는 세 스타일에서 서로 독립적으로 숨긴다", () => {
+test("월·연 결산의 지도, 방문 장소, 통계는 네 스타일에서 서로 독립적으로 숨긴다", () => {
   for (const style of styles)
     for (const scope of ["year", "month"])
       for (const english of [false, true]) {
@@ -265,7 +265,7 @@ test("강릉 근거리 동선은 시군 지도에서 확대하고 단일 핀과 
   assert.equal(mapPoints([]).regional, false);
 });
 
-test("사진 없는 영상도 한영 세 스타일에서 지도, 장소, 체류 시간과 한 줄 기록을 그린다", () => {
+test("사진 없는 영상도 한영 네 스타일에서 지도, 장소, 체류 시간과 한 줄 기록을 그린다", () => {
   for (const style of styles) for (const english of [false, true]) {
     const d = draft(style, { english, photos: [], caption: "Next time" });
     const frames = Array.from({ length: 81 }, (_, i) => render(d, i / 10, 8));

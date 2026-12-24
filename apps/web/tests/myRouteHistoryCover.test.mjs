@@ -48,3 +48,17 @@ test("중복과 실패한 사진은 건너뛰고 사진이 없으면 풍경 표�
   assert.deepEqual(getHistoryCoverPhotos(route, new Set(["a", "b", "c", "d"])), []);
   assert.deepEqual(getHistoryCoverPhotos({ isMine: true, days: [{ stops: [stop(1, null)] }] }, new Set()), []);
 });
+
+test("인증 사진이 없으면 방문한 장소의 대표 사진만 사용하고 중복과 실패를 제외한다", () => {
+  const a = stop(1, "routeone-test://history-seed/trip/1/1");
+  const b = stop(2, null);
+  const c = stop(3, null, "SKIPPED");
+  a.place.imageUrl = "http://tong.visitkorea.or.kr/cms/resource/1.jpg";
+  b.place.imageUrl = "https://tong.visitkorea.or.kr/cms/resource/1.jpg";
+  c.place.imageUrl = "https://tong.visitkorea.or.kr/cms/resource/2.jpg";
+  const entry = { isMine: true, days: [{ dayIndex: 1, stops: [a, b, c] }] };
+  assert.deepEqual(getHistoryCoverPhotos(entry, new Set()).map(p => p.url), [b.place.imageUrl]);
+  assert.deepEqual(getHistoryCoverPhotos(entry, new Set([b.place.imageUrl])), []);
+  b.verificationPhotoUrl = "personal";
+  assert.deepEqual(getHistoryCoverPhotos(entry, new Set()).map(p => p.url), ["personal"]);
+});

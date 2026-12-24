@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { isNativeRuntime } from "@/native-bridge/runtime";
 import { createPortal } from "react-dom";
 import { LuChevronLeft, LuDownload, LuShare2, LuX } from "react-icons/lu";
@@ -32,6 +32,20 @@ const secondary =
 
 /** DAY를 전환해도 직전 편집을 유지한다. 편집본은 이 창을 닫으면 모두 폐기한다. */
 export default function TravelVideoEditor({ routes, scope, english, onClose, onBack }: Props) {
+  // 사용자 입력에서 오디오를 활성화하고 일차를 바꿔도 같은 재생 장치를 사용한다.
+  const context = useRef<AudioContext | null>(null);
+  function audio() {
+    const value = (context.current ??= new AudioContext());
+    if (value.state !== "running") void value.resume().catch(() => {});
+    return value;
+  }
+  useEffect(
+    () => () => {
+      void context.current?.close();
+      context.current = null;
+    },
+    [],
+  );
   const [current, setCurrent] = useState(scope);
   const [edits, setEdits] = useState(new Map<number, TravelVideoDraft>());
   const key = "route" in current ? (current.dayIndex ?? 0) : 0;
@@ -93,7 +107,11 @@ export default function TravelVideoEditor({ routes, scope, english, onClose, onB
               {english ? "s" : "초"}
             </span>
           </h2>
-          <button className="grid size-11 place-items-center" aria-label={close} onClick={() => leave(onClose)}>
+          <button
+            className="grid size-11 place-items-center"
+            aria-label={close}
+            onClick={() => leave(onClose)}
+          >
             <LuX size={22} />
           </button>
         </header>
@@ -114,7 +132,11 @@ export default function TravelVideoEditor({ routes, scope, english, onClose, onB
                 className="min-h-10 shrink-0 rounded-full bg-brand-50 px-4 text-sm font-semibold aria-pressed:bg-brand-800 aria-pressed:text-white dark:bg-white/10 dark:aria-pressed:bg-brand-600"
                 onClick={() => {
                   if (key !== day)
-                    setCurrent({ type: day ? "day" : "trip", route: scope.route, dayIndex: day || undefined });
+                    setCurrent({
+                      type: day ? "day" : "trip",
+                      route: scope.route,
+                      dayIndex: day || undefined,
+                    });
                 }}
               >
                 {day ? "DAY " + day : english ? "Entire trip" : "여행 전체"}
@@ -126,6 +148,7 @@ export default function TravelVideoEditor({ routes, scope, english, onClose, onB
           <VideoSession
             key={key}
             draft={playable}
+            audio={audio}
             duration={duration}
             images={images}
             retry={assets.retry}
@@ -153,6 +176,7 @@ export default function TravelVideoEditor({ routes, scope, english, onClose, onB
 const emptyPhotos: TravelVideoDraft["photos"] = [];
 
 type SessionProps = {
+  audio: () => AudioContext;
   draft: TravelVideoDraft;
   duration: number;
   images?: ReadonlyMap<string, HTMLImageElement>;
@@ -164,7 +188,17 @@ type SessionProps = {
 };
 
 /** 편집을 다시 시작하면 이전 파일은 내려받을 수 없다. */
-function VideoSession({ draft, duration, images, retry, edit, setBusy, picking, setPicking }: SessionProps) {
+function VideoSession({
+  audio,
+  draft,
+  duration,
+  images,
+  retry,
+  edit,
+  setBusy,
+  picking,
+  setPicking,
+}: SessionProps) {
   const output = useTravelVideoOutput(draft, images, duration);
   const { busy, progress, file, message } = output;
   const en = draft.english;
@@ -190,6 +224,7 @@ function VideoSession({ draft, duration, images, retry, edit, setBusy, picking, 
           {images ? (
             <TravelVideoPlayer
               key={draft.style}
+              audio={audio}
               draft={draft}
               duration={duration}
               images={images}
@@ -201,7 +236,7 @@ function VideoSession({ draft, duration, images, retry, edit, setBusy, picking, 
             </p>
           )}
         </div>
-        <TravelVideoTools {...{ draft, images, picking, setPicking, busy }} edit={change} />
+        <TravelVideoTools {...{ audio, duration, draft, images, picking, setPicking, busy }} edit={change} />
       </main>
       <footer className="shrink-0 px-4 pb-[max(0.75rem,var(--app-safe-area-bottom))] pt-1">
         <div className="mx-auto max-w-lg">

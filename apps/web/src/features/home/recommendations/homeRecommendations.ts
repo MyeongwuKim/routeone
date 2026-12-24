@@ -49,7 +49,11 @@ export function formatTourCourseMeasurement(value: string, language: AppLanguage
 }
 
 const COURSE_CHECK_BATCH_SIZE = 4;
+const COURSE_WINDOW_SIZE = 8;
 const PARTIAL_FAILURE_RETRY_INTERVAL_MS = 30_000;
+
+// 원본 페이지의 시작은 기존 저장 목록과 동일한 숫자로, 중간은 다음 후보 위치와 함께 기록한다.
+export type CourseCursor = number | { page: number; offset: number };
 
 type CoursePage = HomeTourCoursesQuery["homeTourCourses"];
 
@@ -66,10 +70,10 @@ export function getHomeCourseRetryInterval(pages?: Array<{ hadLookupError?: bool
 }
 
 /**
- * 방문지 전부를 지도에 연결할 수 있는 코스만 원래 순서로 남기고, 표시할 코스가 없는 페이지는 건너뛴다.
+ * 방문지 전부를 지도에 연결할 수 있는 코스만 원래 순서로 남기고, 표시할 코스가 없는 묶음은 건너뛴다.
  * 일부 상세 조회가 실패하면 정상 코스를 유지하고 재조회 표시를 남긴다. 모든 상세 조회가 실패하면 오류를 전달한다.
  */
-export async function loadAvailableHomeCoursePage(firstPage: number, loaders: CoursePageLoaders) {
+export async function loadAvailableHomeCoursePage(firstPage: CourseCursor, loaders: CoursePageLoaders) {
   const { loadPage, loadStops, loadPlace, signal } = loaders;
   const hasAllPlaces = async ({ id }: HomeTourCourse) => {
     const stops = await loadStops(id);
@@ -81,17 +85,20 @@ export async function loadAvailableHomeCoursePage(firstPage: number, loaders: Co
     return places.every(Boolean);
   };
 
-  let page: number | undefined = firstPage;
+  let cursor: CourseCursor | undefined = firstPage;
   const courses: HomeTourCourse[] = [];
   let hasLookupError = false;
   let hasCompletedLookup = false;
   let firstLookupError: unknown;
-  while (page !== undefined && !courses.length) {
+  while (cursor !== undefined && !courses.length) {
     signal.throwIfAborted();
+    const page: number = typeof cursor === "number" ? cursor : cursor.page;
+    const offset: number = typeof cursor === "number" ? 0 : cursor.offset;
     const source = await loadPage(page);
-    for (let start = 0; start < source.courses.length; start += COURSE_CHECK_BATCH_SIZE) {
+    const end = Math.min(offset + COURSE_WINDOW_SIZE, source.courses.length);
+    for (let start = offset; start < end; start += COURSE_CHECK_BATCH_SIZE) {
       signal.throwIfAborted();
-      const batch = source.courses.slice(start, start + COURSE_CHECK_BATCH_SIZE);
+      const batch = source.courses.slice(start, Math.min(end, start + COURSE_CHECK_BATCH_SIZE));
       const results = await Promise.allSettled(batch.map(hasAllPlaces));
       signal.throwIfAborted();
       results.forEach((result, index) => {
@@ -104,13 +111,15 @@ export async function loadAvailableHomeCoursePage(firstPage: number, loaders: Co
         }
       });
     }
-    page = source.hasNextPage ? page + 1 : undefined;
+    cursor = end < source.courses.length
+      ? { page, offset: end }
+      : source.hasNextPage ? page + 1 : undefined;
   }
   signal.throwIfAborted();
   if (!hasCompletedLookup && hasLookupError) throw firstLookupError;
   return hasLookupError
-    ? { courses, nextPage: page, hadLookupError: true }
-    : { courses, nextPage: page };
+    ? { courses, nextPage: cursor, hadLookupError: true }
+    : { courses, nextPage: cursor };
 }
 
 /** 기존 단일 region과 여러 region 값에서 조회 범위를 복원하고, 같은 조합은 지역 순서로 정규화한다. */

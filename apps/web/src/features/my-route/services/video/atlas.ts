@@ -31,10 +31,12 @@ export function mapPoints(stops: Stop[]) {
     east <= 129.39 &&
     north <= 38.64 &&
     south >= 37 &&
-    (!local || valid.every((s) =>
-      Object.hasOwn(districts, s.region) ||
-      Object.values(districts).some((p) => contains(p, projectX(s.lng), projectY(s.lat))),
-    ));
+    (!local ||
+      valid.every(
+        (s) =>
+          Object.hasOwn(districts, s.region) ||
+          Object.values(districts).some((p) => contains(p, projectX(s.lng), projectY(s.lat))),
+      ));
   const ratio = Math.max(0.01, Math.cos(((north + south) * Math.PI) / 360));
   const scale = Math.min(356 / Math.max(0.001, (east - west) * ratio), 354 / Math.max(0.001, north - south));
   const points = [];
@@ -42,9 +44,7 @@ export function mapPoints(stops: Stop[]) {
   const count = Math.min(6, valid.length);
   for (let i = 0; i < count; i++) {
     const stop = valid[Math.round((i * (valid.length - 1)) / Math.max(1, count - 1))];
-    const x = regional
-      ? projectX(stop.lng)
-      : 270 + (stop.lng - (west + east) / 2) * ratio * scale;
+    const x = regional ? projectX(stop.lng) : 270 + (stop.lng - (west + east) / 2) * ratio * scale;
     const y = regional ? projectY(stop.lat) : 475 - (stop.lat - (north + south) / 2) * scale;
     points.push({ x, y, stop });
   }
@@ -68,9 +68,10 @@ export function atlas(f: Frame, t: number, map: ReturnType<typeof mapPoints>) {
     { points, regional } = map;
   const dark = d.style === "cinematic",
     diary = d.style === "diary";
-  const bg = dark ? "#0a191b" : diary ? stock : cream,
-    fg = dark ? white : diary ? film : ink,
-    accent = dark ? "#ffd089" : red;
+  const replay = d.style === "replay";
+  const bg = replay ? "#1c103b" : dark ? "#0a191b" : diary ? stock : cream,
+    fg = dark || replay ? white : diary ? film : ink,
+    accent = replay ? "#deff50" : dark ? "#ffd089" : red;
   f.rect(0, 0, 540, 960, bg);
   const progress = Math.min(points.length - 1, t * points.length * 1.08);
   const index = Math.floor(progress),
@@ -100,16 +101,20 @@ export function atlas(f: Frame, t: number, map: ReturnType<typeof mapPoints>) {
         for (const [x, y] of p) c.lineTo(X(x), Y(y));
         c.closePath();
         c.fillStyle = visited.some(({ x, y }) => contains(p, x, y))
-          ? dark
-            ? "#436e66"
-            : diary
-              ? "#dba779"
-              : "#90b49b"
-          : dark
-            ? "#203739"
-            : diary
-              ? "#e6cfac"
-              : "#d8e5d7";
+          ? replay
+            ? "#fe789f"
+            : dark
+              ? "#436e66"
+              : diary
+                ? "#dba779"
+                : "#90b49b"
+          : replay
+            ? "#6636f7"
+            : dark
+              ? "#203739"
+              : diary
+                ? "#e6cfac"
+                : "#d8e5d7";
         c.fill();
         c.strokeStyle = bg;
         c.lineWidth = 1.5;

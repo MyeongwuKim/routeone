@@ -5,6 +5,8 @@ import { album, cover, filmFrame, grain, leak } from "./video/diary";
 import { Frame, clamp, ease, cream, ink, film, stock, gold, serial } from "./video/frame";
 import { ending, highlight, intro, numbers } from "./video/magazine";
 
+import { replayCover, replayCount, replayPlace, replayShot } from "./video/replay";
+
 type Scene = { weight: number; draw: (progress: number) => void; reveal?: boolean };
 
 /** 사진이 없을 때는 빈 액자 대신 날짜와 방문 순서를 보여 준다. */
@@ -18,7 +20,7 @@ function journal(f: Frame, t: number, page: "cover" | "visits" | "end") {
   if (page === "visits") {
     const count = Math.min(5, d.stops.length);
     for (let i = 0; i < count; i++) {
-      const index = Math.round(i * (d.stops.length - 1) / Math.max(1, count - 1));
+      const index = Math.round((i * (d.stops.length - 1)) / Math.max(1, count - 1));
       const y = 494 + (i - (count - 1) / 2) * 99;
       f.rise((t - i * 0.12) / 0.24, () => {
         f.text(serial(index), 46, y, 22, accent, 62, "mono", "left");
@@ -33,10 +35,18 @@ function journal(f: Frame, t: number, page: "cover" | "visits" | "end") {
     ? [d.stops.length + (d.stops.length === 1 ? " stop" : " stops"), minutes && minutes + " min"]
     : ["방문 " + d.stops.length + "곳", minutes && "체류 " + minutes + "분"];
   f.rise(t / 0.28, () => f.text(end ? f.range : f.stamp, 270, 380, 26, accent, 452, "mono"));
-  f.rise((t - 0.1) / 0.3, () => f.text(end && d.caption.trim() ? d.caption : f.title,
-    270, 490, 52, fg, 452, dark ? "italic" : "700"));
-  f.rise((t - 0.2) / 0.3, () => f.text(end ? (d.showStats ? stats.filter(Boolean).join("   ·   ") : "")
-    : f.coverStats || f.range, 270, 574, 24, accent));
+  f.rise((t - 0.1) / 0.3, () =>
+    f.text(end && d.caption.trim() ? d.caption : f.title, 270, 490, 52, fg, 452, dark ? "italic" : "700"),
+  );
+  f.rise((t - 0.2) / 0.3, () =>
+    f.text(
+      end ? (d.showStats ? stats.filter(Boolean).join("   ·   ") : "") : f.coverStats || f.range,
+      270,
+      574,
+      24,
+      accent,
+    ),
+  );
 }
 
 /** 시안의 초 단위를 비중으로 사용한다. 숨긴 장면과 좌표가 없는 지도는 시간 배분에서 제외한다. */
@@ -45,6 +55,19 @@ function storyboard(f: Frame) {
   const scenes: Scene[] = [];
   const add = (weight: number, draw: Scene["draw"]) => scenes.push({ weight, draw });
   const map = d.showMap ? mapPoints(d.stops) : null;
+  if (d.style === "replay") {
+    add(3.6, (t) => replayCover(f, t));
+    if (d.showStats) add(3, (t) => replayCount(f, t));
+    // 사진 사이에 지도와 방문 하이라이트를 끼워 넣어 긴 결산에서도 사진 순서를 유지한다.
+    const split = Math.ceil(shots.length / 2);
+    const weight = 9 / Math.max(3, shots.length);
+    for (let i = 0; i < split; i++) add(weight, (t) => replayShot(f, t, i));
+    if (map?.points.length) add(3.6, (t) => atlas(f, t, map));
+    if (d.showPlaces && d.stops.length) add(3, (t) => replayPlace(f, t));
+    for (let i = split; i < shots.length; i++) add(weight, (t) => replayShot(f, t, i));
+    add(3.2, (t) => replayCover(f, t, true));
+    return scenes;
+  }
   if (!shots.length) {
     add(2, (t) => journal(f, t, "cover"));
     if (map?.points.length) add(3.3, (t) => atlas(f, t, map));
@@ -118,7 +141,18 @@ export function drawTravelVideo(
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
     ctx.textBaseline = "alphabetic";
-    if (diary && previous && k < 1 && index !== scenes.length - 1) {
+    if (draft.style === "replay" && previous && elapsed < 0.26) {
+      // 대각선으로 다음 장면을 밀어 넣는다. 사진과 자막이 겹치지 않게 잘라 그린다.
+      previous.draw(1);
+      const edge = ease(elapsed / 0.26) * 720;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(edge, 0);
+      ctx.lineTo(edge - 180, 960);
+      ctx.lineTo(0, 960);
+      ctx.clip();
+      scene.draw(progress);
+    } else if (diary && previous && k < 1 && index !== scenes.length - 1) {
       // 두 칸을 각각 잘라 필름 아래쪽의 여분 사진이 다음 장을 덮지 않게 한다.
       const slide = (s: Scene, y: number, t: number) =>
         f.layer(() => {
@@ -141,7 +175,7 @@ export function drawTravelVideo(
       });
     } else {
       scene.draw(progress);
-      if (previous && k < 1) f.layer(() => previous.draw(1), 1 - k);
+      if (draft.style !== "replay" && previous && k < 1) f.layer(() => previous.draw(1), 1 - k);
     }
     if (diary) {
       grain(f, progressTime * 25);

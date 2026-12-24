@@ -23,7 +23,7 @@ import {
   type InfiniteData,
 } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { LuGalleryVertical, LuHistory, LuImages } from "react-icons/lu";
+import { LuGalleryVertical, LuHistory, LuImages, LuSparkle } from "react-icons/lu";
 import { useAppLanguageStore } from "@/stores/appLanguageStore";
 import { NOTIFICATION_INBOX_QUERY_KEY } from "@/api/notificationApi";
 import { routeApi } from "@/api/routeApi";
@@ -378,19 +378,26 @@ function MyRouteHistoryPage() {
         back={{ label: backLabel, onClick: handleBack }}
         action={historyRoutes.length > 0 && (
           <div className="flex items-center">
-          {owner && <button type="button" onClick={() => setMemory({ owner })}
-            className="min-h-11 px-2 text-sm font-semibold text-brand-800 dark:text-brand-100">
-            {english ? "Recap" : "여행 결산"}
-          </button>}
-          <button
-            type="button"
-            aria-label={english ? "Compact photos" : "사진 축소"}
-            aria-pressed={compact}
-            onClick={() => setCompact(value => !value)}
-            className="ml-auto flex size-11 shrink-0 items-center justify-center rounded-full text-xl hover:bg-brand-100/60 dark:hover:bg-brand-400/10"
-          >
-            {compact ? <LuImages aria-hidden /> : <LuGalleryVertical aria-hidden />}
-          </button>
+            {owner && (
+              <button type="button" onClick={() => setMemory({ owner })} className="flex min-h-11 items-center">
+                <span className="recap-badge relative flex h-8 items-center gap-1.5 overflow-hidden rounded-full pl-2.5 pr-3 text-sm font-bold text-white">
+                  <span aria-hidden className="relative size-4 text-[#ffe49b]">
+                    <LuSparkle className="absolute bottom-0 left-0 size-3.5 fill-current" />
+                    <LuSparkle className="absolute -right-0.5 -top-0.5 size-2 fill-current" />
+                  </span>
+                  {english ? "Recap" : "여행 결산"}
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              aria-label={english ? "Compact photos" : "사진 축소"}
+              aria-pressed={compact}
+              onClick={() => setCompact(value => !value)}
+              className="ml-auto flex size-11 shrink-0 items-center justify-center rounded-full text-xl hover:bg-brand-100/60 dark:hover:bg-brand-400/10"
+            >
+              {compact ? <LuImages aria-hidden /> : <LuGalleryVertical aria-hidden />}
+            </button>
           </div>
         )}
       />

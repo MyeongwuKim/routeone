@@ -309,3 +309,43 @@ test("장소 조회 실패는 장소 정보 누락으로 처리하지 않는다"
     loadPlace: async () => { throw error; },
   }), error);
 });
+
+test("후보를 여덟 개씩 검증하고 원본 페이지 끝에서 다음 페이지로 넘어간다", async () => {
+  const checked = [];
+  const loaders = {
+    signal: new AbortController().signal,
+    loadPage: async (page) => ({
+      courses: Array.from({ length: page === 1 ? 18 : 1 }, (_, i) => ({ id: String((page - 1) * 18 + i) })),
+      hasNextPage: page === 1,
+    }),
+    loadStops: async (id) => {
+      checked.push(id);
+      return [{ contentId: id }];
+    },
+    loadPlace: async (id) => id !== "3",
+  };
+  const first = await loadAvailableHomeCoursePage(1, loaders);
+  assert.equal(checked.length, 8);
+  assert.equal(first.courses.length, 7);
+  assert.deepEqual(first.nextPage, { page: 1, offset: 8 });
+  const second = await loadAvailableHomeCoursePage(first.nextPage, loaders);
+  assert.deepEqual(second.nextPage, { page: 1, offset: 16 });
+  const last = await loadAvailableHomeCoursePage(second.nextPage, loaders);
+  assert.equal(last.nextPage, 2);
+  const next = await loadAvailableHomeCoursePage(last.nextPage, loaders);
+  assert.equal(next.nextPage, undefined);
+  assert.deepEqual(checked, Array.from({ length: 19 }, (_, i) => String(i)));
+});
+
+test("한 묶음 전체가 제외되면 같은 원본의 다음 후보로 이어서 검증한다", async () => {
+  const result = await loadAvailableHomeCoursePage(1, {
+    signal: new AbortController().signal,
+    loadPage: async () => ({
+      courses: Array.from({ length: 17 }, (_, i) => ({ id: String(i) })),
+      hasNextPage: false,
+    }),
+    loadStops: async id => [{ contentId: id }],
+    loadPlace: async id => id === "11",
+  });
+  assert.deepEqual(result, { courses: [{ id: "11" }], nextPage: { page: 1, offset: 16 } });
+});

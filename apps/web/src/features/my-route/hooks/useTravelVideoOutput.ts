@@ -46,6 +46,7 @@ export function useTravelVideoOutput(
     setMessage("");
     try {
       const blob = await encodeTravelVideo({
+        music: draft.music,
         duration,
         signal,
         onProgress: (value) => {

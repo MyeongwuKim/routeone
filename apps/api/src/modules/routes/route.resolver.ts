@@ -63,7 +63,7 @@ import {
   type UpdateRouteStopStayMinutesInput,
   type UpdateRouteStopVisitTimesInput,
 } from "./route.service.js";
-import { ensureDevHistoryRoutes } from "./devHistorySeed.js";
+import { ensureDevHistoryRoutes, withDevHistoryPhoto } from "./devHistorySeed.js";
 
 export const routeTypeDefs = gql`
   enum RouteStatus {
@@ -645,7 +645,7 @@ async function sanitizeRouteStopsForViewer(
       viewerId,
       statusByStopId.get(stop.id) ?? null
     );
-    if (!isShared) return resolved;
+    if (!isShared) return withDevHistoryPhoto(resolved);
 
     return asSharedView({
       id: resolved.id,

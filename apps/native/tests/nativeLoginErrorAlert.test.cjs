@@ -200,7 +200,10 @@ function createLoginHarness() {
       AppleAuthenticationScope: { FULL_NAME: 0, EMAIL: 1 },
     },
     "./nativeAuth": {
-      loginWithNativePassword: async () => { throw new Error("비밀번호 오류"); },
+      loginWithNativePassword: async (input) => {
+        state.passwordInput = { ...input };
+        throw new Error("비밀번호 오류");
+      },
       loginWithNativeOAuth: async () => { state.oauthCalls += 1; },
     },
   }, { process: { env: {} } });
@@ -226,7 +229,6 @@ test("팝업을 닫아도 입력값을 유지하고 같은 오류로 재시도�
   const dismissError = login.dismissError;
   login.setAccountId("test-account");
   login.setPassword("test-password");
-  login.setDisplayName("테스트 닉네임");
   login = harness.render();
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -240,7 +242,10 @@ test("팝업을 닫아도 입력값을 유지하고 같은 오류로 재시도�
     assert.equal(login.errorMessage, null);
     assert.equal(login.accountId, "test-account");
     assert.equal(login.password, "test-password");
-    assert.equal(login.displayName, "테스트 닉네임");
+    assert.deepEqual(harness.state.passwordInput, {
+      accountId: "test-account",
+      password: "test-password",
+    });
     assert.equal(login.dismissError, dismissError);
   }
 });

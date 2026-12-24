@@ -102,6 +102,34 @@ async (page) => {
     );
     await tap("Film Diary");
     check((await button("MP4 저장").count()) === 0, "스타일 변경 후 이전 파일 제거");
+    await tap("음악");
+    await p.getByRole("button", { name: /느린 오후/ }).click();
+    await p.getByRole("slider", { name: /음량/ }).fill("55");
+    await p.getByRole("slider", { name: /시작점/ }).fill("2");
+    await tap("영상 만들기");
+    await button("MP4 저장").waitFor({ timeout: 60000 });
+    const audio = await p.evaluate(async () => {
+      const click = HTMLAnchorElement.prototype.click;
+      let source;
+      try {
+        HTMLAnchorElement.prototype.click = function () {
+          source = fetch(this.href).then((response) => response.arrayBuffer());
+        };
+        document.querySelector("footer button").click();
+      } finally {
+        HTMLAnchorElement.prototype.click = click;
+      }
+      const context = new AudioContext();
+      try {
+        const decoded = await context.decodeAudioData(await source);
+        return [decoded.duration, decoded.getChannelData(0).some((sample) => Math.abs(sample) > 0.01)];
+      } finally {
+        await context.close();
+      }
+    });
+    check(Math.abs(audio[0] - 15) < 0.5 && audio[1], "저장 MP4에 15초 배경음악 포함");
+    await tap("무음");
+    check((await button("MP4 저장").count()) === 0, "음악 제거 후 이전 파일 폐기");
     await tap("닫기");
     await tap("편집 종료");
     await tap("여행 결산");

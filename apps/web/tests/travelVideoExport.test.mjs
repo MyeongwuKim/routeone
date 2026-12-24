@@ -26,7 +26,11 @@ function setup(t) {
     captureStream() {
       const track = { stop: t.mock.fn() };
       tracks.push(track);
-      return { getTracks: () => [track] };
+      const streamTracks = [track];
+      return {
+        addTrack: music => streamTracks.push(music),
+        getTracks: () => streamTracks,
+      };
     },
   };
   class Frame {
@@ -62,7 +66,7 @@ function setup(t) {
   }
   const globals = {
     window: {}, document: { createElement: () => canvas }, navigator: { userAgent: "browser" },
-    VideoEncoder: Encoder, VideoFrame: Frame, MediaRecorder: Recorder,
+    VideoEncoder: Encoder, VideoFrame: Frame, MediaRecorder: Recorder, AudioContext: undefined,
   };
   for (const [key, value] of Object.entries(globals)) {
     const original = Object.getOwnPropertyDescriptor(globalThis, key);
@@ -83,6 +87,92 @@ function checkProgress(values) {
   assert.equal(values.at(-1), 1);
   values.forEach((v, i) => assert.ok(v >= 0 && v <= 1 && (!i || values[i - 1] < v)));
 }
+
+function setupMusic(t) {
+  const data = setup(t);
+  const track = { kind: "audio", stop: t.mock.fn() };
+  const destination = { stream: { getAudioTracks: () => [track] } };
+  const gain = {
+    gain: { setValueAtTime: t.mock.fn(), linearRampToValueAtTime: t.mock.fn() },
+    connect: t.mock.fn(), disconnect: t.mock.fn(),
+  };
+  const source = {
+    start: t.mock.fn(), stop: t.mock.fn(), connect: t.mock.fn(() => gain), disconnect: t.mock.fn(),
+  };
+  const close = t.mock.fn(async () => {});
+  globalThis.AudioContext = class {
+    currentTime = 0;
+    state = "running";
+    close = close;
+    async resume() {}
+    createMediaStreamDestination() { return destination; }
+    createBufferSource() { return source; }
+    createGain() { return gain; }
+  };
+  data.job.duration = 0.02;
+  data.job.music = { id: "test", name: "test", buffer: { duration: 10 }, start: 3, volume: 0.4 };
+  return { ...data, track, destination, gain, source, close };
+}
+
+for (const type of ["video/mp4;codecs=avc1.42E01F,mp4a.40.2", "video/webm;codecs=vp8,opus"]) {
+  test("music records the selected offset directly into " + type, async t => {
+    const { job, profiles, track, destination, gain, source, close, progress } = setupMusic(t);
+    MediaRecorder.isTypeSupported = mime => mime === type;
+    const { MediaRecorder: Base } = globalThis;
+    globalThis.MediaRecorder = class extends Base {
+      constructor(stream, settings) {
+        super(stream, settings);
+        assert.equal(stream.getTracks()[1], track);
+        assert.equal(settings.audioBitsPerSecond, 256000);
+      }
+    };
+    const blob = await encodeTravelVideo(job);
+    assert.equal(blob.type, type.split(";")[0]);
+    assert.equal(profiles.length, 0);
+    assert.equal(source.buffer, job.music.buffer);
+    assert.equal(source.start.mock.calls[0].arguments[1], job.music.start);
+    assert.equal(source.start.mock.calls[0].arguments[2], job.duration);
+    assert.equal(gain.connect.mock.calls[0].arguments[0], destination);
+    assert.deepEqual(gain.gain.linearRampToValueAtTime.mock.calls[0].arguments, [0, job.duration]);
+    assert.equal(track.stop.mock.callCount(), 1);
+    assert.equal(close.mock.callCount(), 1);
+    checkProgress(progress);
+  });
+}
+
+test("cancelling before audio can resume releases the captured canvas without retry", async t => {
+  const { job, controller, tracks, close, source } = setupMusic(t);
+  AudioContext.prototype.resume = () => {
+    queueMicrotask(() => controller.abort());
+    return new Promise(() => {});
+  };
+  await assert.rejects(encodeTravelVideo(job), { name: "AbortError" });
+  assert.equal(tracks.length, 1);
+  assert.equal(tracks[0].stop.mock.callCount(), 1);
+  assert.equal(close.mock.callCount(), 1);
+  assert.equal(source.start.mock.callCount(), 0);
+});
+
+test("cancelling music export releases both tracks and closes the audio context", async t => {
+  const { job, controller, track, close, tracks, progress } = setupMusic(t);
+  MediaRecorder.prototype.start = function () {
+    this.state = "recording";
+    queueMicrotask(() => controller.abort());
+  };
+  await assert.rejects(encodeTravelVideo(job), { name: "AbortError" });
+  assert.equal(tracks[0].stop.mock.callCount(), 1);
+  assert.equal(track.stop.mock.callCount(), 1);
+  assert.equal(close.mock.callCount(), 1);
+  assert.ok(!progress.includes(1));
+});
+
+test("an unsupported music export does not substitute a silent MP4", async t => {
+  const { job, profiles, progress } = setupMusic(t);
+  globalThis.MediaRecorder = undefined;
+  await assert.rejects(encodeTravelVideo(job), /음악/);
+  assert.equal(profiles.length, 0);
+  assert.ok(!progress.includes(1));
+});
 
 test("1080p 30fps MP4 contains AVC samples, offsets, frame count and key table", async t => {
   const { job, profiles, frames, progress, canvas } = setup(t);

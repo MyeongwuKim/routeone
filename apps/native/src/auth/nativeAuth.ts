@@ -86,7 +86,6 @@ async function requestNativeAuth<T>(
 export async function loginWithNativePassword(input: {
   accountId: string;
   password: string;
-  displayName?: string;
 }) {
   const data = await requestNativeAuth<{
     loginWithPassword: NativeAuthPayload;

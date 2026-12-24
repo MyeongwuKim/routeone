@@ -18,6 +18,7 @@ before(async () => {
     optimizeDeps: { noDiscovery: true, include: [] },
   });
   globalThis.window = Object.assign(new EventTarget(), {
+    location: { href: "http://localhost/" },
     localStorage: {
       getItem: key => storage.get(key) ?? null,
       setItem: (key, value) => storage.set(key, value),
@@ -221,4 +222,31 @@ test("사진이 없을 때 8초부터 시작하고 네 장부터 기간별 길�
   for (const [scope, max] of Object.entries({ trip: 15, day: 15, month: 20, year: 25 })) {
     assert.deepEqual([0, 1, 2, 3, 4, 8].map(n => video.travelVideoDuration(scope, n)), [8, 10, 12, 14, max, max]);
   }
+});
+
+test("인증 사진이 없는 여행은 중복 없는 대표 사진으로 시작하며 선택을 해제할 수 있다", () => {
+  const route = trip();
+  for (const stop of route.stops) {
+    stop.verificationPhotoUrl = stop.id === "a" ? "routeone-test://history-seed/trip/1/1" : null;
+    stop.place.imageUrl = "http://tong.visitkorea.or.kr/cms/resource/01/" + stop.id + "_image2_1.jpg";
+  }
+  const draft = video.createTravelVideoDraft([route], { type: "trip", route }, false);
+  assert.deepEqual(draft.photos.map(p => p.stopId), ["dec", "a", "b"]);
+  assert.ok(draft.photos.every(p => p.representative && p.src.startsWith("https://")));
+  assert.deepEqual(video.togglePlacePhotos(draft), []);
+  const day = video.createTravelVideoDraft([route], { type: "day", route, dayIndex: 2 }, false);
+  assert.deepEqual(day.photos.map(p => p.stopId), ["a", "b"]);
+  route.days[0].stops[0].place.imageUrl = route.days[0].stops[1].place.imageUrl;
+  const monthly = video.createTravelVideoDraft([route], { type: "month", period: "2026-01" }, false);
+  assert.equal(monthly.photos.length, 1);
+});
+
+test("관광공사 원본은 브라우저에서 직접 읽지 않고 API 변환 결과를 재사용한다", async t => {
+  const poster = await server.ssrLoadModule("/src/features/my-route/routeCompletionPoster.ts");
+  const proxy = t.mock.method(api, "posterImageDataUrl", async () => ({ posterImageDataUrl: "data:image/jpeg;base64,cGhvdG8=" }));
+  const browserFetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("CORS"); });
+  const url = "https://tong.visitkorea.or.kr/cms/resource/16/4143316_image2_1.JPG";
+  for (let i = 0; i < 2; i++) assert.equal(await poster.fetchImageAsDataUrl(url), "data:image/jpeg;base64,cGhvdG8=");
+  assert.equal(proxy.mock.callCount(), 1);
+  assert.equal(browserFetch.mock.callCount(), 0);
 });

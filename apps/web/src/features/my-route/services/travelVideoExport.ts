@@ -1,9 +1,12 @@
 import { isNativeRuntime } from "../../../native-bridge/runtime";
 import { saveNativeVideo } from "../../../native-bridge/video";
+import { playTravelMusic, type TravelVideoMusic } from "./travelVideoMusic";
 import { muxTravelVideo } from "./travelVideoMux";
 
 type ExportOptions = {
   duration: number;
+  /** 미리보기에서 고른 시작 위치·음량을 사용하며, 생략하면 무음으로 만든다. */
+  music?: TravelVideoMusic;
   draw: (ctx: CanvasRenderingContext2D, seconds: number) => void;
   signal: AbortSignal;
   onProgress: (value: number) => void;
@@ -118,13 +121,30 @@ async function encodeAvc(
 }
 
 async function recordCanvas(ctx: CanvasRenderingContext2D, options: ExportOptions, mimeType: string) {
-  const { signal, duration, draw, onProgress } = options;
+  const { signal, duration, draw, onProgress, music } = options;
   draw(ctx, 0);
   const stream = ctx.canvas.captureStream(fps);
   let recorder: MediaRecorder | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let audio: AudioContext | undefined;
+  let destination: MediaStreamAudioDestinationNode | undefined;
+  let stopMusic: (() => void) | undefined;
   try {
-    const active = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: hd.bitrate });
+    if (music) {
+      // 스피커나 마이크를 거치지 않고 선택한 곡만 영상과 같은 스트림에 넣는다.
+      audio = new AudioContext({ sampleRate: 48000 });
+      await waitForCodec(audio.resume(), signal);
+      checkAbort(signal);
+      destination = audio.createMediaStreamDestination();
+      const track = destination.stream.getAudioTracks()[0];
+      if (!track) throw new Error("음악 트랙을 준비하지 못했어요.");
+      stream.addTrack(track);
+    }
+    const active = new MediaRecorder(stream, {
+      mimeType,
+      videoBitsPerSecond: hd.bitrate,
+      ...(music && { audioBitsPerSecond: 256000 }),
+    });
     recorder = active;
     const parts: Blob[] = [];
     const recording = new Promise<Blob>((resolve, reject) => {
@@ -143,11 +163,15 @@ async function recordCanvas(ctx: CanvasRenderingContext2D, options: ExportOption
         }
       };
       active.start();
+      if (music && audio && destination) {
+        stopMusic = playTravelMusic(audio, destination, music, duration, 0);
+      }
       const start = performance.now();
       // 실제 녹화 시간에 맞춰 늦어진 프레임을 건너뛴다.
       function tick() {
         try {
           checkAbort(signal);
+          if (audio && audio.state !== "running") throw new Error("음악 녹화가 중단됐어요.");
           const seconds = (performance.now() - start) / 1000;
           if (seconds >= duration) {
             finished = true;
@@ -174,12 +198,15 @@ async function recordCanvas(ctx: CanvasRenderingContext2D, options: ExportOption
         try { recorder.stop(); } catch { /* 트랙 종료로 녹화를 정리한다. */ }
       }
     }
+    stopMusic?.();
     stream.getTracks().forEach(track => track.stop());
+    if (audio) void audio.close().catch(() => {});
   }
 }
 
 /**
- * 초 단위 장면을 무음 MP4로 만들고 일반 웹에서는 WebM도 허용한다.
+ * 무음 영상은 AVC 인코딩을 우선하고 음악이 있으면 캔버스와 음원을 함께 실시간 녹화한다.
+ * 앱에서는 MP4만 전송할 수 있으며 일반 웹에서는 WebM도 허용한다.
  * 코덱을 바꿔 재시도해도 진행률은 감소하지 않으며 파일 완성 시에만 1을 전달한다.
  */
 export async function encodeTravelVideo(options: ExportOptions): Promise<Blob> {
@@ -220,15 +247,20 @@ export async function encodeTravelVideo(options: ExportOptions): Promise<Blob> {
   try {
     onProgress(0);
     const attempts: (() => Promise<Blob>)[] = [];
-    if (typeof VideoEncoder !== "undefined" && typeof VideoFrame !== "undefined") {
+    if (!options.music && typeof VideoEncoder !== "undefined" && typeof VideoFrame !== "undefined") {
       // 지원 조회를 통과해도 메모리 부족이나 프레임 누락이 발생하면 작은 캔버스로 다시 만든다.
       for (const profile of [fullHD, hd]) {
         attempts.push(() => encodeAvc(context(profile), job, profile));
       }
     }
     if (typeof MediaRecorder !== "undefined" && typeof canvas.captureStream === "function") {
-      const formats = ["video/mp4;codecs=avc1.42E01F", "video/mp4"];
-      if (!inWebView()) formats.push("video/webm");
+      const formats = options.music
+        ? ["video/mp4;codecs=avc1.42E01F,mp4a.40.2", "video/mp4"]
+        : ["video/mp4;codecs=avc1.42E01F", "video/mp4"];
+      if (!inWebView()) {
+        if (options.music) formats.push("video/webm;codecs=vp8,opus");
+        formats.push("video/webm");
+      }
       for (const type of formats) {
         if (!MediaRecorder.isTypeSupported || MediaRecorder.isTypeSupported(type)) {
           attempts.push(() => recordCanvas(context(hd), job, type));
@@ -254,6 +286,9 @@ export async function encodeTravelVideo(options: ExportOptions): Promise<Blob> {
       return blob;
     }
     checkAbort(signal);
+    if (options.music) {
+      throw new Error("이 환경에서는 음악을 넣어 영상을 만들지 못했어요. 음악을 끄거나 다른 브라우저에서 시도해 주세요.", { cause });
+    }
     throw new Error(attempts.length
       ? "영상을 만들지 못했어요. 다시 시도해 주세요."
       : "이 환경에서는 영상 만들기를 지원하지 않아요. 다른 브라우저에서 시도해 주세요.", { cause });

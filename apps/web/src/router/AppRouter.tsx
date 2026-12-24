@@ -206,6 +206,7 @@ function HomeRouteFallback({ isMap = false }: { isMap?: boolean }) {
           title={isMap ? text.routeShell.homeLoadingTitle : text.routeShell.defaultLoadingTitle}
           description={isMap ? text.routeShell.homeLoadingDescription : undefined}
           animation={isMap ? "map-rendering" : "generic"}
+          layout={isMap ? "stacked" : "inline"}
           compact
         />
       </div>

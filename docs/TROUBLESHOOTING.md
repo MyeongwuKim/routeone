@@ -309,3 +309,114 @@ Codex가 모의 캔버스 테스트에서 같은 날 같은 장소를 재방문�
 - `apps/web/src/features/my-route/services/video/frame.ts`
 - `apps/web/src/features/my-route/components/TravelVideoPhotos.tsx`
 - `apps/web/tests/travelVideoRenderer.test.mjs`
+
+## 여행 기록에 장소 사진이 있어도 영상이 8초로 만들어지는 문제
+
+### 문제
+
+방문한 다섯 곳 중 세 곳에 대표 사진이 있었지만, 여행 기록 표지와 영상에는 사진이 나오지 않았다. 영상은 사진이 없는 경우와 같은 8초로 만들어졌다.
+
+### 원인
+
+표지와 영상 초안은 방문 인증 사진만 골랐다. 개발용 여행 기록에는 실제 파일이 없는 테스트 주소도 들어 있었다. 사용자가 장소 대표 사진을 추가해도 관광공사 서버가 브라우저의 교차 출처 읽기를 허용하지 않아 영상 편집기가 원본을 읽지 못했다.
+
+### 해결
+
+본인의 방문 인증 사진이 없으면 표지와 영상에 실제로 방문한 장소의 대표 사진을 사용한다. 개발용 기록의 가상 사진은 따로 구분하고, 본인 조회 시 확인된 관광공사 대표 사진을 연결했다. 영상은 로그인한 사용자의 이미지 변환 API를 통해 관광공사 사진을 읽는다. 공개 이미지 경로만 허용하고 리디렉션을 차단하며 읽는 도중에도 용량을 검사한다.
+
+### 개선 결과
+
+기존 여행과 인증 데이터를 수정하지 않고 해당 여행의 표지와 영상에 사진 세 장이 선택된다. 영상 길이는 14초로 계산된다. 사진 탭에서 대표 사진을 제외할 수도 있다.
+
+### 검증
+
+Codex가 개발 DB를 읽기 전용으로 조회해 대상 여행과 개발용 여행 다섯 건의 표지, 영상, 일차별 사진 선택을 확인했다. 연결한 관광공사 사진 39장이 서버 변환을 통과했다. 웹과 API 테스트로 사진 우선순위, 중복과 실패 처리, 프록시 허용 범위와 용량 제한을 확인했다. 해당 계정의 iOS 기기 저장은 검증하지 않았다.
+
+### 관련 코드
+
+- `apps/api/src/modules/routes/devHistorySeed.ts`
+- `apps/api/src/modules/routes/route.resolver.ts`
+- `apps/api/src/modules/routes/routeImage.service.ts`
+- `apps/web/src/features/my-route/models/memoryPhotos.ts`
+- `apps/web/src/features/my-route/models/travelVideo.ts`
+- `apps/web/src/features/my-route/pages/historyCoverPhotos.ts`
+- `apps/web/src/features/my-route/routeCompletionPoster.ts`
+
+## 내 음악을 넣은 여행 영상에서 고음이 뭉개지는 문제
+
+### 문제
+
+사용자가 저장된 테스트 영상에서 음악이 뭉개져 들린다고 지적했다. 같은 곡을 내 음악으로 불러와 저장하면 원본보다 고음역이 약해졌다.
+
+### 원인
+
+긴 음원의 메모리 사용량을 줄이려고 파일을 24kHz로 변환했다. 이 과정에서 12kHz 이상의 고음이 사라져 저장할 때 48kHz로 다시 변환해도 복원할 수 없었다.
+
+### 해결
+
+내장곡과 직접 고른 파일을 모두 48kHz로 읽고, 영상 녹화 시 오디오 비트레이트를 256kbps로 요청한다. 긴 파일은 디코딩 전에 용량과 길이를 제한한다.
+
+### 개선 결과
+
+Chrome에서 저장한 같은 구간의 8~12kHz 대역이 전체 신호에서 차지하는 상대 레벨은 수정 전 -40.1dB에서 수정 후 -33.6dB로 원본의 -33.5dB에 가까워졌다.
+
+### 검증
+
+Codex가 같은 곡의 시작점과 음량을 2초, 55%로 맞춰 두 번 내보내고 첫 7초를 구간별로 표본 추출해 왼쪽 채널의 주파수 분포를 비교했다. 한 곡의 측정 결과이며 기기별 코덱이나 체감 음질은 다를 수 있다.
+
+### 관련 코드
+
+- `apps/web/src/features/my-route/components/TravelMusicPanel.tsx`
+- `apps/web/src/features/my-route/services/travelVideoExport.ts`
+
+## iOS Debug 빌드가 실패하고 다시 빌드한 앱도 실행 직후 종료된 문제
+
+### 문제
+
+로컬 iOS 실행 중 Xcode가 종료 코드 65를 반환했다. iPhone 16 Pro 시뮬레이터를 선택하는 단계는 통과했지만 앱 설치 전 링크 단계에서 `RCTPackagerConnection`과 `Sealable` 등 arm64 심볼을 찾지 못했다. React Core만 복구한 뒤 빌드는 성공했지만 Expo가 네이티브 뷰를 등록할 때 앱이 종료됐다.
+
+### 원인
+
+React Native 0.85.3의 빌드 스크립트는 이전 구성 기록이 없으면 Debug 라이브러리가 설치돼 있다고 가정한다. 당시 구성 기록은 없었고, Pods의 시뮬레이터용 React 바이너리는 배포용 Release 아카이브의 파일과 바이트 단위로 일치했다. Debug 빌드가 필요한 라이브러리 교체를 건너뛰었다. React Native 의존성과 Expo 모듈 6개도 Release 파일이었다. 특히 Expo는 기록상 Debug여서 교체를 건너뛰었다. 실행 시 ExpoModulesCore와 React가 뷰 속성을 초기화하는 지점에서 메모리 접근 오류가 발생했다. 파일과 기록이 처음 어긋난 경위는 확인하지 못했다.
+
+### 해결
+
+Release 바이너리임을 확인한 뒤 로컬 Pods의 구성 기록을 실제 상태에 맞춰 복구했다. 같은 대상에 Debug 빌드를 다시 실행하자 React Native의 기본 스크립트가 Debug 라이브러리를 추출하고 구성 기록을 갱신했다. 실행 중 충돌을 확인한 뒤 React Native 의존성과 Expo 모듈도 각각의 공식 교체 스크립트로 Debug에 맞췄다.
+
+### 개선 결과
+
+시뮬레이터와 기존 앱 데이터를 초기화하지 않고 새 빌드로 홈 화면에 진입할 수 있었다.
+
+### 검증
+
+Codex가 실패한 빌드와 같은 워크스페이스, 스킴, 시뮬레이터로 `xcodebuild`를 실행해 라이브러리 교체와 `BUILD SUCCEEDED`를 확인했다. 기존 앱에 덮어 설치한 뒤 재실행해 홈 진입을 확인했다. 이 복구는 로컬 Pods에 적용했으며 새로 사전 빌드한 환경이나 실기기는 검증하지 않았다.
+
+### 관련 코드
+
+- `apps/native/scripts/run-ios-local.mjs`
+- `apps/native/node_modules/react-native/scripts/replace-rncore-version.js`
+- `apps/native/ios/Pods/React-Core-prebuilt/.last_build_configuration`
+
+## 홈에서 코스 더 보기를 누르면 다음 카드가 늦게 나타나는 문제
+
+### 문제
+- 사용자가 추천 코스를 추가로 불러올 때 오래 기다려야 한다고 알렸다. 로컬 Chrome에서 강원 전체를 선택해 보니 다음 코스 목록은 60ms 만에 도착했지만 카드가 나타나기까지 약 6초가 걸렸다.
+
+### 원인
+- 방문지 전체를 지도에 표시할 수 있는지 확인하려고 원본 페이지의 모든 코스를 네 개씩 나눠 순차 검증했다. 앞쪽 코스의 검증이 끝나도 마지막 묶음까지 기다려야 했다.
+
+### 해결
+- 후보 여덟 개씩 검증해 통과한 코스를 순서대로 표시하고, 다음 한 묶음은 미리 준비했다. 그동안 사용자가 더 보기를 누르면 진행 중인 요청을 공유한다.
+- 원본 페이지 안에서 다음 후보 위치를 기록한다. 상세 링크를 다시 열 때는 원본 페이지에서 해당 코스를 찾아 검증한다.
+
+### 개선 결과
+- 같은 지역에서 첫 표시 직후 누른 더 보기는 약 0.8~0.9초, 준비가 끝난 묶음은 약 25ms 걸렸다. 한 번에 표시하는 분량이 줄었으며, 방문지 응답이 늦으면 미리 준비하는 중에도 기다릴 수 있다.
+
+### 검증
+- Playwright로 로컬 Chrome의 390×844 화면에서 목록 추가 전후 기존 카드 위치가 유지되고 코스 순서 조회가 중복되지 않음을 확인했다. 맨 위로 이동과 상세 새로고침도 확인했다.
+- 추천과 홈 캐시 관련 테스트 26개가 통과했다. 실제 기기와 운영 환경의 응답 시간은 측정하지 않았다.
+
+### 관련 코드
+- `apps/web/src/features/home/recommendations/homeRecommendations.ts`
+- `apps/web/src/features/home/recommendations/useHomeRecommendations.ts`
+- `apps/web/tests/homeRecommendations.test.mjs`

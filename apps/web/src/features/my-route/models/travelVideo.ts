@@ -2,9 +2,10 @@ import { resolveServiceRegion } from "@/data/serviceAreas";
 import { getLoadedEnglishText } from "@/lib/ui-text/englishPack";
 import { getCompletedPosterDayGroups } from "../routeCompletionPoster";
 import { getRouteDateKey } from "../routeDisplay";
+import { getMemoryPhotos } from "./memoryPhotos";
 import type { MyRoute } from "../types";
 
-export type TravelVideoStyle = "magazine" | "cinematic" | "diary";
+export type TravelVideoStyle = "replay" | "magazine" | "cinematic" | "diary";
 export type TravelVideoScope =
   | { type: "trip" | "day"; route: MyRoute; dayIndex?: number }
   | { type: "year" | "month"; period: string };
@@ -21,6 +22,7 @@ export type TravelVideoPhoto = {
 };
 
 export type TravelVideoDraft = {
+  music?: import("../services/travelVideoMusic").TravelVideoMusic;
   style: TravelVideoStyle;
   title: string;
   caption: string;
@@ -125,8 +127,7 @@ export function createTravelVideoDraft(routes: MyRoute[], scope: TravelVideoScop
       const stayMinutes = actualStayMinutes && Number.isInteger(actualStayMinutes) && actualStayMinutes > 0 && actualStayMinutes <= 480
         ? actualStayMinutes : null;
       stops.push({ id, title, lat, lng, date, region, routeId: route.id, stayMinutes });
-      const src = verificationPhotoUrl?.trim();
-      const cover = place.imageUrl?.trim().replace(/^http:\/\/tong\.visitkorea\.or\.kr\//i, "https://tong.visitkorea.or.kr/");
+      const { personal: src, representative: cover } = getMemoryPhotos(verificationPhotoUrl, place.imageUrl);
       if (!src && cover) {
         placePhotos.push({ id: "place:" + id, stopId: id, src: cover, label: title, date, region, representative: true });
       }
@@ -160,11 +161,14 @@ export function createTravelVideoDraft(routes: MyRoute[], scope: TravelVideoScop
     title += ` · DAY ${scope.dayIndex}`;
   }
 
-  return {
-    style: "magazine", title, caption: "", subtitle, candidates, placePhotos,
+  const draft: TravelVideoDraft = {
+    style: scope.type === "year" || scope.type === "month" ? "replay" : "magazine", title, caption: "", subtitle, candidates, placePhotos,
     photos: recommendPhotos(candidates, [firstByTrip, firstByDay, otherPhotos]),
     stops, tripCount, scope: scope.type, showMap: true, showPlaces: true, showStats: true, english,
   };
+  // 인증 사진이 한 장도 없는 기록은 대표 사진을 먼저 보여 주고 사진 탭에서 끌 수 있게 한다.
+  if (!draft.photos.length) draft.photos = togglePlacePhotos(draft);
+  return draft;
 }
 
 /** 사용자가 고른 사진과 인증 사진을 그대로 두고 남은 칸에만 대표 사진을 넣는다. */

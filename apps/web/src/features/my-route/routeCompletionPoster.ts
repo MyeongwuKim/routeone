@@ -978,11 +978,10 @@ export function resolveRoutePosterPhotoSource(url: string) {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
-async function fetchCloudflareImageAsDataUrl(url: string) {
-  if (!isCloudflareImageDeliveryUrl(url)) {
+async function fetchProxyImageAsDataUrl(url: string) {
+  if (!isCloudflareImageDeliveryUrl(url) && new URL(url).origin !== "https://tong.visitkorea.or.kr") {
     return null;
   }
-
   try {
     const result = await routeApi.posterImageDataUrl(url);
     return result.posterImageDataUrl;
@@ -995,24 +994,28 @@ async function fetchImageAsDataUrlOnce(
   normalizedUrl: string,
   bypassBrowserCache: boolean
 ) {
+  // 관광공사 원본은 캔버스용 교차 출처 요청을 허용하지 않으므로 서버에서 먼저 읽는다.
+  if (new URL(normalizedUrl).origin === "https://tong.visitkorea.or.kr") {
+    return fetchProxyImageAsDataUrl(normalizedUrl);
+  }
   try {
     const response = await fetch(normalizedUrl, {
       cache: bypassBrowserCache ? "reload" : "default",
     });
 
     if (!response.ok) {
-      return fetchCloudflareImageAsDataUrl(normalizedUrl);
+      return fetchProxyImageAsDataUrl(normalizedUrl);
     }
 
     const blob = await response.blob();
 
     if (!blob.type.startsWith("image/")) {
-      return fetchCloudflareImageAsDataUrl(normalizedUrl);
+      return fetchProxyImageAsDataUrl(normalizedUrl);
     }
 
     return await blobToDataUrl(blob);
   } catch {
-    return fetchCloudflareImageAsDataUrl(normalizedUrl);
+    return fetchProxyImageAsDataUrl(normalizedUrl);
   }
 }
 

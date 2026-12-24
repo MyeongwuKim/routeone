@@ -34,7 +34,7 @@ export default function RouteOneLaunchScreen({
   const normalizedProgress = Math.max(0, Math.min(1, progress));
   return (
     <View style={[styles.screen, { backgroundColor }]}>
-      <LaunchSymbol dark={colorScheme === "dark"} language={language} />
+      <LaunchSymbol language={language} />
       {showProgress || showMessage ? (
         <View style={styles.progressArea}>
           {showProgress && <DownloadWave label={message} value={indeterminate ? null : normalizedProgress} />}

@@ -61,3 +61,38 @@
     height: min(40dvh, 184px);
   }
 }
+
+.recap-badge {
+  background: linear-gradient(115deg, #123c39, #126356 62%, #287869);
+  box-shadow: inset 0 0 0 1px #f8dfa43d, 0 2px 5px #103f3426;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .recap-badge::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 30%, #fff4ca52 50%, transparent 70%);
+    animation: recap-glint 5s ease-in-out infinite;
+  }
+  .recap-badge svg {
+    animation: recap-twinkle 3s ease-in-out infinite;
+  }
+  .recap-badge svg + svg {
+    animation-delay: -1.5s;
+  }
+  .recap-periods {
+    animation: recap-appear 200ms ease-out;
+  }
+  @keyframes recap-glint {
+    0%, 70% { transform: translateX(-100%); }
+    100% { transform: translateX(100%); }
+  }
+  @keyframes recap-twinkle {
+    0%, 60%, 100% { transform: scale(.85); opacity: .75; }
+    80% { transform: scale(1.12) rotate(20deg); opacity: 1; }
+  }
+  @keyframes recap-appear {
+    from { opacity: 0; transform: translateY(4px); }
+  }
+}

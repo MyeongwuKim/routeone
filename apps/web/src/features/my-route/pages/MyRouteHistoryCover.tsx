@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useUiText } from "@/lib/uiText";
 import { resolveRoutePosterPhotoSource } from "../routeCompletionPoster";
 import { LuImages } from "react-icons/lu";
-import { getSelectableRouteDay, isVisitedStop } from "../routeDisplay";
+import { getSelectableRouteDay } from "../routeDisplay";
 import type { MyRoute, MyRouteDay } from "../types";
 import { getHistoryCoverPhotos } from "./historyCoverPhotos";
 
@@ -16,7 +16,7 @@ type Props = {
 export default function MyRouteHistoryCover({ route, compact, onSelect }: Props) {
   const text = useUiText();
   const [failed, setFailed] = useState<Set<string>>(() => new Set());
-  const photos = getHistoryCoverPhotos(route, failed);
+  const photos = getHistoryCoverPhotos(route, failed, Infinity);
 
   const size = compact ? "aspect-[2.6]" : "aspect-[1.74]";
 
@@ -43,14 +43,7 @@ export default function MyRouteHistoryCover({ route, compact, onSelect }: Props)
   }
 
   // 축소하거나 표지 세 장을 초과해도 배지에는 중복과 로딩 실패를 뺀 전체 수를 표시한다.
-  const urls = new Set<string>();
-  for (const day of route.days) {
-    for (const stop of day.stops) {
-      const url = stop.verificationPhotoUrl?.trim();
-      if (url && isVisitedStop(stop) && !failed.has(url)) urls.add(url);
-    }
-  }
-  const visible = compact ? photos.slice(0, 1) : photos;
+  const visible = photos.slice(0, compact ? 1 : 3);
   return (
     <div data-history-cover="photos"
       className={`relative grid w-full grid-rows-2 gap-[3px] overflow-hidden rounded-[17px] ${size} ${
@@ -78,7 +71,7 @@ export default function MyRouteHistoryCover({ route, compact, onSelect }: Props)
         </button>
       ))}
       <span className="pointer-events-none absolute right-2 bottom-2 flex items-center gap-1 rounded-full bg-[#0b201c]/70 px-2 py-1 text-xs font-semibold text-white">
-        <LuImages aria-hidden className="text-sm" />{urls.size}
+        <LuImages aria-hidden className="text-sm" />{photos.length}
       </span>
     </div>
   );

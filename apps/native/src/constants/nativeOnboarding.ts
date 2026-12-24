@@ -19,7 +19,6 @@ export const LOGIN_THEME = {
     appleBackground: "#111827",
     applePressed: "#030712",
     appleText: "#ffffff",
-    divider: "rgba(255, 255, 255, 0.26)",
     inputBackground: "rgba(255, 255, 255, 0.94)",
     inputBorder: "rgba(255, 255, 255, 0.28)",
     inputText: "#0f172a",
@@ -39,7 +38,6 @@ export const LOGIN_THEME = {
     appleBackground: "#f8fafc",
     applePressed: "#dbe4e1",
     appleText: "#020617",
-    divider: "rgba(226, 245, 241, 0.2)",
     inputBackground: "rgba(13, 36, 34, 0.9)",
     inputBorder: "rgba(148, 216, 204, 0.22)",
     inputText: "#f8fafc",
@@ -59,7 +57,6 @@ export const LOGIN_TEXT = {
     applePermissionError: "Apple 로그인 권한을 켠 뒤 앱을 다시 설치해 주세요.",
     applePreparing: "Apple 준비 중",
     checking: "확인 중",
-    displayNamePlaceholder: "닉네임(선택)",
     errorConfirm: "확인",
     errorTitle: "로그인하지 못했어요",
     googleChecking: "Google 확인 중",
@@ -71,8 +68,8 @@ export const LOGIN_TEXT = {
     privacyPolicyErrorMessage:
       "잠시 후 다시 시도하거나 브라우저에서 개인정보처리방침을 확인해 주세요.",
     privacyPolicyErrorTitle: "페이지를 열지 못했어요",
-    testAccount: "테스트 계정",
-    testAccountContinue: "테스트 계정으로 계속",
+    idLogin: "아이디로 로그인",
+    signIn: "로그인",
     accountIdPlaceholder: "아이디"
   },
   en: {
@@ -84,7 +81,6 @@ export const LOGIN_TEXT = {
       "Turn on Sign in with Apple, then reinstall the app.",
     applePreparing: "Preparing Apple",
     checking: "Checking",
-    displayNamePlaceholder: "Nickname (optional)",
     errorConfirm: "OK",
     errorTitle: "Could not sign in",
     googleChecking: "Checking Google",
@@ -96,8 +92,8 @@ export const LOGIN_TEXT = {
     privacyPolicyErrorMessage:
       "Try again shortly or view the privacy policy in your browser.",
     privacyPolicyErrorTitle: "Could not open the page",
-    testAccount: "Test account",
-    testAccountContinue: "Continue with test account",
+    idLogin: "Sign in with ID",
+    signIn: "Sign in",
     accountIdPlaceholder: "ID"
   }
 } as const;

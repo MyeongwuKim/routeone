@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { LuFilm, LuImages, LuPlay, LuX } from "react-icons/lu";
 import type { MyRoute } from "../types";
 import { useCardEditorDialog } from "../hooks/useCardEditorDialog";
+import { getMemoryPhotos } from "../models/memoryPhotos";
 import { getTravelVideoPeriods, type TravelVideoScope } from "../models/travelVideo";
 import { loadTravelVideoHistory } from "../services/travelVideoHistory";
 import { getCompletedPosterDayGroups, resolveRoutePosterPhotoSource } from "../routeCompletionPoster";
@@ -107,19 +108,23 @@ function MemoryPicker({
   const { dialog } = useCardEditorDialog(onClose);
   const title = route ? (english ? "Create a memory" : "추억 만들기") : english ? "Recap" : "여행 결산";
   const periods = useMemo(() => getTravelVideoPeriods(routes ?? []), [routes]);
-  const photos = useMemo(
-    () =>
-      route
-        ? getCompletedPosterDayGroups(route)
-            .filter((day) => dayIndex === undefined || day.dayIndex === dayIndex)
-            .flatMap((day) => day.stops)
-            .map((stop) => stop.verificationPhotoUrl)
-            .filter((url): url is string => !!url)
-            .slice(0, 3)
-            .map(resolveRoutePosterPhotoSource)
-        : [],
-    [route, dayIndex],
-  );
+  const months = periods.filter((period) => period.includes("-"));
+  const visiblePeriods = monthly ? months : periods.filter((period) => !period.includes("-"));
+  // 한 행은 3.5rem이다. 한 번에 네 행까지 보여 주고 나머지는 목록 안에서 스크롤한다.
+  const listHeight = (count: number) => `min(46dvh, ${Math.min(count, 4) * 3.5}rem)`;
+  const { photos, cardPhoto } = useMemo(() => {
+    const stops = route ? getCompletedPosterDayGroups(route)
+      .filter((day) => dayIndex === undefined || day.dayIndex === dayIndex)
+      .flatMap((day) => day.stops) : [];
+    const sources = stops.map((stop) => getMemoryPhotos(stop.verificationPhotoUrl, stop.place.imageUrl));
+    const personal = sources.flatMap(({ personal }) => personal ? [personal] : []);
+    const video = personal.length ? personal : sources.flatMap(({ representative }) => representative ? [representative] : []);
+    const first = stops.find((stop) => stop.verificationPhotoUrl)?.verificationPhotoUrl;
+    return {
+      photos: [...new Set(video)].slice(0, 3).map(resolveRoutePosterPhotoSource),
+      cardPhoto: first && resolveRoutePosterPhotoSource(first),
+    };
+  }, [route, dayIndex]);
   const format = (period: string) => {
     const [year, month] = period.split("-");
     if (!month) return english ? year : year + "년";
@@ -131,6 +136,10 @@ function MemoryPicker({
     <dialog
       ref={dialog}
       aria-label={title}
+      // 더 긴 월간 목록을 기준으로 상단을 고정해 전환 중에도 탭 위치를 유지한다.
+      style={!route && months.length ? {
+        marginTop: `max(1rem, (100dvh - 9.75rem - ${listHeight(months.length)}) / 2)`,
+      } : undefined}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
@@ -191,8 +200,8 @@ function MemoryPicker({
                 ) : (
                   <span className="grid w-[74%] -rotate-6 gap-2 bg-white p-2 shadow-md motion-safe:transition-transform group-hover:rotate-0">
                     <span className="grid aspect-square place-items-center overflow-hidden bg-brand-50">
-                      {photos.length ? (
-                        <img alt="" src={photos[0]} className="size-full object-cover" />
+                      {cardPhoto ? (
+                        <img alt="" src={cardPhoto} className="size-full object-cover" />
                       ) : (
                         <LuImages />
                       )}
@@ -207,22 +216,29 @@ function MemoryPicker({
         </div>
       ) : periods.length ? (
         <>
-          <div className="flex rounded-full bg-brand-50 p-1 dark:bg-white/10">
+          <div className="relative flex rounded-full bg-brand-50 p-1 dark:bg-white/10">
+            <span
+              aria-hidden
+              className="absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-brand-800 motion-safe:transition-transform motion-safe:duration-200"
+              style={{ transform: monthly ? "translateX(100%)" : "translateX(0)" }}
+            />
             {[false, true].map((month) => (
               <button
                 key={String(month)}
                 aria-pressed={monthly === month}
                 onClick={() => setMonthly(month)}
-                className="min-h-10 flex-1 rounded-full text-sm font-bold aria-pressed:bg-brand-800 aria-pressed:text-white"
+                className="relative min-h-10 flex-1 rounded-full text-sm font-bold motion-safe:transition-colors aria-pressed:text-white"
               >
                 {month ? (english ? "Monthly" : "월간") : english ? "Yearly" : "연간"}
               </button>
             ))}
           </div>
-          <div key={String(monthly)} className="mt-3 max-h-[46dvh] overflow-auto overscroll-contain">
-            {periods
-              .filter((period) => period.includes("-") === monthly)
-              .map((period) => (
+          <div
+            className="mt-3 overflow-hidden motion-safe:transition-[height] motion-safe:duration-200 motion-safe:ease-out"
+            style={{ height: listHeight(visiblePeriods.length) }}
+          >
+            <div key={String(monthly)} className="recap-periods h-full overflow-auto overscroll-contain">
+              {visiblePeriods.map((period) => (
                 <button
                   className="flex min-h-14 w-full items-center justify-between rounded-xl px-3 text-left font-semibold hover:bg-brand-100/30"
                   key={period}
@@ -232,6 +248,7 @@ function MemoryPicker({
                   <LuPlay aria-hidden size={17} />
                 </button>
               ))}
+            </div>
           </div>
         </>
       ) : (
