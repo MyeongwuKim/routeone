@@ -1,10 +1,12 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import type { User } from "@prisma/client";
 import type { GraphQLContext } from "../context.js";
 import { UserFacingError } from "../graphql/userFacingError.js";
 
 export type AuthTokenPayload = {
   userId: string;
   sessionId: string;
+  parallelLoginId?: string;
   exp: number;
 };
 
@@ -50,6 +52,24 @@ function safeEqual(left: string, right: string) {
   );
 }
 
+export const DEFAULT_OWNER_GOOGLE_EMAIL = "routeonekim@gmail.com";
+
+/** 심사 계정과 지정된 Google 운영자만 다른 기기의 로그인을 유지한다. */
+export function allowsParallelLogin(user: Pick<User, "role" | "accountId" | "email">) {
+  return (user.role === "REVIEWER" && user.accountId === "openapi") ||
+    (user.role === "OWNER" && user.email?.toLowerCase() === DEFAULT_OWNER_GOOGLE_EMAIL);
+}
+
+/** 권한이나 비밀번호를 변경할 때 기존 기기의 토큰과 푸시 등록도 함께 폐기한다. */
+export function revokeAccountSessions() {
+  return {
+    activeSessionId: null,
+    pushDevices: {
+      updateMany: { where: {}, data: { enabled: false, disabledAt: new Date() } },
+    },
+  };
+}
+
 export function normalizeAccountId(value: string) {
   return value.trim().toLowerCase();
 }
@@ -76,10 +96,11 @@ export function verifyPassword(password: string, passwordHash: string) {
 }
 
 /** 전달받은 로그인 세션 식별자로 7일짜리 토큰을 발급한다. 서버 세션 교체는 로그인 처리에서 수행한다. */
-export function createAuthToken(userId: string, sessionId: string) {
+export function createAuthToken(userId: string, sessionId: string, parallelLoginId?: string) {
   const payload: AuthTokenPayload = {
     userId,
     sessionId,
+    parallelLoginId,
     exp: Date.now() + TOKEN_TTL_MS,
   };
   const encodedPayload = toBase64Url(JSON.stringify(payload));
@@ -111,6 +132,7 @@ export function verifyAuthSession(token: string | null | undefined) {
       !payload.userId ||
       typeof payload.sessionId !== "string" ||
       !payload.sessionId ||
+      (payload.parallelLoginId !== undefined && (typeof payload.parallelLoginId !== "string" || !payload.parallelLoginId)) ||
       typeof payload.exp !== "number" ||
       !Number.isFinite(payload.exp) ||
       payload.exp <= Date.now()

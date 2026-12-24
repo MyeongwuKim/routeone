@@ -194,3 +194,100 @@ test("실제 GraphQL HTTP 응답에서도 이전 세션을 401·인증 오류 �
     await app.close();
   }
 });
+
+test("openapi 심사 계정은 같은 시각에도 서로 다른 로그인과 기존 기기의 푸시를 유지한다", async t => {
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  Object.assign(users[0], { accountId: "openapi", role: "REVIEWER" });
+  const first = await login();
+  const second = await login();
+  const a = await contextFor(first.token);
+  const b = await contextFor(second.token);
+  assert.ok(a.parallelLoginId);
+  assert.ok(b.parallelLoginId);
+  assert.notEqual(a.parallelLoginId, b.parallelLoginId);
+  const refreshed = userResolvers.Mutation.refreshAuthSession(null, null, a);
+  assert.equal((await contextFor(refreshed.token)).parallelLoginId, a.parallelLoginId);
+  assert.equal((await contextFor(second.token)).user.id, userId);
+  assert.equal(devices[0].enabled, true);
+  users[0].activeSessionId = null;
+  await assertRejected(refreshed.token);
+  await assertRejected(second.token);
+});
+
+test("지정된 Google 운영자는 아이디 없이 재로그인해도 이전 토큰을 유지한다", async t => {
+  const previous = process.env.GOOGLE_CLIENT_IDS;
+  process.env.GOOGLE_CLIENT_IDS = "fixture-google-client";
+  t.after(() => {
+    if (previous === undefined) delete process.env.GOOGLE_CLIENT_IDS;
+    else process.env.GOOGLE_CLIENT_IDS = previous;
+  });
+  const email = "routeonekim@gmail.com";
+  Object.assign(users[0], { accountId: null, passwordHash: null, email, role: "OWNER", activeSessionId: "existing" });
+  const previousToken = createAuthToken(userId, "existing");
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const kid = "google-owner-fixture";
+  t.mock.method(globalThis, "fetch", async url => {
+    assert.equal(url, "https://www.googleapis.com/oauth2/v3/certs");
+    return Response.json({ keys: [{ ...publicKey.export({ format: "jwk" }), kid, alg: "RS256" }] });
+  });
+  const header = Buffer.from(JSON.stringify({ alg: "RS256", kid })).toString("base64url");
+  const claims = Buffer.from(JSON.stringify({
+    iss: "https://accounts.google.com", aud: "fixture-google-client", email, email_verified: true,
+    exp: Math.floor(Date.now() / 1000) + 60, sub: "google-owner-fixture",
+  })).toString("base64url");
+  const input = `${header}.${claims}`;
+  const identityToken = `${input}.${sign("RSA-SHA256", Buffer.from(input), privateKey).toString("base64url")}`;
+  const googleLogin = () => userResolvers.Mutation.loginWithNativeOAuth(null, {
+    input: { provider: "GOOGLE", identityToken },
+  }, { prisma: database });
+  const first = await googleLogin();
+  const second = await googleLogin();
+  assert.equal((await contextFor(previousToken)).user.id, userId);
+  assert.equal((await contextFor(first.token)).user.id, userId);
+  assert.equal((await contextFor(second.token)).user.id, userId);
+  assert.equal(devices[0].enabled, true);
+  users[0].role = "USER";
+  await assertRejected(first.token);
+  await assertRejected(second.token);
+});
+
+test("계정이나 역할 중 하나만 일치하면 기존 단일 로그인 규칙을 적용한다", async () => {
+  for (const identity of [
+    { role: "USER", accountId: "openapi" },
+    { role: "REVIEWER", accountId: "other-reviewer" },
+    { role: "OWNER", accountId: "routeonekim", email: "other@example.com" },
+    { role: "USER", email: "routeonekim@gmail.com" },
+  ]) {
+    Object.assign(users[0], identity);
+    const first = await login();
+    const second = await login();
+    await assertRejected(first.token);
+    assert.equal((await contextFor(second.token)).parallelLoginId, undefined);
+  }
+});
+
+test("최초 로그인 경합 시 인증 이후 다른 기기가 저장한 세션을 재사용한다", async t => {
+  Object.assign(users[0], { accountId: "openapi", role: "REVIEWER" });
+  const findFirst = database.user.findFirst;
+  t.mock.method(database.user, "findFirst", async args => {
+    const snapshot = await findFirst(args);
+    users[0].activeSessionId = "first-device";
+    return snapshot;
+  });
+  const second = await login();
+  assert.equal((await contextFor(createAuthToken(userId, "first-device"))).user.id, userId);
+  assert.equal((await contextFor(second.token)).user.id, userId);
+});
+
+test("심사 계정의 비밀번호 검증 직후 자격 정보가 교체되면 이전 정보로 로그인할 수 없다", async t => {
+  Object.assign(users[0], { accountId: "openapi", role: "REVIEWER" });
+  const findFirst = database.user.findFirst;
+  t.mock.method(database.user, "findFirst", async args => {
+    const snapshot = await findFirst(args);
+    users[0].passwordHash = "changed";
+    return snapshot;
+  });
+  await assert.rejects(login, /계정 정보가 변경/);
+  assert.equal(users[0].activeSessionId, null);
+});
