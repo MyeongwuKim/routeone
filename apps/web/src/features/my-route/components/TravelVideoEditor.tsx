@@ -5,11 +5,11 @@ import { LuChevronLeft, LuDownload, LuShare2, LuX } from "react-icons/lu";
 import type { MyRoute } from "../types";
 import {
   createTravelVideoDraft,
-  travelVideoDuration,
   getTravelVideoDays,
   type TravelVideoDraft,
   type TravelVideoScope,
 } from "../models/travelVideo";
+import { travelVideoPlaybackDuration } from "../services/travelVideoRenderer";
 import { useCardEditorDialog } from "../hooks/useCardEditorDialog";
 import { useTravelVideoAssets } from "../hooks/useTravelVideoAssets";
 import { useTravelVideoOutput } from "../hooks/useTravelVideoOutput";
@@ -69,7 +69,7 @@ export default function TravelVideoEditor({ routes, scope, english, onClose, onB
     const photos = draft.photos.filter((p) => !p.representative || assets.images?.has(p.id));
     return photos.length === draft.photos.length ? draft : { ...draft, photos };
   }, [draft, assets.images]);
-  const duration = travelVideoDuration(current.type, playable?.photos.length ?? 0);
+  const duration = useMemo(() => (playable ? travelVideoPlaybackDuration(playable) : 0), [playable]);
   const pending = useRef(onBack);
   const { dialog, confirm } = useCardEditorDialog(() => leave(onBack));
   const title = english ? "Travel video" : "여행 영상";

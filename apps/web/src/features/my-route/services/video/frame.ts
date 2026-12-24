@@ -17,6 +17,14 @@ export const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 export const serial = (i: number) => String(i + 1).padStart(2, "0");
 export const shortDate = (s: string) => s.replace(/^\d{4}-/, "").replaceAll("-", ". ");
 
+export function stayTime(minutes: number, english: boolean) {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return [hours ? hours + (english ? " h" : "시간") : "", rest ? rest + (english ? " min" : "분") : ""]
+    .filter(Boolean)
+    .join(" ");
+}
+
 /** 한 프레임에서 공유할 날짜와 선택 사진을 정리한다. 후보 사진은 출력에 사용하지 않는다. */
 export class Frame {
   c: CanvasRenderingContext2D;

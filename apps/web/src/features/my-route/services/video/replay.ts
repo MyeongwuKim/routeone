@@ -1,4 +1,4 @@
-import { Frame, out, serial, shortDate } from "./frame";
+import { Frame, out, serial, shortDate, stayTime, type Shot } from "./frame";
 
 const night = "#1c103b",
   lime = "#deff50",
@@ -19,13 +19,56 @@ function flower(f: Frame, x: number, y: number, r: number, angle: number, color:
   });
 }
 
+/** 사진 위 번호를 둘러싸는 별과 동심원은 중심을 고정한 채 회전하거나 퍼진다. */
+function star(f: Frame, x: number, y: number, r: number, angle: number, color: string) {
+  const c = f.c;
+  c.beginPath();
+  for (let i = 0; i < 24; i++) {
+    const a = angle + (i * Math.PI) / 12;
+    const radius = i % 2 ? r * 0.73 : r;
+    c.lineTo(x + radius * Math.cos(a), y + radius * Math.sin(a));
+  }
+  c.closePath();
+  c.fillStyle = color;
+  c.fill();
+}
+
+function rings(f: Frame, x: number, y: number, r: number, t: number, color: string) {
+  f.layer(() => {
+    const c = f.c;
+    c.strokeStyle = color;
+    c.lineWidth = 5;
+    for (let i = 0; i < 3; i++) {
+      c.beginPath();
+      c.arc(x, y, r + i * 14 + 5 * Math.sin(t * 6 - i), 0, 2 * Math.PI);
+      c.stroke();
+    }
+  });
+}
+
+function arrows(f: Frame, x: number, y: number, t: number, color: string) {
+  f.layer(() => {
+    const c = f.c;
+    c.translate(x + 9 * Math.sin(t * Math.PI * 2), y);
+    c.strokeStyle = color;
+    c.lineWidth = 19;
+    for (let i = 0; i < 3; i++) {
+      c.beginPath();
+      c.moveTo(i * 46, -35);
+      c.lineTo(i * 46 + 34, 0);
+      c.lineTo(i * 46, 35);
+      c.stroke();
+    }
+  });
+}
+
 /** 모서리를 둥글게 자른 사진과 스티커를 같은 중심축에 배치한다. */
-function card(f: Frame, i: number, w: number, h: number, zoom: number) {
+function card(f: Frame, shot: Shot, w: number, h: number, zoom: number) {
   f.layer(() => {
     f.c.beginPath();
     f.c.roundRect(-w / 2, -h / 2, w, h, 26);
     f.c.clip();
-    f.picture(f.shots[i], -w / 2, -h / 2, w, h, zoom);
+    f.picture(shot, -w / 2, -h / 2, w, h, zoom);
   });
 }
 
@@ -64,12 +107,13 @@ export function replayCover(f: Frame, t: number, end = false) {
       f.layer(() => {
         c.translate(270 + (1 - p) * (i % 2 ? -600 : 600), 478);
         c.rotate([-0.075, 0.14, -0.24][i] + 0.045 * Math.sin(5 * t + i));
-        card(f, end ? shots.length - 1 - i : i, 355, 406, 1.1 + 0.09 * t);
+        card(f, shots[end ? shots.length - 1 - i : i], 355, 406, 1.1 + 0.09 * t);
       });
     }
   } else {
-    flower(f, 270, 474, 183 + 18 * Math.sin(8 * t), t * 2, end ? violet : pink);
-    f.text(f.stamp, 270, 502, 78, end ? paper : night, 275, "900");
+    rings(f, 270, 462, 151, t, end ? violet : lime);
+    star(f, 270, 462, 140, t * 0.9, end ? violet : pink);
+    arrows(f, 207, 462, t, end ? paper : night);
   }
   badge(f, 376, 667, -0.14, end ? "PLAY AGAIN" : "TRIP REPLAY", end ? pink : lime);
   f.rise(t * 4, () => {
@@ -90,40 +134,85 @@ export function replayCount(f: Frame, t: number) {
   f.text(d.english ? (d.stops.length === 1 ? "STOP" : "STOPS") : "곳", 270, 628, 52, paper, 320, "900");
   f.rise((t - 0.32) * 4, () => {
     f.text(f.summary, 270, 819, 25, night, 463, "800");
-    if (minutes) f.text(d.english ? minutes + " min" : "체류 " + minutes + "분", 270, 870, 30, night);
+    if (minutes) f.text((d.english ? "" : "체류 ") + stayTime(minutes, d.english), 270, 870, 30, night);
   });
 }
 
-/** 사진을 한 장씩 화면 가득 채우고 다음 장면 직전까지 확대한다. */
+/** 전체 사진, 기울인 인화지, 가로 분할 사진을 순서대로 교차한다. */
 export function replayShot(f: Frame, t: number, i: number) {
+  const { c, d } = f;
   const shot = f.shots[i];
-  f.picture(shot, 0, 0, 540, 960, 1.18 - 0.18 * out(t * 3) + 0.09 * t, 0.43 + t * 0.14);
+  const name = d.showPlaces ? shot.name : "";
   const color = i % 2 ? pink : lime;
-  flower(f, 94, 138, 64, t * 1.25, color);
-  f.text(serial(i), 94, 153, 43, night, 88, "900");
-  if (f.d.showPlaces && shot.name) {
+  const zoom = 1.1 - 0.1 * out(t * 3) + 0.07 * t;
+  const layout = i % 3;
+  if (layout === 0) {
+    f.picture(shot, 0, 0, 540, 960, zoom, 0.43 + t * 0.14);
+    star(f, 94, 138, 74, t * 1.25, color);
+    f.text(serial(i), 94, 153, 43, night, 88, "900");
+    if (name)
+      f.layer(() => {
+        c.translate(270, 774 + 98 * (1 - out(t * 4)));
+        c.rotate(i % 2 ? 0.061 : -0.061);
+        f.rect(-288, -48, 576, 96, color);
+        f.text(name, 0, 17, 51, night, 465, "900");
+      });
+  } else if (layout === 1) {
+    f.rect(0, 0, 540, 960, violet);
+    rings(f, 510, 380, 165, t, color);
+    star(f, 12, 727, 210, -0.65 * t, night);
+    f.text(serial(i), 36, 176, 119, color, 195, "900", "left");
     f.layer(() => {
-      f.c.translate(270, 774 + 124 * (1 - out(t * 4)));
-      f.c.rotate(i % 2 ? 0.061 : -0.061);
-      f.rect(-288, -48, 576, 96, color);
-      f.text(shot.name, 0, 17, 51, night, 465, "900");
+      c.translate(270, 470 + 72 * (1 - out(t * 4)));
+      c.rotate(-0.075 + 0.052 * t);
+      f.rect(-233, -255, 466, 510, paper);
+      f.picture(shot, -224, -246, 448, 492, zoom);
     });
+    arrows(f, 357, 716, t, color);
+    f.text(name, 270, 845, 48, paper, 465, "900");
+  } else {
+    f.rect(0, 0, 540, 960, night);
+    // 세 개의 띠가 한 사진으로 맞물리도록 같은 구도로 잘라 낸다.
+    for (let j = 0; j < 3; j++) {
+      f.layer(() => {
+        const offset = (j % 2 ? -1 : 1) * 110 * (1 - out((t - j * 0.055) * 4));
+        c.translate(offset, 0);
+        c.beginPath();
+        c.rect(0, 211 + j * 179, 540, 172);
+        c.clip();
+        f.picture(shot, 0, 211, 540, 530, zoom);
+      });
+    }
+    rings(f, 93, 129, 49, t, color);
+    f.text(serial(i), 93, 144, 41, color, 80, "900");
+    if (name) f.text(name, 270, 839, 52, color, 466, "900");
+    else arrows(f, 207, 824, t, color);
   }
   if (shot.date) badge(f, 386, 138, -0.09, shortDate(shot.date), paper);
 }
 
-/** 머문 시간이 있는 경우에만 최장 방문을 공개한다. */
+/** 최장 체류 방문에 직접 연결한 사진이 있을 때만 강조 카드에 넣는다. */
 export function replayPlace(f: Frame, t: number) {
   const { d } = f;
   const stop = f.shots.length && d.showStats && f.longest;
   f.rect(0, 0, 540, 960, night);
-  flower(f, 466, 58, 222, -t, violet);
-  flower(f, 35, 895, 240, t, violet);
+  rings(f, 499, 73, 156, t, violet);
+  star(f, 30, 922, 257, -0.58 * t, violet);
   if (stop) {
-    f.text(d.english ? "Longest stay" : "가장 오래 머문 곳", 270, 291, 45, paper, 465, "900");
-    f.rise((t - 0.12) * 4, () => f.text(stop.title, 270, 518, 84, lime, 477, "900"));
+    const shot = f.shotFor(stop);
+    f.text(d.english ? "Longest stay" : "가장 오래 머문 곳", 270, shot ? 147 : 291, 42, paper, 465, "900");
+    if (shot)
+      f.layer(() => {
+        f.c.translate(270, 413);
+        f.c.rotate(0.075 - 0.04 * t);
+        const k = 0.75 + 0.25 * out(t * 4);
+        f.c.scale(k, k);
+        card(f, shot, 432, 384, 1 + 0.08 * t);
+        star(f, -191, -166, 61, t * 1.4, lime);
+      });
+    f.rise((t - 0.12) * 4, () => f.text(stop.title, 270, shot ? 724 : 518, 72, lime, 477, "900"));
     f.rise((t - 0.3) * 4, () =>
-      badge(f, 270, 647, -0.1, stop.stayMinutes + (d.english ? " min" : "분"), pink),
+      badge(f, 270, shot ? 813 : 647, -0.09, stayTime(stop.stayMinutes ?? 0, d.english), pink),
     );
   } else {
     const n = Math.min(5, d.stops.length);

@@ -1,93 +1,87 @@
-import { Frame, ease, mix, white, type Shot } from "./frame";
-const black = "#090c0d";
+import { Frame, ease, mix, out, serial, shortDate, white, type Shot } from "./frame";
 
-/** 장면마다 반대 방향으로 사진을 천천히 이동하고 가장자리의 명도를 낮춘다. */
-function picture(f: Frame, shot: Shot, t: number, side: number) {
-  f.picture(shot, 0, 0, 540, 960, 1.015 + 0.102 * t, 0.5 + side * (t - 0.5) * 0.21);
-  f.rect(0, 0, 540, 960, "#0619222c");
-  const g = f.c.createRadialGradient(270, 425, 92, 270, 455, 550);
-  g.addColorStop(0, "#0000");
-  g.addColorStop(1, "#060c0fa4");
-  f.rect(0, 0, 540, 960, g);
+const night = "#071318",
+  amber = "#ffdb9e";
+
+/** 가로로 훑는 장면과 원경으로 물러나는 장면을 번갈아 놓고 자막 뒤만 어둡게 한다. */
+function vista(f: Frame, shot: Shot, t: number, index: number, y = 0, height = 960) {
+  const mode = index % 4;
+  const zoom = mode === 2 ? 1.16 - 0.15 * t : mode === 0 ? 1.01 + 0.1 * t : 1.06;
+  const focus = mode === 1 ? 0.27 + t * 0.46 : mode === 3 ? 0.73 - t * 0.46 : 0.5;
+  f.picture(shot, 0, y, 540, height, zoom, focus);
+  const g = f.c.createLinearGradient(0, y, 0, y + height);
+  g.addColorStop(0, "#07131840");
+  g.addColorStop(0.38, "#07131800");
+  g.addColorStop(0.65, "#07131822");
+  g.addColorStop(1, "#020d14ef");
+  f.rect(0, y, 540, height, g);
 }
 
 export function opening(f: Frame, t: number) {
-  picture(f, f.shots[0], t, -1);
-  f.rect(0, 0, 540, 960, "#0016244d");
-  const matte = mix(337, 58, ease(t / 0.7));
-  f.rect(0, 0, 540, matte, black);
-  f.rect(0, 960 - matte, 540, matte, black);
+  vista(f, f.shots[0], t, 2);
+  const matte = mix(290, 34, ease(t / 0.54));
+  f.rect(0, 0, 540, matte, night);
+  f.rect(0, 960 - matte, 540, matte, night);
   f.layer(
     () => {
-      f.text(f.title, 270, 485, 94, white, 460, "italic");
-      f.text(f.coverStats, 270, 554, 24, white, 454, "500");
+      f.text("M A S I L    /    F I L M S", 270, 873, 16, white, 440, "mono");
+      const y = 766 + 32 * (1 - out((t - 0.16) / 0.4));
+      f.rect(36, y - 131, 58 * out(t * 2), 3, amber);
+      f.text(f.range, 36, y - 87, 20, amber, 460, "mono", "left");
+      f.text(f.title, 34, y, 63, white, 472, "italic", "left");
+      f.text(f.coverStats, 36, y + 55, 22, white, 462, "500", "left");
     },
-    ease(t / 0.25),
+    ease((t - 0.16) / 0.26),
   );
-  f.layer(() => f.text(f.range, 270, 765, 17, white, 450, "mono"), ease((t - 0.28) / 0.2));
 }
 
-/** 두 번째 사진이 있으면 홀수 장은 교차 전환하고 짝수 장은 화면을 둘로 나눈다. */
+/** 지명은 해당 사진 하단에 고정하고, 같은 지역이 이어지면 첫 사진에만 지역을 쓴다. */
+function location(f: Frame, shot: Shot, bottom: number, index: number) {
+  const previous = f.shots[index - 1];
+  const region =
+    f.d.showPlaces && shot.region !== shot.name && shot.region !== previous?.region ? shot.region : "";
+  const meta = [serial(index), shortDate(shot.date)].filter(Boolean).join("   /   ");
+  const name = f.d.showPlaces ? shot.name || shot.region : "";
+  const y = bottom - (name ? 101 : 49) - 32 * ease((bottom - 476) / 484);
+  f.rect(36, y - 15, 22, 2, amber);
+  f.text(meta, 72, y - 7, 18, amber, 206, "mono", "left");
+  f.text(region, 502, y - 7, 20, white, 214, "600", "right");
+  f.text(name, 34, y + 55, 37, white, 470, "italic", "left");
+}
+
+/** 두 장을 함께 보여 줄 때는 위 사진의 구도를 좁히면서 아래 사진을 펼친다. */
 export function chapter(f: Frame, t: number, i: number, shot: Shot, extra?: Shot) {
-  const { d, c } = f;
-  picture(f, shot, t, i % 2 ? 1 : -1);
-  const cut = ease((t - 0.39) / 0.23);
-  const part = i % 2 && extra ? cut : 0;
-  if (extra && part) {
-    const y = 960 - 476 * part;
-    f.picture(extra, 0, y - 18, 540, 498, 1.13 - 0.09 * t, 0.55);
-    f.rect(0, y - 18, 540, 498, "#13202340");
-    f.rect(0, y - 18, 540, 6, black);
-  } else if (extra) f.layer(() => picture(f, extra, t, -1), cut);
-  const border = 50 + 15 * ease(t);
-  f.rect(0, 0, 540, border, black);
-  f.rect(0, 960 - border, 540, border, black);
-  const current = extra && cut > 0.5 ? extra : shot;
-  f.layer(
-    () => {
-      c.shadowColor = "#001827be";
-      c.shadowBlur = 10;
-      f.text(
-        [["I", "II", "III", "IV"][i], current.date.replaceAll("-", ". ")].filter(Boolean).join("    /    "),
-        270,
-        145,
-        17,
-        white,
-        428,
-        "mono",
-      );
-      const yy = 421 - 139 * part;
-      f.text(d.showPlaces ? current.region || current.name : f.title, 270, yy, 67, white, 452, "italic");
-      if (d.showPlaces && current.region !== current.name && current.region)
-        f.text(current.name, 270, yy + 55, 26, white);
-    },
-    ease(t / 0.18) * (1 - (extra ? Math.sin(cut * Math.PI) : 0)),
-  );
-  if (!d.caption) return;
-  f.layer(
-    () => {
-      const g = c.createLinearGradient(0, 690, 0, 900);
-      g.addColorStop(0, "#0000");
-      g.addColorStop(1, "#02050ac2");
-      f.rect(0, 690, 540, 270 - border, g);
-      f.text(d.caption, 270, 804, 24, white, 445, "500");
-    },
-    ease((t - 0.26) / 0.125) * (1 - ease((t - 0.89) / 0.1)),
-  );
+  const index = f.shots.indexOf(shot);
+  const reveal = extra ? ease((t - 0.26) / 0.28) : 0;
+  const split = i % 2 === 1;
+  const bottom = split ? 960 - 484 * reveal : 960;
+  vista(f, shot, t, index, 0, bottom);
+  f.layer(() => location(f, shot, bottom, index), ease(t / 0.17) * (split ? 1 : 1 - reveal));
+  if (extra && reveal > 0) {
+    if (split) {
+      f.rect(0, bottom, 540, 8, night);
+      vista(f, extra, t, index + 1, bottom + 8, 476);
+      f.layer(() => location(f, extra, 960, index + 1), ease((reveal - 0.65) / 0.35));
+    } else {
+      f.layer(() => vista(f, extra, t, index + 1), reveal);
+      f.layer(() => location(f, extra, 960, index + 1), ease((reveal - 0.55) / 0.45));
+    }
+  }
 }
 
-/** 엔딩의 집계 문구는 통계 설정에 따라 날짜로 대체한다. */
+/** 마지막 사진을 서서히 닫고 한 줄 기록과 여행 정보를 크레딧으로 남긴다. */
 export function credits(f: Frame, t: number) {
-  picture(f, f.shots[f.shots.length - 1], t, 1);
-  f.rect(0, 0, 540, 960, "rgba(6,12,15," + (0.56 + 0.44 * ease((t - 0.59) / 0.4)) + ")");
+  vista(f, f.shots[f.shots.length - 1], t, 2);
+  f.layer(() => f.rect(0, 0, 540, 960, night), 0.38 + 0.62 * ease(t / 0.86));
+  const y = 542 - 154 * ease(t);
   f.layer(
     () => {
-      f.text(f.stamp, 270, 401, 91, white, 452, "italic");
-      f.text(f.d.caption || f.title, 270, 480, 25, white, 440, "500");
-      f.rect(246, 519, 48, 1, "#ece9db90");
-      f.text(f.summary, 270, 576, 21, white, 444, "400");
-      f.text("Masil", 270, 812, 27, white, 140, "italic bold");
+      f.text(f.stamp, 270, y - 88, 26, amber, 440, "mono");
+      f.text(f.d.caption.trim() || f.title, 270, y, 44, white, 462, "italic");
+      f.rect(240, y + 51, 60, 2, amber);
+      f.text(f.summary, 270, y + 109, 22, white, 456, "500");
     },
     ease(t / 0.24),
   );
+  f.layer(() => f.text("Masil", 270, 838, 40, white, 160, "italic bold"), ease((t - 0.35) / 0.32));
 }

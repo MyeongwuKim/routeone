@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 
-let server, drawTravelVideo, mapPoints;
+let server, drawTravelVideo, mapPoints, travelVideoPlaybackDuration, mapDuration;
 before(async () => {
   server = await createServer({
     configFile: false,
@@ -13,7 +13,8 @@ before(async () => {
     optimizeDeps: { noDiscovery: true, include: [] },
   });
   ({ mapPoints } = await server.ssrLoadModule("/src/features/my-route/services/video/atlas.ts"));
-  ({ drawTravelVideo } = await server.ssrLoadModule(
+  ({ mapDuration } = await server.ssrLoadModule("/src/features/my-route/services/video/mapTiming.ts"));
+  ({ drawTravelVideo, travelVideoPlaybackDuration } = await server.ssrLoadModule(
     "/src/features/my-route/services/travelVideoRenderer.ts",
   ));
 });
@@ -75,6 +76,7 @@ function draft(style, changes = {}) {
 
 /** 각 프레임의 문구, 실제 지정한 글꼴과 이미지 ID를 기록하고 좌표와 상태 복원을 확인한다. */
 function render(d, seconds, duration = 25, loaded = d.photos) {
+  const positions = new Map();
   const texts = [],
     fonts = [],
     ids = [],
@@ -92,6 +94,7 @@ function render(d, seconds, duration = 25, loaded = d.photos) {
   const ctx = {
     canvas,
     globalAlpha: 1,
+    setLineDash(pattern) { check(...pattern); },
     save() {
       stack.push(this.globalAlpha);
     },
@@ -109,6 +112,7 @@ function render(d, seconds, duration = 25, loaded = d.photos) {
       check(x, y, width);
       assert.doesNotMatch(s, /\n/);
       assert.ok(this.measureText(s).width <= width, s);
+      positions.set(s, [x, y]);
       texts.push(s);
       fonts.push(this.font);
     },
@@ -130,8 +134,29 @@ function render(d, seconds, duration = 25, loaded = d.photos) {
   drawTravelVideo(ctx, d, images, seconds, duration);
   assert.equal(stack.length, 0);
   assert.equal(ctx.globalAlpha, 1);
-  return { texts, fonts, ids };
+  return { texts, fonts, ids, positions };
 }
+
+test("지도 핀 수에 맞춰 영상만 연장하고 좌표가 없거나 지도를 끄면 기본 길이를 쓴다", () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map(mapDuration), [0, 3, 5, 5.45, 5.9, 6.35, 6.8, 6.8]);
+  const stops = Array.from({ length: 6 }, (_, i) => ({ ...first, id: String(i), title: "여행지 " + i }));
+  const photos = stops.map(photo);
+  for (const style of styles) {
+    const d = draft(style, { scope: "year", stops, photos });
+    assert.equal(travelVideoPlaybackDuration({ ...d, showMap: false }), 25);
+    assert.equal(travelVideoPlaybackDuration({ ...d, stops: [{ ...first, lat: NaN }] }), 25);
+    const duration = travelVideoPlaybackDuration(d);
+    assert.equal(duration, { replay: 29, magazine: 26, cinematic: 28, diary: 28 }[style]);
+    // 네 스타일에서 지도 첫 프레임을 찾고 0.96초 간격으로 모든 방문지와 마지막 전체 경로를 확인한다.
+    const start = Array.from({ length: duration * 10 }, (_, i) => i / 10)
+      .find(t => render(d, t, duration).texts.includes("여행의 발자취"));
+    assert.ok(start > 0);
+    for (const [i, stop] of stops.entries()) {
+      assert.ok(render(d, start + 0.6 + i * (5.8 / 6), duration).texts.includes(stop.title), style);
+    }
+    assert.ok(render(d, start + 6.6, duration).texts.includes("여행의 발자취"));
+  }
+});
 
 test("월·연 결산의 지도, 방문 장소, 통계는 네 스타일에서 서로 독립적으로 숨긴다", () => {
   for (const style of styles)
@@ -183,8 +208,9 @@ test("여행과 DAY의 날짜는 표지에 한 번만 쓰고 장면과 엔딩에
           showStats,
           ...(scope === "day" ? { subtitle: first.date, stops: [first], photos: [photo(first)] } : {}),
         });
-        const frames = Array.from({ length: 101 }, (_, i) => render(d, i / 4).texts);
-        assert.equal(frames[12].filter((s) => /2026[.-]/.test(s)).length, 1, style);
+        const duration = travelVideoPlaybackDuration(d);
+        const frames = Array.from({ length: duration * 4 + 1 }, (_, i) => render(d, i / 4, duration).texts);
+        assert.equal(frames[4].filter((s) => /2026[.-]/.test(s)).length, 1, style);
         assert.ok(!frames.flat().includes(d.subtitle), style);
         assert.equal(frames.at(-1).filter((s) => s.startsWith("2026. 02")).length, showStats ? 0 : 1);
       }
@@ -212,11 +238,13 @@ test("같은 날 같은 장소의 재방문은 지도와 최장 체류 장면에
     local = { ...a, id: "local", stopId: undefined };
   for (const photos of [[a], [b], [a, b], [b, a], [local], []]) {
     const d = draft("magazine", { stops: [first, revisit], photos, subtitle: first.date });
-    // 25초 기본 구성에서 지도는 6.45~12.29초, 체류 장소는 12.29~15.94초다.
-    assert.deepEqual(render(d, 7.5).ids, photos.includes(a) ? [a.id] : []);
-    for (const t of [10.9, 14]) {
-      assert.deepEqual(render(d, t).ids, photos.includes(b) ? [b.id] : []);
-      assert.deepEqual(render(d, t, 25, [a]).ids, []);
+    const duration = travelVideoPlaybackDuration(d);
+    // 매거진은 표지와 통계 다음에, 사진 없는 기록은 표지 다음에 지도를 보여 준다.
+    const start = photos.length ? (photos.length === 1 ? 10 : 12) * (6.45 / 25) : 8 * (2 / 9.4);
+    assert.deepEqual(render(d, start + 1, duration).ids, photos.includes(a) ? [a.id] : []);
+    for (const t of [start + 3, start + 5.5]) {
+      assert.deepEqual(render(d, t, duration).ids, photos.includes(b) ? [b.id] : []);
+      assert.deepEqual(render(d, t, duration, [a]).ids, []);
     }
   }
 });
@@ -253,6 +281,21 @@ test("매거진 엔딩 카드로 전환할 때 한 줄 기록을 동시에 두 �
   assert.ok(render(d, 25).texts.includes(d.caption));
 });
 
+test("가까운 방문지를 확대하는 중에도 첫 번호가 지도 안에 남는다", () => {
+  const stops = [
+    { ...first, lat: 37.7796, lng: 128.8785 },
+    { ...second, lat: 37.8056, lng: 128.9098 },
+  ];
+  const d = draft("magazine", { stops, photos: stops.map(photo), scope: "year" });
+  const duration = travelVideoPlaybackDuration(d);
+  const start = Array.from({ length: duration * 10 }, (_, i) => i / 10)
+    .find(t => render(d, t, duration).texts.includes("여행의 발자취"));
+  for (let i = 0; i < 18; i++) {
+    const [x, y] = render(d, start + i / 30, duration).positions.get("1");
+    assert.ok(x > 0 && x < 540 && y > 212 && y < 725);
+  }
+});
+
 test("강릉 근거리 동선은 시군 지도에서 확대하고 단일 핀과 타 지역은 구분한다", () => {
   const a = { ...second, lat: 37.7796, lng: 128.8785 };
   const b = { ...second, lat: 37.8056, lng: 128.9098 };
@@ -272,8 +315,49 @@ test("사진 없는 영상도 한영 네 스타일에서 지도, 장소, 체류 
     const texts = frames.flatMap(frame => frame.texts);
     assert.ok(texts.includes(english ? "On the map" : "여행의 발자취"));
     assert.ok(texts.includes(first.title) && texts.includes(second.title));
-    assert.ok(texts.some(s => s.includes(english ? "153 min" : "체류 153분")));
+    const stay = english ? "2 h 33 min" : "체류 2시간 33분";
+    assert.ok(texts.some(s => s.includes(stay)));
     assert.ok(texts.includes("Next time"));
     assert.deepEqual(frames.flatMap(frame => frame.ids), []);
   }
+});
+
+test("Cinematic 분할 화면은 사진별 하단에 장소명을 두고 같은 지역을 두 번 쓰지 않는다", () => {
+  const photos = Array.from({ length: 6 }, (_, i) => ({
+    ...photo(first), id: String(i), label: "장소 " + i,
+  }));
+  const d = draft("cinematic", { photos, scope: "year", showMap: false });
+  const frame = render(d, 11.4);
+  assert.deepEqual(frame.ids, ["1", "2"]);
+  assert.ok(frame.positions.get("장소 1")[1] < 476);
+  assert.ok(frame.positions.get("장소 2")[1] > 484);
+  assert.ok(!frame.texts.includes(first.region));
+});
+
+test("Replay는 지도 없이도 사진 8장에 각각 1.4초 이상을 배정하고 최장 체류 사진을 연결한다", () => {
+  const photos = Array.from({ length: 8 }, (_, i) => ({
+    ...photo(i === 7 ? second : first), id: String(i), label: "사진 " + i,
+  }));
+  const d = draft("replay", { photos, showMap: false });
+  const duration = travelVideoPlaybackDuration(d);
+  assert.equal(duration, 21);
+  const frames = Array.from({ length: duration * 30 }, (_, i) => render(d, i / 30, duration));
+  const highlight = frames.find(frame => frame.texts.includes("2시간 18분"));
+  assert.deepEqual(highlight.ids, ["7"]);
+  for (const shot of photos) {
+    const begin = frames.findIndex(frame => frame.texts.includes(shot.label));
+    assert.ok(begin >= 0);
+    assert.ok(frames[begin + 40].texts.includes(shot.label));
+  }
+});
+
+test("사진이 없는 Magazine도 여섯 방문지와 연속된 쪽수를 표시한다", () => {
+  const stops = Array.from({ length: 6 }, (_, i) => ({ ...first, id: String(i), title: "여행지 " + i }));
+  const d = draft("magazine", { photos: [], stops });
+  const duration = travelVideoPlaybackDuration(d);
+  const frames = Array.from({ length: duration * 30 }, (_, i) => render(d, i / 30, duration));
+  const list = frames.find(frame => frame.texts.includes("방문한 곳") && !frame.texts.includes("여행의 발자취") && frame.texts.includes("여행지 5"));
+  assert.ok(stops.every(stop => list.texts.includes(stop.title)));
+  assert.ok(list.texts.includes("Masil"));
+  assert.ok(frames.at(-1).texts.includes("04"));
 });

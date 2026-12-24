@@ -5,6 +5,8 @@ import { getRouteDateKey } from "../routeDisplay";
 import { getMemoryPhotos } from "./memoryPhotos";
 import type { MyRoute } from "../types";
 
+export { travelVideoDuration } from "../services/video/mapTiming";
+
 export type TravelVideoStyle = "replay" | "magazine" | "cinematic" | "diary";
 export type TravelVideoScope =
   | { type: "trip" | "day"; route: MyRoute; dayIndex?: number }
@@ -184,10 +186,4 @@ export function togglePlacePhotos(draft: TravelVideoDraft) {
     used.add(photo.src);
   }
   return photos;
-}
-
-/** 사진이 적을 때는 결산도 짧게 편집하고 네 장부터 기존 재생 시간을 유지한다. */
-export function travelVideoDuration(scope: TravelVideoDraft["scope"], count: number) {
-  if (count < 4) return 8 + 2 * count;
-  return scope === "year" ? 25 : scope === "month" ? 20 : 15;
 }

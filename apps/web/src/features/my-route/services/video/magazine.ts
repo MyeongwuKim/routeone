@@ -1,79 +1,66 @@
-import { Frame, cream, ease, gold, ink, mix, out, serial, shortDate, white } from "./frame";
+import { Frame, ease, out, serial, shortDate, stayTime, white, type Shot } from "./frame";
 
-let mask: HTMLCanvasElement | undefined;
-let maskText = "";
+export const blue = "#123ad9",
+  orange = "#ff522f",
+  paper = "#fffdf5";
+const black = "#131419";
 
-/** 연도나 월을 도려낸 표지는 글자가 바뀔 때만 다시 만든다. */
-function stampMask(f: Frame) {
-  if (!f.c.canvas.ownerDocument) return;
-  if (mask && maskText === f.stamp) return mask;
-  const paper = f.c.canvas.ownerDocument.createElement("canvas");
-  paper.width = 1080;
-  paper.height = 1920;
-  const c = paper.getContext("2d");
-  if (!c) return;
-  c.fillStyle = ink;
-  c.fillRect(0, 0, 1080, 1920);
-  c.globalCompositeOperation = "destination-out";
-  c.font = "italic bold 350px Georgia, serif";
-  c.textAlign = "center";
-  c.fillText(f.stamp, 540, 990, 930);
-  maskText = f.stamp;
-  mask = paper;
-  return mask;
+/** 지도 등 중간 장면을 숨기면 다음 지면의 쪽수도 당겨진다. */
+export function folio(f: Frame, page: number, color = black) {
+  f.text("Masil", 30, 62, 43, color, 146, "italic bold", "left");
+  f.text("TRAVEL   /   " + f.stamp, 451, 56, 17, color, 269, "mono", "right");
+  f.text(serial(page - 1), 510, 56, 20, color, 50, "mono", "right");
+  f.rect(30, 80, 480, 2, color);
 }
 
-/** 25초 시안의 첫 세 사진을 겹친 뒤 연도 안에 마지막 사진을 남긴다. */
+/** 사진은 지면에 고정하고 확대하며, 제목은 인쇄 영역 아래에서 올린다. */
+function headline(f: Frame, title: string, y: number, t: number, color = blue, size = 61) {
+  f.layer(() => {
+    const c = f.c;
+    c.beginPath();
+    c.rect(0, y - size * 1.16, 540, size * 1.35);
+    c.clip();
+    f.text(title, 27, y + (1 - out(t)) * size * 1.4, size, color, 486, "900", "left");
+  });
+}
+
 export function intro(f: Frame, t: number) {
-  const { c } = f;
-  f.rect(0, 0, 540, 960, ink);
-  f.shots.slice(0, 3).forEach((shot, i) => {
-    const p = i ? out((t - 0.11 * i) / 0.18) : 1;
-    if (p)
-      f.layer(() => {
-        c.translate(270 + (1 - p) * (i === 1 ? -610 : 610), 480 - (1 - p) * 235);
-        c.rotate((1 - p) * (i === 1 ? -0.24 : 0.24));
-        f.rect(-280, -490, 560, 980, cream);
-        f.picture(shot, -270, -480, 540, 960, 1 + 0.13 * t);
-      });
+  f.picture(f.shots[0], 0, 0, 540, 960, 1 + t * 0.09);
+  const shade = f.c.createLinearGradient(0, 0, 0, 960);
+  shade.addColorStop(0, "#071a4199");
+  shade.addColorStop(0.45, "#071a4100");
+  shade.addColorStop(1, "#001338e6");
+  f.rect(0, 0, 540, 960, shade);
+  f.rise(t / 0.18, () => {
+    f.text("Masil", 270, 201, 228, white, 502, "italic bold");
+    f.rect(26, 223, 488, 2, white);
+    f.text("THE TRAVEL ISSUE", 28, 255, 21, white, 298, "mono", "left");
+    f.text(f.stamp, 510, 255, 21, white, 180, "mono", "right");
   });
-  const k = ease((t - 0.33) / 0.21);
-  f.layer(() => {
-    const paper = stampMask(f);
-    if (paper) {
-      const z = 1 + 3 * (1 - k) ** 3;
-      c.translate(270, 480);
-      c.scale(z, z);
-      c.drawImage(paper, -270, -480, 540, 960);
-    } else {
-      f.rect(0, 0, 540, 960, "#103e33ce");
-      f.text(f.stamp, 270, 495, 172, gold, 466, "italic bold");
-    }
-  }, k);
-  f.rise((t - 0.43) / 0.18, () => f.text(f.title, 270, 632, 44));
-  f.rise((t - 0.52) / 0.16, () => f.text(f.coverStats || f.range, 270, 701, 22, gold, 460, "500"));
+  const split = f.title.indexOf(", ");
+  if (split > 0 && split < f.title.length - 2) {
+    headline(f, f.title.slice(0, split + 1), 742, (t - 0.12) / 0.22, white, 88);
+    headline(f, f.title.slice(split + 2), 842, (t - 0.22) / 0.22, white, 88);
+  } else headline(f, f.title, 842, (t - 0.12) / 0.23, white, 84);
+  f.rise((t - 0.28) / 0.22, () => f.text(f.coverStats || f.range, 32, 906, 22, white, 476, "600", "left"));
 }
 
-/** 선택한 사진 띠 아래 기간별 여행 횟수 또는 선택 사진 수와 실제 방문 수를 올린다. */
 export function numbers(f: Frame, t: number) {
-  const { c, d, shots } = f;
-  f.rect(0, 0, 540, 960, ink);
-  f.layer(() => {
-    c.translate(270, 270);
-    c.rotate(-0.112);
-    shots.forEach((shot, i) =>
-      f.rise((t - i * 0.025) / 0.2, () => {
-        const x =
-          (i - (shots.length - 1) / 2) * 164 - 79 + (0.5 - t) * Math.max(96, shots.length * 164 - 410);
-        if (x < -480 || x > 320) return;
-        f.rect(x, -104, 158, 208, cream);
-        f.picture(shot, x + 6, -98, 146, 167);
-        f.text(serial(i), x + 12, 94, 15, ink, 130, "italic", "left");
-      }),
-    );
-  });
+  const { d, shots } = f;
+  f.rect(0, 0, 540, 960, paper);
+  folio(f, 2);
+  const heading = d.english
+    ? "In numbers"
+    : d.scope === "year"
+      ? "올해의 여행"
+      : d.scope === "month"
+        ? "이달의 여행"
+        : "여행 기록";
+  headline(f, heading, 174, t / 0.27);
+  f.picture(shots[1] ?? shots[0], 30, 213, shots.length === 1 ? 480 : 303, 326, 1 + t * 0.08);
+  if (shots.length > 1) f.picture(shots[2] ?? shots[0], 343, 213, 167, 326, 1.09 - t * 0.08);
   const period = d.scope === "month" || d.scope === "year";
-  const first = period ? d.tripCount : d.photos.length;
+  const first = period ? d.tripCount : shots.length;
   const rows = [
     [
       first,
@@ -81,27 +68,21 @@ export function numbers(f: Frame, t: number) {
     ],
     [d.stops.length, d.english ? (d.stops.length === 1 ? "stop" : "stops") : "곳의 방문지"],
   ] as const;
-  rows.forEach(([n, label], i) =>
-    f.rise((t - 0.13 - i * 0.15) / 0.2, () => {
-      const y = 585 + i * 184;
-      f.text(String(Math.round(n * out((t - 0.13 - i * 0.15) / 0.43))), 132, y, 150, gold, 185, "italic");
-      f.text(label, 246, y - 12, 41, cream, 255, "700", "left");
-    }),
-  );
+  rows.forEach(([count, label], i) => {
+    const x = 32 + i * 250;
+    const value = Math.round(count * out((t - 0.08 - i * 0.12) / 0.52));
+    f.text(String(value).padStart(2, "0"), x - 9, 728, 171, blue, 225, "italic bold", "left");
+    f.text(label, x, 790, 31, black, 226, "700", "left");
+  });
+  f.rect(30, 858, 480, 2, black);
+  f.text(f.range, 30, 910, 22, black, 480, "mono", "left");
 }
 
-/** 체류 시간이 있는 경우에만 최장 방문을 강조한다. 방문 사진이 없으면 글자로만 보여 준다. */
-export function highlight(f: Frame, t: number) {
-  const { d, c } = f;
+/** 강조할 방문지에 연결된 사진이 없으면 해당 지면을 장소명과 날짜로 채운다. */
+export function highlight(f: Frame, t: number, page: number) {
+  const { d } = f;
   const place = (d.showStats && f.longest) || d.stops[0];
   const shot = f.shotFor(place);
-  if (shot) f.picture(shot, 0, 0, 540, 960, 1 + 0.095 * t);
-  else f.rect(0, 0, 540, 960, ink);
-  const g = c.createLinearGradient(0, 0, 0, 960);
-  g.addColorStop(0, "#052b3710");
-  g.addColorStop(0.58, "#02242198");
-  g.addColorStop(1, "#022421fa");
-  f.rect(0, 0, 540, 960, g);
   const minutes = d.showStats && place.stayMinutes;
   const label = minutes
     ? d.english
@@ -110,98 +91,113 @@ export function highlight(f: Frame, t: number) {
     : d.english
       ? "First stop"
       : "첫 번째 방문지";
-  f.rise(t / 0.22, () => f.text(label, 39, 504, 25, gold, 460, "700", "left"));
-  f.rise((t - 0.08) / 0.21, () => f.text(place.title, 36, 578, 56, cream, 468, "700", "left"));
-  const hours = minutes ? Math.floor(minutes / 60) : 0;
-  const time = minutes
-    ? [
-        hours ? hours + (d.english ? " h" : "시간") : "",
-        minutes % 60 ? (minutes % 60) + (d.english ? " min" : "분") : "",
-      ]
-        .join(" ")
-        .trim()
-    : place.region === place.title
-      ? ""
-      : place.region;
-  f.rise((t - 0.16) / 0.23, () => f.text(time, 36, 704, minutes ? 76 : 43, cream, 465, "italic", "left"));
-  f.rise((t - 0.27) / 0.22, () => {
-    f.rect(40, 750, 457, 1, "#ffffff90");
-    f.text(shortDate(place.date), 40, 797, 22, gold, 96, "500", "left");
-    f.text(d.caption, 148, 797, 21, cream, 350, "500", "left");
+  const time = minutes ? stayTime(minutes, d.english) : place.region === place.title ? "" : place.region;
+  f.rect(0, 0, 540, 960, blue);
+  folio(f, page, white);
+  f.text(label, 30, shot ? 155 : 390, 30, white, 480, "600", "left");
+  headline(f, place.title, shot ? 248 : 493, t / 0.27, white, 79);
+  if (shot) f.picture(shot, 0, 286, 540, 489, 1 + 0.08 * t);
+  f.rise((t - 0.12) / 0.23, () => f.text(time, 26, 883, 67, white, 350, "800", "left"));
+  f.text(shortDate(place.date), 510, 884, 22, white, 125, "mono", "right");
+}
+
+function spread(f: Frame, shots: Shot[], t: number) {
+  // 마지막 지면은 사진 수에 따라 한 장 또는 두 줄로 나눠 빈 칸을 남기지 않는다.
+  const top = shots.length <= 3 ? 1 : Math.floor(shots.length / 2);
+  shots.forEach((shot, i) => {
+    const upper = i < top;
+    const count = upper ? top : shots.length - top;
+    const col = upper ? i : i - top;
+    const width = 492 / count;
+    const y = upper ? 212 : 524;
+    const height = shots.length === 1 ? 540 : upper ? 300 : 228;
+    const x = 30 + col * width;
+    const k = out((t - i * 0.035) / 0.32);
+    f.layer(() => {
+      f.c.beginPath();
+      f.c.rect(x, y, width - 12, height * k);
+      f.c.clip();
+      f.picture(shot, x, y, width - 12, height, 1.08 - 0.08 * k);
+    });
   });
 }
 
-/** 인화 사진을 선택 순서대로 쌓고 같은 사진을 한 장의 결산 카드로 모은다. */
-export function ending(f: Frame, t: number) {
-  const { c, d, shots } = f;
-  const p = ease((t - 0.45) / 0.195),
-    n = shots.length;
-  f.rect(0, 0, 540, 960, "#e6e4d7");
-  f.layer(() => {
-    f.rect(0, 0, 540, 960, ink);
-    f.rect(41, 182, 458, 596, cream);
-  }, p);
-  f.layer(
-    () =>
-      f.text(
-        d.photos.length ? (d.english ? "In photographs" : "사진으로 남은 순간들") : f.title,
-        270,
-        158,
-        37,
-        ink,
-      ),
-    1 - p,
-  );
-  const cols = n === 1 ? 1 : n > 6 ? 4 : n > 4 ? 3 : 2,
-    rows = Math.ceil(n / cols);
-  const active = Math.min(n - 1, Math.floor((t * n) / 0.44));
-  shots.forEach((shot, i) => {
-    const k = out((t - (i * 0.44) / n) / Math.min(0.095, 0.44 / n));
-    if (!k) return;
-    const side = i % 2 ? 1 : -1;
-    const row = Math.floor(i / cols),
-      count = Math.min(n - row * cols, cols);
-    const gx = 270 + (((i % cols) - (count - 1) / 2) * 420) / cols;
-    const gy = 480 + ((row - (rows - 1) / 2) * 310) / rows;
-    const w = mix(344, 420 / cols - 8, p),
-      h = mix(339, 310 / rows - 8, p);
-    const pad = 15 * (1 - p),
-      footer = 75 * (1 - p);
-    f.layer(() => {
-      c.translate(mix(270 + side * (550 * (1 - k) + 9), gx, p), mix(480 - 430 * (1 - k) + i * 4, gy, p));
-      c.rotate(side * (0.08 + 0.045 * Math.cos(i) + 0.25 * (1 - k)) * (1 - p));
-      f.rect(-w / 2 - pad + 3, -h / 2 - pad - footer / 2 + 6, w + 2 * pad, h + 2 * pad + footer, "#10292522");
-      f.rect(-w / 2 - pad, -h / 2 - pad - footer / 2, w + 2 * pad, h + 2 * pad + footer, white);
-      f.picture(shot, -w / 2, -h / 2 - footer / 2, w, h);
-      f.layer(
-        () => {
-          f.text(d.showPlaces ? shot.name : serial(i), -w / 2 + 8, h / 2 + 16, 27, ink, 222, "700", "left");
-          f.text(shortDate(shot.date), w / 2 - 8, h / 2 + 16, 23, ink, 90, "italic", "right");
-        },
-        (1 - p) ** 3,
-      );
-    });
-  });
-  // 카드 하단으로 기록이 옮겨가기 전에 인화 사진 아래 문구를 지운다.
-  const region = d.showPlaces && shots[active].region !== shots[active].name ? shots[active].region : "";
-  f.layer(() => f.text(d.caption || region, 270, 828, 24, ink), 1 - ease((t - 0.45) / 0.13));
-  f.layer(
-    () => {
-      f.text(f.stamp, 60, 287, 80, ink, 189, "italic bold", "left");
-      f.text(f.title, 476, 282, 27, ink, 212, "700", "right");
-      f.text(f.summary, 270, 680, 22, ink, 412);
-      f.rect(64, 710, 412, 1, "#c3cebc");
-      f.text(d.caption, 65, 750, 19, ink, 309, "500", "left");
-      f.text("Masil", 435, 752, 27, ink, 82, "italic bold");
-    },
-    ease((t - 0.58) / 0.085),
-  );
-  if (t > 0.67 && t < 0.86) {
-    const x = mix(-390, 670, (t - 0.67) / 0.19),
-      g = c.createLinearGradient(x, 450, x + 240, 350);
-    ["#fff9d000", "#fff8c344", "#fffff85a", "#ffd18a22", "#fff9d000"].forEach((v, i) =>
-      g.addColorStop(i / 4, v),
+/** 2장 이상이면 먼저 한 장씩 크게 넘기고 마지막 지면에는 선택한 사진을 모두 남긴다. */
+export function ending(f: Frame, t: number, page: number) {
+  const { d, shots } = f;
+  f.rect(0, 0, 540, 960, paper);
+  folio(f, page);
+  headline(f, f.title, 174, t / 0.15);
+  const start = shots.length > 1 ? 0.52 : 0;
+  if (t < start + 0.13 && start) {
+    const position = Math.min(shots.length - 1, (t / start) * shots.length);
+    const i = Math.floor(position);
+    const phase = position - i;
+    f.layer(
+      () => {
+        f.picture(shots[i], 30, 212, 480, 540, 1 + 0.055 * phase);
+        if (i > 0 && phase < 0.23) {
+          const edge = 480 * ease(phase / 0.23);
+          f.c.beginPath();
+          f.c.rect(30 + edge, 212, 480 - edge, 540);
+          f.c.clip();
+          f.picture(shots[i - 1], 30, 212, 480, 540, 1.055);
+        }
+      },
+      1 - ease((t - start) / 0.13),
     );
-    f.rect(41, 182, 458, 596, g);
   }
+  if (t >= start) spread(f, shots, (t - start) / (1 - start));
+  f.text(d.caption, 30, 819, 35, black, 480, "700", "left");
+  f.rect(30, 852, 480, 2, black);
+  f.text("Masil", 30, 917, 48, blue, 186, "italic bold", "left");
+  f.text(f.summary, 510, 907, 19, blue, 302, "600", "right");
+}
+
+/** 사진이 없는 호에도 표지, 방문 목록, 뒷표지의 제호와 쪽수를 유지한다. */
+export function textIssue(
+  f: Frame,
+  t: number,
+  kind: "cover" | "visits" | "end",
+  page: number,
+  stats: string,
+) {
+  const cover = kind === "cover";
+  const bg = cover ? blue : paper,
+    fg = cover ? white : blue;
+  f.rect(0, 0, 540, 960, bg);
+  if (cover) {
+    f.text("Masil", 270, 202, 227, white, 502, "italic bold");
+    f.rect(28, 222, 484, 2, white);
+    f.text("THE TRAVEL ISSUE", 30, 256, 20, white, 310, "mono", "left");
+    f.text(f.stamp, 510, 256, 21, white, 165, "mono", "right");
+  } else folio(f, page);
+  if (kind === "visits") {
+    headline(f, f.d.english ? "The itinerary" : "방문한 곳", 205, t / 0.23);
+    const count = Math.min(6, f.d.stops.length);
+    for (let i = 0; i < count; i++) {
+      const index = Math.round((i * (f.d.stops.length - 1)) / Math.max(1, count - 1));
+      const y = 332 + i * 105;
+      f.rise((t - i * 0.075) / 0.21, () => {
+        f.rect(30, y - 80, 480, 1, blue);
+        f.text(serial(index), 30, y, 53, orange, 83, "italic bold", "left");
+        f.text(f.d.stops[index].title, 133, y, 35, black, 376, "700", "left");
+      });
+    }
+    return;
+  }
+  f.rect(30, 578, 75, 6, orange);
+  headline(f, cover ? f.title : f.d.caption.trim() || f.title, 701, t / 0.35, fg, 74);
+  f.rect(30, 753, 480, 2, fg);
+  f.text(
+    cover ? f.coverStats || f.range : f.d.showStats ? "" : f.range,
+    30,
+    805,
+    22,
+    fg,
+    480,
+    "mono",
+    "left",
+  );
+  if (!cover && f.d.showStats) f.text(stats, 30, 868, 28, black, 480, "700", "left");
 }

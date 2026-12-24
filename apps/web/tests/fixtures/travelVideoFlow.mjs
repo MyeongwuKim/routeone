@@ -35,7 +35,7 @@ async (page) => {
     await ready();
     await tap("일시 정지");
     await p.locator('input[type="range"]').fill("8");
-    check(await p.getByText("0:08 / 0:15").isVisible(), "15초 미리보기 탐색");
+    check(await p.getByText("0:08 / 0:18").isVisible(), "지도 포함 18초 미리보기 탐색");
     await tap("사진");
     await tap("뒤로 이동");
     await tap("문구");
@@ -97,7 +97,7 @@ async (page) => {
       }
     });
     check(
-      result[0] === "video/mp4" && result[1] === 15 && result[2] * 16 === result[3] * 9 && result[4] === 450,
+      result[0] === "video/mp4" && result[1] === 19 && result[2] * 16 === result[3] * 9 && result[4] === 570,
       "9:16 MP4 전체 재생",
     );
     await tap("Film Diary");
@@ -158,7 +158,7 @@ async (page) => {
     check(await button("일시 정지").isVisible(), "잠금 해제 후 음악과 영상 자동 재개");
     await p.getByRole("slider", { name: /음량/ }).fill("55");
     await p.getByRole("slider", { name: /시작점/ }).fill("2");
-    await p.getByText("사용 구간 2초 ~ 17초", { exact: true }).waitFor();
+    await p.getByText("사용 구간 2초 ~ 21초", { exact: true }).waitFor();
     await tap("음악 적용");
     await p.getByRole("button", { name: /보사노바/ }).click();
     await button("음악 적용").waitFor();
@@ -188,7 +188,7 @@ async (page) => {
         await context.close();
       }
     });
-    check(Math.abs(audio[0] - 15) < 0.5 && audio[1], "저장 MP4에 15초 배경음악 포함");
+    check(Math.abs(audio[0] - 19) < 0.5 && audio[1], "저장 MP4에 19초 배경음악 포함");
     await tap("무음");
     await tap("취소");
     check(await button("MP4 저장").isVisible(), "미리듣기 취소 후 생성 파일 유지");
@@ -201,13 +201,13 @@ async (page) => {
     await tap("월간");
     await tap("2026년 9월");
     await ready();
-    check(await p.getByText("20초").isVisible(), "월간 결산 20초");
+    check(await p.getByText("24초").isVisible(), "월간 결산 24초");
     await tap("뒤로");
     check((await button("월간").getAttribute("aria-pressed")) === "true", "결산 월간 탭 복귀");
     await tap("연간");
     await tap("2026년");
     await ready();
-    check(await p.getByText("25초").isVisible(), "연간 결산 25초");
+    check(await p.getByText("28초").isVisible(), "연간 결산 28초");
     check(
       await p.evaluate(() => {
         const test = window.travelCardTest;
