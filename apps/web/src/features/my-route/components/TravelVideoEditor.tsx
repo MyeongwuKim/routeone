@@ -86,6 +86,8 @@ export default function TravelVideoEditor({ routes, scope, english, onClose, onB
       ref={dialog}
       aria-label={title}
       onCancel={(e) => {
+        // 파일 선택창을 취소해도 편집기와 미리듣기는 유지한다.
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         leave(onBack);
       }}

@@ -32,6 +32,7 @@ async function localDuration(file: File) {
 const tracks = [
   ["departure", "설레는 출발", "First Steps"],
   ["coast", "바다를 따라서", "Coastline"],
+  ["funky", "재즈 하우스", "Jazz House"],
   ["afternoon", "느린 오후", "Slow Afternoon"],
   ["moments", "우리의 순간", "Our Moments"],
   ["again", "다시 떠나는 날", "On the Road Again"],

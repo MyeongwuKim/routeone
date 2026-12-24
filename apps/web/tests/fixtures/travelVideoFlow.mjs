@@ -103,6 +103,14 @@ async (page) => {
     await tap("Film Diary");
     check((await button("MP4 저장").count()) === 0, "스타일 변경 후 이전 파일 제거");
     await tap("음악");
+    const picker = p.waitForEvent("filechooser");
+    await tap("내 음악");
+    await picker;
+    await p.locator('input[type="file"][accept*="audio"]').dispatchEvent("cancel", {
+      bubbles: true,
+      cancelable: false,
+    });
+    check(await button("내 음악").isVisible(), "파일 선택 취소 후 영상 편집기 유지");
     await p.getByRole("button", { name: /느린 오후/ }).click();
     await button("음악 적용").waitFor();
     check(await button("일시 정지").isVisible(), "곡 선택 후 영상과 함께 재생");
