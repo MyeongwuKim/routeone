@@ -19,6 +19,9 @@ type Props = {
   picking: boolean;
   setPicking: (value: boolean) => void;
   busy: boolean;
+  playing: boolean;
+  audition: (music: TravelVideoDraft["music"], replay?: boolean) => void;
+  cancelPreview: () => void;
 };
 
 /** 썸네일은 실제 여행의 첫 장면을 한 번만 그린다. 선택한 스타일만 위에서 재생한다. */
@@ -44,6 +47,9 @@ export default function TravelVideoTools({
   images,
   picking,
   setPicking,
+  playing,
+  audition,
+  cancelPreview,
   busy,
 }: Props) {
   const { english } = draft;
@@ -65,7 +71,10 @@ export default function TravelVideoTools({
             key={id}
             disabled={picking}
             aria-pressed={id === tab}
-            onClick={() => setTab(id)}
+            onClick={() => {
+              if (tab === "music" && id !== tab) cancelPreview();
+              setTab(id);
+            }}
             className="min-h-11 text-sm font-bold text-slate-500 aria-pressed:text-brand-800 dark:text-slate-400 dark:aria-pressed:text-brand-100"
           >
             {labels[i]}
@@ -77,7 +86,7 @@ export default function TravelVideoTools({
         />
       </div>
       <div key={tab} className="min-h-0 flex-1 overflow-auto overscroll-contain px-4 py-3">
-        {tab === "music" && <TravelMusicPanel {...{ audio, duration, draft, edit, setPicking }} />}
+        {tab === "music" && <TravelMusicPanel {...{ audio, duration, draft, audition, playing, setPicking }} />}
         {tab === "style" && (
           <div className="grid grid-cols-4 gap-2">
             {(Object.keys(styles) as TravelVideoStyle[]).map((style) => (

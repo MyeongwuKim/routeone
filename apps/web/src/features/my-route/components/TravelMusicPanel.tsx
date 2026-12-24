@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { LuChevronLeft, LuChevronRight, LuMusic2, LuUpload, LuVolumeX } from "react-icons/lu";
+import { LuChevronLeft, LuChevronRight, LuLoaderCircle, LuMusic2, LuUpload, LuVolumeX } from "react-icons/lu";
 import type { TravelVideoDraft } from "../models/travelVideo";
 
 // 내장 WebView는 모듈을 data URL로 실행하므로 음원도 선택한 모듈 안에서 읽는다.
@@ -42,7 +42,8 @@ type Props = {
   draft: TravelVideoDraft;
   duration: number;
   audio: () => AudioContext;
-  edit: (changes: Partial<TravelVideoDraft>) => void;
+  playing: boolean;
+  audition: (music: TravelVideoDraft["music"], replay?: boolean) => void;
   setPicking: (value: boolean) => void;
 };
 
@@ -101,7 +102,7 @@ function MusicRow({ english, children }: { english: boolean; children: ReactNode
 }
 
 /** 사용자가 고른 한 곡만 읽는다. 파일과 디코딩 결과는 네트워크 요청에 포함하지 않는다. */
-export default function TravelMusicPanel({ draft, duration, audio, edit, setPicking }: Props) {
+export default function TravelMusicPanel({ draft, duration, audio, audition, playing, setPicking }: Props) {
   const { english: en, music } = draft;
   const input = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState("");
@@ -111,16 +112,32 @@ export default function TravelMusicPanel({ draft, duration, audio, edit, setPick
   const pick =
     "flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-brand-100 px-3 text-sm font-semibold aria-pressed:border-brand-700 aria-pressed:bg-brand-50 aria-pressed:text-brand-900 dark:border-slate-700 dark:aria-pressed:bg-brand-100";
 
+  function icon(id: string) {
+    if (loading === id) return <LuLoaderCircle aria-hidden className="motion-safe:animate-spin" />;
+    if (playing && music?.id === id && music.volume > 0) {
+      return (
+        <span aria-hidden className="music-meter flex h-3.5 w-3.5 items-center justify-center gap-0.5">
+          <i /><i /><i />
+        </span>
+      );
+    }
+    return id === "local" ? <LuUpload aria-hidden /> : <LuMusic2 aria-hidden />;
+  }
+
   async function load(id: string, name: string, file?: File) {
     setError("");
     if (file && file.size > 20 * 1024 * 1024) {
       setError(en ? "Choose a file up to 20 MB." : "20MB 이하의 파일을 선택해 주세요.");
       return;
     }
-    setLoading(name);
+    setLoading(id);
     setPicking(true);
     try {
       const context = audio();
+      if (!file && music?.id === id) {
+        audition(music, true);
+        return;
+      }
       const seconds = file ? await localDuration(file) : 0;
       if (!Number.isFinite(seconds) || seconds > 300) {
         setError(en ? "Choose a track up to 5 minutes long." : "5분 이하의 곡을 선택해 주세요.");
@@ -132,7 +149,7 @@ export default function TravelMusicPanel({ draft, duration, audio, edit, setPick
       const decoder = context.sampleRate === 48000 ? context : new OfflineAudioContext(2, 1, 48000);
       const buffer = await decoder.decodeAudioData(await data.arrayBuffer());
       if (!buffer.duration) throw new Error();
-      edit({ music: { id, name, buffer, start: 0, volume: music?.volume ?? 0.7 } });
+      audition({ id, name, buffer, start: 0, volume: music?.volume ?? 0.7 }, true);
     } catch {
       setError(
         en ? "Couldn’t open this track. Try another file." : "음악을 열지 못했어요. 다른 곡을 선택해 주세요.",
@@ -151,14 +168,22 @@ export default function TravelMusicPanel({ draft, duration, audio, edit, setPick
           aria-pressed={!music}
           onClick={() => {
             setError("");
-            edit({ music: undefined });
+            if (music) audition(undefined);
           }}
         >
           <LuVolumeX />
           {en ? "None" : "무음"}
         </button>
-        <button className={pick} aria-pressed={music?.id === "local"} onClick={() => input.current?.click()}>
-          <LuUpload />
+        <button
+          className={pick}
+          aria-busy={loading === "local"}
+          aria-pressed={music?.id === "local"}
+          onClick={() => {
+            audio();
+            input.current?.click();
+          }}
+        >
+          {icon("local")}
           {en ? "My audio" : "내 음악"}
         </button>
         <input
@@ -178,10 +203,11 @@ export default function TravelMusicPanel({ draft, duration, audio, edit, setPick
             <button
               key={id}
               className={pick}
+              aria-busy={loading === id}
               aria-pressed={music?.id === id}
               onClick={() => void load(id, en ? eng : ko)}
             >
-              <LuMusic2 />
+              {icon(id)}
               {en ? eng : ko}
               {id === recommended[draft.style] && (
                 <span className="text-xs text-brand-600">{en ? "Suggested" : "추천"}</span>
@@ -189,19 +215,8 @@ export default function TravelMusicPanel({ draft, duration, audio, edit, setPick
             </button>
           ))}
       </MusicRow>
-      {loading && (
-        <p role="status" className="text-sm">
-          {loading}…
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="text-sm">
-          {error}
-        </p>
-      )}
       {music && (
         <>
-          {music.id === "local" && <p className="truncate text-sm font-semibold">{music.name}</p>}
           <label className="flex items-center gap-3 text-sm">
             {en ? "Volume" : "음량"}
             <input
@@ -210,7 +225,7 @@ export default function TravelMusicPanel({ draft, duration, audio, edit, setPick
               min="0"
               max="100"
               value={Math.round(music.volume * 100)}
-              onChange={(e) => edit({ music: { ...music, volume: +e.target.value / 100 } })}
+              onChange={(e) => audition({ ...music, volume: +e.target.value / 100 })}
             />
             <span className="w-14 text-right tabular-nums">{Math.round(music.volume * 100)}%</span>
           </label>
@@ -224,7 +239,7 @@ export default function TravelMusicPanel({ draft, duration, audio, edit, setPick
               step="0.1"
               value={start}
               disabled={!max}
-              onChange={(e) => edit({ music: { ...music, start: +e.target.value } })}
+              onChange={(e) => audition({ ...music, start: +e.target.value })}
             />
             <span className="w-14 text-right tabular-nums">
               {start.toFixed(1)}
@@ -233,14 +248,15 @@ export default function TravelMusicPanel({ draft, duration, audio, edit, setPick
           </label>
         </>
       )}
+      {error && <p role="alert" className="text-sm text-rose-600 dark:text-rose-300">{error}</p>}
       <p className="text-xs text-slate-500 dark:text-slate-300">
-        {music
-          ? en
-            ? "Short tracks repeat. Music fades out in the last second."
-            : "짧은 곡은 반복하고 마지막 1초는 소리가 서서히 줄어들어요."
-          : en
-            ? "Choose a track or import your own audio (5 min, 20 MB max)."
-            : "곡을 고르거나 내 음악을 불러오세요. 5분, 20MB까지 가능해요."}
+        {music?.id === "local" ? (
+          <span className="block truncate">{music.name}</span>
+        ) : music ? (
+          en ? "Short tracks repeat. Music fades out in the last second." : "짧은 곡은 반복하고 마지막 1초는 소리가 서서히 줄어들어요."
+        ) : (
+          en ? "Tap a track to preview or import audio (5 min, 20 MB max)." : "곡을 눌러 미리 들어보세요. 내 음악은 5분, 20MB까지 가능해요."
+        )}
       </p>
     </fieldset>
   );

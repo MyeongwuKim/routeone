@@ -10,16 +10,16 @@ type Props = {
   images: ReadonlyMap<string, HTMLImageElement>;
   duration: number;
   busy: boolean;
+  previewing: boolean;
+  playing: boolean;
+  setPlaying: (value: boolean) => void;
 };
 
 /** 미리보기와 저장은 같은 타임라인을 사용한다. 미리보기는 작은 캔버스에서 최대 60fps로 재생한다. */
-export default function TravelVideoPlayer({ audio, draft, images, duration, busy }: Props) {
+export default function TravelVideoPlayer({ audio, draft, images, duration, busy, previewing, playing, setPlaying }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const time = useRef(0);
   const [position, setPosition] = useState(0);
-  const [playing, setPlaying] = useState(
-    () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-  );
   const [hidden, setHidden] = useState(document.hidden);
   const active = playing && !busy && !hidden;
   useEffect(() => {
@@ -72,13 +72,21 @@ export default function TravelVideoPlayer({ audio, draft, images, duration, busy
   }
   return (
     <>
-      <div className="video-stage">
+      <div className="video-stage relative">
         <canvas
           width="432"
           height="768"
           ref={canvas}
           aria-label={english ? "Video preview" : "영상 미리보기"}
         />
+        {previewing && (
+          <span
+            role="status"
+            className="pointer-events-none absolute bottom-2 max-w-[85%] truncate rounded-full bg-black/65 px-3 py-1 text-xs font-semibold text-white"
+          >
+            {english ? "Preview" : "미리듣기"} · {draft.music?.name ?? (english ? "None" : "무음")}
+          </span>
+        )}
       </div>
       <div className="mx-auto flex w-full max-w-md items-center gap-3 px-4">
         <button
@@ -88,7 +96,7 @@ export default function TravelVideoPlayer({ audio, draft, images, duration, busy
           aria-label={playing ? (english ? "Pause" : "일시 정지") : english ? "Play" : "재생"}
           onClick={() => {
             if (!playing && draft.music) audio();
-            setPlaying((v) => !v);
+            setPlaying(!playing);
           }}
         >
           {playing ? <LuPause /> : <LuPlay />}

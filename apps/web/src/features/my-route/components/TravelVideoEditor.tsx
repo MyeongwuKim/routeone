@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isNativeRuntime } from "@/native-bridge/runtime";
 import { createPortal } from "react-dom";
 import { LuChevronLeft, LuDownload, LuShare2, LuX } from "react-icons/lu";
@@ -34,11 +34,11 @@ const secondary =
 export default function TravelVideoEditor({ routes, scope, english, onClose, onBack }: Props) {
   // 사용자 입력에서 오디오를 활성화하고 일차를 바꿔도 같은 재생 장치를 사용한다.
   const context = useRef<AudioContext | null>(null);
-  function audio() {
+  const audio = useCallback(() => {
     const value = (context.current ??= new AudioContext());
     if (value.state !== "running") void value.resume().catch(() => {});
     return value;
-  }
+  }, []);
   useEffect(
     () => () => {
       void context.current?.close();
@@ -199,6 +199,20 @@ function VideoSession({
   picking,
   setPicking,
 }: SessionProps) {
+  // 미리듣기 중에도 저장용 초안과 기존 출력 파일은 적용 전까지 그대로 둔다.
+  const [preview, setPreview] = useState<Pick<TravelVideoDraft, "music"> | null>(null);
+  const [playback, restart] = useState(0);
+  const [playing, setPlaying] = useState(
+    () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+  const shown = useMemo(() => preview ? { ...draft, ...preview } : draft, [draft, preview]);
+  function audition(music: TravelVideoDraft["music"], replay = false) {
+    setPreview({ music });
+    if (replay) {
+      restart(value => value + 1);
+      setPlaying(true);
+    }
+  }
   const output = useTravelVideoOutput(draft, images, duration);
   const { busy, progress, file, message } = output;
   const en = draft.english;
@@ -223,9 +237,12 @@ function VideoSession({
         <div className="flex min-h-0 min-w-0 flex-col bg-brand-50 pt-2 dark:bg-white/5">
           {images ? (
             <TravelVideoPlayer
-              key={draft.style}
+              key={draft.style + playback}
               audio={audio}
-              draft={draft}
+              draft={shown}
+              previewing={!!preview}
+              playing={playing}
+              setPlaying={setPlaying}
               duration={duration}
               images={images}
               busy={busy}
@@ -236,7 +253,12 @@ function VideoSession({
             </p>
           )}
         </div>
-        <TravelVideoTools {...{ audio, duration, draft, images, picking, setPicking, busy }} edit={change} />
+        <TravelVideoTools
+          {...{ audio, duration, images, picking, setPicking, busy, playing, audition }}
+          draft={shown}
+          cancelPreview={() => setPreview(null)}
+          edit={change}
+        />
       </main>
       <footer className="shrink-0 px-4 pb-[max(0.75rem,var(--app-safe-area-bottom))] pt-1">
         <div className="mx-auto max-w-lg">
@@ -250,7 +272,23 @@ function VideoSession({
               {missingTitle ? (en ? "Enter a title." : "제목을 입력해 주세요.") : message}
             </p>
           )}
-          {progress !== undefined ? (
+          {preview ? (
+            <div className="flex gap-2">
+              <button disabled={picking} className={secondary} onClick={() => setPreview(null)}>
+                {en ? "Cancel" : "취소"}
+              </button>
+              <button
+                disabled={picking}
+                className={action}
+                onClick={() => {
+                  change(preview);
+                  setPreview(null);
+                }}
+              >
+                {en ? "Apply music" : "음악 적용"}
+              </button>
+            </div>
+          ) : progress !== undefined ? (
             <div className="flex min-h-12 items-center gap-4">
               <div className="flex-1">
                 <p className="mb-1 text-sm font-semibold">
