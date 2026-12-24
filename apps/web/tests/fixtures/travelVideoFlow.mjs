@@ -111,9 +111,51 @@ async (page) => {
       cancelable: false,
     });
     check(await button("내 음악").isVisible(), "파일 선택 취소 후 영상 편집기 유지");
+    // 잠금 해제 직후 첫 재개가 거절되는 상황을 실제 미리듣기 장치에서 재현한다.
+    await p.evaluate(() => {
+      const create = AudioContext.prototype.createBufferSource;
+      AudioContext.prototype.createBufferSource = function () {
+        window.previewContext = this;
+        AudioContext.prototype.createBufferSource = create;
+        return create.call(this);
+      };
+    });
     await p.getByRole("button", { name: /느린 오후/ }).click();
     await button("음악 적용").waitFor();
     check(await button("일시 정지").isVisible(), "곡 선택 후 영상과 함께 재생");
+    await p.waitForFunction(() => window.previewContext?.state === "running");
+    await p.evaluate(async () => {
+      Object.defineProperty(document, "hidden", { configurable: true, value: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+      const ctx = window.previewContext;
+      await ctx.suspend();
+      const connect = GainNode.prototype.connect;
+      GainNode.prototype.connect = function (target, ...args) {
+        if (target === ctx.destination) {
+          GainNode.prototype.connect = connect;
+          window.previewMeter = ctx.createAnalyser();
+          connect.call(this, window.previewMeter);
+        }
+        return connect.call(this, target, ...args);
+      };
+      ctx.resume = () => {
+        delete ctx.resume;
+        return Promise.reject(new Error("audio interrupted"));
+      };
+    });
+    await p.evaluate(() => {
+      delete document.hidden;
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("routeone:native-app-active"));
+    });
+    await p.waitForFunction(() => {
+      const meter = window.previewMeter;
+      if (!meter || window.previewContext.state !== "running") return false;
+      const samples = new Float32Array(meter.fftSize);
+      meter.getFloatTimeDomainData(samples);
+      return samples.some((sample) => Math.abs(sample) > 0.001);
+    });
+    check(await button("일시 정지").isVisible(), "잠금 해제 후 음악과 영상 자동 재개");
     await p.getByRole("slider", { name: /음량/ }).fill("55");
     await p.getByRole("slider", { name: /시작점/ }).fill("2");
     await tap("음악 적용");

@@ -63,9 +63,22 @@
 - `services/travelVideoHistory.ts`는 여행 상세의 소유자를 확인한다. 결산은 서버 계정과 현재 사용자가 일치할 때 기록을 마지막 페이지까지 읽는다. `models/travelVideo.ts`는 방문이 있는 완료 일차를 날짜별로 선별한다. 월을 걸친 여행은 해당 월의 일차만 담는다. 계정이 바뀌면 진행 중인 조회 결과를 버리고 편집기를 닫는다.
 - `TravelVideoEditor.tsx`는 여행 전체와 각 DAY의 임시 편집본을 따로 유지한다. 최대 8장의 사진을 골라 순서를 바꾸거나 앨범 사진으로 교체한다. 사진을 따로 올리거나 방문 기록을 수정하지 않는다. 제목·한 줄 기록, 지도·방문 장소·통계 표시를 조절할 수 있다.
 - `services/travelVideoRenderer.ts`와 `services/video/`가 Replay, Magazine, Cinematic, Film Diary의 미리보기와 저장 영상을 그린다. 월간·연간은 방문 횟수와 사진을 차례로 공개하는 Replay로, 여행과 DAY는 Magazine으로 시작한다. 지도는 최대 여섯 곳을 이은 방문 순서이며 강원 경계는 근사치다. 강원 근거리 일정은 시군 경계와 핀을 함께 확대한다. 인증 사진이 한 장도 없으면 장소 대표 사진을 자동으로 채운다. 사진 탭에서 대표 사진을 추가하거나 해제할 수 있고 읽지 못한 사진은 생략한다. 개발 기록의 가상 사진은 `devHistorySeed.ts`에서 장소별로 연결한 관광공사 대표 사진을 사용한다. 영상용 관광공사 사진은 `routeImage.service.ts`에서 허용된 경로만 읽는다. 사진이 없으면 날짜와 지도, 방문 기록을 중심으로 8초 동안 보여 준다. 1~3장은 각각 10·12·14초다. 4장부터 여행과 DAY는 15초, 월간은 20초, 연간은 25초다. 미리보기는 최대 60fps, 저장은 30fps를 목표로 한다.
-- `TravelMusicPanel.tsx`는 기본 무음과 스타일별 추천을 포함한 내장곡 6개, 내 음악(최대 5분·20MB)을 제공한다. 파일은 기기에서만 읽는다. 곡을 고르면 영상과 함께 처음부터 미리 듣는다. `TravelVideoEditor.tsx`는 무음·곡·음량·시작점을 ‘음악 적용’으로 확정할 때만 저장용 초안을 변경한다. 취소하거나 음악 탭을 떠나면 기존 설정과 생성 파일을 유지한다. `travelVideoMusic.ts`는 미리보기와 저장에 같은 시작점·음량을 적용하고 짧은 곡을 반복한 뒤 마지막 1초간 음량을 줄인다. 음원은 48kHz로 읽는다. 음악이 있는 영상은 오디오 256kbps를 요청하고 MediaRecorder로 720×1280 화면과 소리를 함께 녹화하며 지원하지 않는 환경에서는 오류를 표시한다.
+- `TravelMusicPanel.tsx`는 기본 무음과 스타일별 추천을 포함한 내장곡 6개, 내 음악(최대 5분·20MB)을 제공한다. 파일은 기기에서만 읽는다. 곡을 고르면 영상과 함께 처음부터 미리 듣는다. 음악이 있는 미리보기는 오디오 시계에 맞춰 진행한다. 앱 복귀 시 재생 중이던 음악의 재개를 시도하고, 계속 막히면 일시 정지한다. `TravelVideoEditor.tsx`는 무음·곡·음량·시작점을 ‘음악 적용’으로 확정할 때만 저장용 초안을 변경한다. 취소하거나 음악 탭을 떠나면 기존 설정과 생성 파일을 유지한다. `travelVideoMusic.ts`는 미리보기와 저장에 같은 시작점·음량을 적용하고 짧은 곡을 반복한 뒤 마지막 1초간 음량을 줄인다. 음원은 48kHz로 읽는다. 음악이 있는 영상은 오디오 256kbps를 요청하고 MediaRecorder로 720×1280 화면과 소리를 함께 녹화하며 지원하지 않는 환경에서는 오류를 표시한다.
 - `useTravelVideoOutput.ts`와 `services/travelVideoExport.ts`는 기기에서 영상을 만든다. 무음은 WebCodecs H.264는 1080×1920, 720×1280 순으로 시도하고 지원 환경에서는 MediaRecorder를 이용한다. 일반 웹은 WebM도 허용한다. 생성과 저장·공유를 구분하며 편집을 재개하면 이전 출력 파일은 비운다. 앱 전송은 [WebView 브리지](account-platform-flows.md)를 참조한다.
 - `apps/web/tests/travelVideo*.test.mjs`에서 기간 경계, 세션, 사진 연결, 장면 표시, 인코딩 취소를 검증한다. `tests/fixtures/travelVideoFlow.mjs`는 Playwright의 격리된 Chromium에서 `travelCardEditor.html`의 테스트 기록으로 DAY 전환, 편집, 취소·재시도, MP4 재생과 결산을 검사한다. 운영 계정을 사용하지 않는다.
+
+### 여행 영상 내장 음원
+
+2026년 12월 24일 Free Music Archive의 각 곡 페이지에서 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)과 AI 생성 여부가 No로 표시된 것을 확인했다. 아래 시작점부터 30초를 잘라 평균 음량을 약 -21.7 LUFS로 맞추고 양 끝을 페이드 처리했다. 앱에서 표시하는 시작점 0초는 편집본의 시작이다.
+
+| 앱 표시명 | 파일 | 아티스트 | 원곡 | 원본 시작점 |
+| --- | --- | --- | --- | --- |
+| 설레는 출발 | departure.m4a | HoliznaCC0 | [Drama](https://freemusicarchive.org/music/holiznacc0/power-pop/drama/) | 8.26초 |
+| 바다를 따라서 | coast.m4a | Lao Ban | [ウニInst](https://freemusicarchive.org/music/lao-ban/single/inst/) | 10.26초 |
+| 우리의 순간 | moments.m4a | HoliznaCC0 | [Internal Panic](https://freemusicarchive.org/music/holiznacc0/waves-of-nostalgia-2/internal-panic/) | 16.52초 |
+| 재즈 하우스 | funky.m4a | HoliznaCC0 | [Make Funk](https://freemusicarchive.org/music/holiznacc0/bassic/make-funk/) | 0초 |
+| 느린 오후 | afternoon.m4a | HoliznaCC0 | [Drifting Piano](https://freemusicarchive.org/music/holiznacc0/background-music/drifting-piano/) | 8.02초 |
+| 다시 떠나는 날 | again.m4a | HoliznaCC0 | [No One Is Perfect](https://freemusicarchive.org/music/holiznacc0/be-happy-with-who-you-are/no-one-is-perfect/) | 10.58초 |
 
 ## 공유 루트와 찜
 
