@@ -25,10 +25,9 @@ import NativeWebViewScreen from "./components/native-webview/NativeWebViewScreen
 import RouteOneLaunchScreen from "./components/native-webview/RouteOneLaunchScreen";
 import { useNativeBoot } from "./boot/useNativeBoot";
 import { useNativeLogin } from "./auth/useNativeLogin";
-import { getPasswordLoginMode } from "./auth/passwordLoginMode";
+import { previousLoginScreen, type LoginScreen } from "./auth/passwordLoginMode";
 import { useNativeUpdate } from "./nativeUpdate/useNativeUpdate";
 import { NATIVE_BRAND, ONBOARDING_TEXT } from "@/constants/nativeOnboarding";
-import { WEB_BUNDLE_UPDATE_CONFIG } from "@/config/webBundleUpdateConfig";
 
 export default function App() {
   const colorScheme = useColorScheme();
@@ -56,23 +55,34 @@ export default function App() {
     selectAppLanguage,
     updateAppLanguage,
   } = useNativeBoot();
-  const [isNativeLoginVisible, setIsNativeLoginVisible] = useState(false);
+  // 모달 표시 여부와 내용을 한 상태로 관리해 재진입할 때는 항상 로그인 방식부터 고른다.
+  const [loginScreen, setLoginScreen] = useState<LoginScreen | null>(null);
+  const isNativeLoginVisible = loginScreen !== null;
   const handleNativeLoginComplete = useCallback(
     async (payload: Parameters<typeof completeNativeLogin>[0]) => {
-      setIsNativeLoginVisible(false);
+      setLoginScreen(null);
 
       try {
         await completeNativeLogin(payload);
       } catch (error) {
-        setIsNativeLoginVisible(true);
+        setLoginScreen(loginScreen);
         throw error;
       }
     },
-    [completeNativeLogin]
+    [completeNativeLogin, loginScreen]
   );
   const nativeLogin = useNativeLogin({
     onComplete: handleNativeLoginComplete
   });
+  // 입력 화면을 벗어나면 비밀번호를 지운다.
+  const { setPassword } = nativeLogin;
+  useEffect(() => {
+    if (loginScreen !== "password") setPassword("");
+  }, [loginScreen, setPassword]);
+  // 진행 중인 인증이 끝나기 전에 화면만 닫혀 뒤늦게 계정이 바뀌는 일을 막는다.
+  const goBackFromLogin = useCallback(() => {
+    if (!nativeLogin.activeProvider) setLoginScreen(previousLoginScreen);
+  }, [nativeLogin.activeProvider]);
   const nativeUpdate = useNativeUpdate();
   const text = ONBOARDING_TEXT[appLanguage];
 
@@ -84,13 +94,13 @@ export default function App() {
     const subscription = BackHandler.addEventListener(
       "hardwareBackPress",
       () => {
-        setIsNativeLoginVisible(false);
+        goBackFromLogin();
         return true;
       }
     );
 
     return () => subscription.remove();
-  }, [isNativeLoginVisible]);
+  }, [goBackFromLogin, isNativeLoginVisible]);
 
   if (nativeUpdate.status === "checking") {
     return (
@@ -109,7 +119,6 @@ export default function App() {
           message={text.launchCheckingUpdate}
           progress={0.08}
           showProgress={false}
-          tagline={text.launchTagline}
         />
       </View>
     );
@@ -146,8 +155,8 @@ export default function App() {
               : text.launchCheckingStorage
           }
           progress={bootProgressStage === "location" ? 0.28 : 0.16}
-          showProgress={bootProgressStage === "location"}
-          tagline={text.launchTagline}
+          showProgress={false}
+          showMessage={bootProgressStage === "location"}
         />
       </View>
     );
@@ -266,13 +275,13 @@ export default function App() {
         onAuthSessionChange={handleNativeAuthSessionChange}
         onLoginRequest={() => {
           if (!nativeAuthToken) {
-            setIsNativeLoginVisible(true);
+            setLoginScreen("providers");
           }
         }}
       />
       <Modal
         animationType="slide"
-        onRequestClose={() => setIsNativeLoginVisible(false)}
+        onRequestClose={goBackFromLogin}
         presentationStyle="fullScreen"
         visible={isNativeLoginVisible}
       >
@@ -287,15 +296,15 @@ export default function App() {
             accountId={nativeLogin.accountId}
             activeProvider={nativeLogin.activeProvider}
             appleAvailable={nativeLogin.appleAvailable}
-            displayName={nativeLogin.displayName}
             errorMessage={nativeLogin.errorMessage}
             language={appLanguage}
             onAppleLogin={() => {
               void nativeLogin.handleAppleLogin();
             }}
-            onBack={() => setIsNativeLoginVisible(false)}
+            onBack={goBackFromLogin}
+            screen={loginScreen ?? "providers"}
+            onSelectPassword={() => setLoginScreen("password")}
             onChangeAccountId={nativeLogin.setAccountId}
-            onChangeDisplayName={nativeLogin.setDisplayName}
             onChangePassword={nativeLogin.setPassword}
             onDismissError={nativeLogin.dismissError}
             onGoogleLogin={() => {
@@ -305,9 +314,6 @@ export default function App() {
               void nativeLogin.handlePasswordLogin();
             }}
             password={nativeLogin.password}
-            passwordLoginMode={getPasswordLoginMode(
-              WEB_BUNDLE_UPDATE_CONFIG.appVariant
-            )}
             toastMessage={isAuthSessionExpired ? text.sessionExpired : null}
           />
         </SafeAreaView>

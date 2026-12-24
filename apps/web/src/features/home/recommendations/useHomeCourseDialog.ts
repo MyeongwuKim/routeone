@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
 
 /**
- * 코스 팝업의 포커스와 배경 스크롤을 관리한다.
- * 전역 장소 상세·안내가 열리면 팝업만 닫아 두고, 복귀할 때 방문지 버튼과 읽던 스크롤을 복원한다.
+ * 전체화면 코스 상세의 포커스와 배경 스크롤을 관리한다.
+ * 전역 장소 상세·안내가 열리면 코스 상세를 잠시 숨기고, 복귀할 때 방문지 버튼과 읽던 스크롤을 복원한다.
  */
 export function useHomeCourseDialog(isCovered: boolean) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -15,6 +15,7 @@ export function useHomeCourseDialog(isCovered: boolean) {
     const dialog = dialogRef.current;
     const trigger = document.activeElement;
     const root = document.documentElement;
+    dialog?.classList.add("course-enter");
     root.classList.add("home-course-dialog-open");
 
     return () => {
@@ -32,6 +33,7 @@ export function useHomeCourseDialog(isCovered: boolean) {
 
     if (isCovered) {
       if (dialog.open) {
+        dialog.classList.remove("course-enter");
         scrollTopRef.current = scrollRef.current?.scrollTop ?? 0;
         if (document.activeElement instanceof HTMLElement && dialog.contains(document.activeElement)) {
           resumeFocusRef.current = document.activeElement;
@@ -49,10 +51,11 @@ export function useHomeCourseDialog(isCovered: boolean) {
     }
   }, [isCovered]);
 
-  /** 전역 상세를 열기 전에 팝업을 숨겨 브라우저 최상위 레이어가 새 화면을 가리지 않게 한다. */
+  /** 전역 상세를 열기 전에 코스 상세를 숨겨 브라우저 최상위 레이어가 새 화면을 가리지 않게 한다. */
   const suspendForOverlay = (trigger: HTMLElement) => {
     scrollTopRef.current = scrollRef.current?.scrollTop ?? 0;
     resumeFocusRef.current = trigger;
+    dialogRef.current?.classList.remove("course-enter");
     dialogRef.current?.close();
   };
 
@@ -64,7 +67,7 @@ export function useHomeCourseDialog(isCovered: boolean) {
     const last = targets[targets.length - 1];
     const active = document.activeElement;
 
-    if (event.shiftKey && (active === first || active === titleRef.current)) {
+    if (event.shiftKey && active === first) {
       event.preventDefault();
       last?.focus();
     } else if (!event.shiftKey && active === last) {

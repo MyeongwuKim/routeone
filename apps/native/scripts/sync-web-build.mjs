@@ -194,6 +194,15 @@ async function inlineStylesheets(html) {
     ...html.matchAll(/<link\s+rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/g)
   ];
 
+  // 분리된 화면 CSS는 data: 모듈에서 접근할 수 없다. 스타일이 빠진 번들 생성을 차단한다.
+  const linked = new Set(matches.map(match => normalizeDistAssetPath(match[1])));
+  const missing = (await collectDistFiles(webDist)).filter(
+    asset => asset.startsWith("assets/") && asset.endsWith(".css") && !linked.has(asset)
+  );
+  if (missing.length) {
+    throw new Error(`Unlinked native stylesheets: ${missing.join(", ")}`);
+  }
+
   for (const match of matches) {
     const stylesheetPath = normalizeDistAssetPath(match[1]);
     const css = await readFile(toDistPath(stylesheetPath), "utf8");

@@ -1,7 +1,7 @@
-import { MdPlace } from "react-icons/md";
+import GangwonRegionPicker from "./GangwonRegionPicker";
 import { DropdownSelect } from "@/components/inputs";
 import ServiceAreaSelect from "@/components/inputs/ServiceAreaSelect";
-import type { ServiceArea, ServiceAreaId } from "@/data/serviceAreas";
+import { GANGWON_ONLY, type ServiceArea, type ServiceAreaId } from "@/data/serviceAreas";
 import { useUiText } from "@/lib/uiText";
 import { ALL_HOME_REGIONS, type HomeSelection } from "./homeRecommendations";
 import type { HomeRecommendationText } from "./homeRecommendationText";
@@ -16,16 +16,17 @@ type Props = {
 
 const MENU_HEIGHT_CLASS = "max-h-[min(20rem,40dvh)]";
 
-/** 시·도를 바꾸거나 시·군·구를 여러 개 골라 코스 조회 범위를 즉시 바꾼다. */
+/** 강원은 지도에서 적용한 범위로, 다른 시·도는 드롭다운 선택 즉시 추천 코스를 조회한다. */
 export default function HomeRecommendationForm({ selection, area, text, onAreaChange, onRegionsChange }: Props) {
   const ui = useUiText();
   const { regionCodes } = selection;
+  const regions = area.regions.map((region) => ({
+    value: region.sigunguCode,
+    label: ui.labels.regions[region.label] ?? region.label,
+  }));
   const regionOptions = [
     { value: ALL_HOME_REGIONS, label: text.allRegions },
-    ...area.regions.map((region) => ({
-      value: region.sigunguCode,
-      label: ui.labels.regions[region.label] ?? region.label,
-    })),
+    ...regions,
   ];
   const selectedLabel = regionCodes.length > 1
     ? text.selectedDistrictCount(regionCodes.length)
@@ -38,34 +39,37 @@ export default function HomeRecommendationForm({ selection, area, text, onAreaCh
   };
 
   return (
-    <div className="rounded-3xl border border-brand-100 bg-white p-5 shadow-[0_12px_40px_-20px_rgba(15,118,110,0.25)] sm:p-6 dark:border-brand-400/20 dark:bg-[#0b211f]">
-      <fieldset>
-        <legend className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100"><MdPlace className="text-lg text-brand-600 dark:text-brand-300" />{text.regionTitle}</legend>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="min-w-0">
-            <span className="mb-1.5 block text-xs text-slate-500 dark:text-slate-400">{text.area}</span>
-            <ServiceAreaSelect
-              value={selection.areaId}
-              onChange={onAreaChange}
-              buttonClassName="min-h-12"
-              menuClassName={MENU_HEIGHT_CLASS}
-            />
-          </div>
-          <div className="min-w-0">
-            <span className="mb-1.5 block text-xs text-slate-500 dark:text-slate-400">{text.region}</span>
-            <DropdownSelect
-              multiple
-              ariaLabel={ui.serviceArea.selectRegionAria}
-              options={regionOptions}
-              value={regionCodes.length ? regionCodes : [ALL_HOME_REGIONS]}
-              selectedLabel={selectedLabel}
-              onChange={toggleRegion}
-              buttonClassName="min-h-12"
-              menuClassName={`${MENU_HEIGHT_CLASS} overflow-y-auto overscroll-contain`}
-            />
-          </div>
+    <div className="flex min-w-0 items-center gap-2">
+      {!GANGWON_ONLY && (
+        <ServiceAreaSelect
+          value={selection.areaId}
+          onChange={onAreaChange}
+          buttonClassName="min-h-11"
+          menuClassName={MENU_HEIGHT_CLASS}
+        />
+      )}
+      {area.id === "gangwon" ? (
+        <GangwonRegionPicker
+          areaLabel={ui.labels.regions[area.label] ?? area.label}
+          regions={regions}
+          regionCodes={regionCodes}
+          text={text}
+          onApply={onRegionsChange}
+        />
+      ) : (
+        <div className="min-w-0 flex-1">
+          <DropdownSelect
+            multiple
+            ariaLabel={ui.serviceArea.selectRegionAria}
+            options={regionOptions}
+            value={regionCodes.length ? regionCodes : [ALL_HOME_REGIONS]}
+            selectedLabel={selectedLabel}
+            onChange={toggleRegion}
+            buttonClassName="min-h-11"
+            menuClassName={`${MENU_HEIGHT_CLASS} overflow-y-auto overscroll-contain`}
+          />
         </div>
-      </fieldset>
+      )}
     </div>
   );
 }

@@ -75,7 +75,6 @@ export function useNativeLogin({ onComplete }: UseNativeLoginOptions) {
   const [appleAvailable, setAppleAvailable] = useState(false);
   const [accountId, setAccountId] = useState("");
   const [password, setPassword] = useState("");
-  const [displayName, setDisplayName] = useState("");
   const [isPreparingSession, setIsPreparingSession] = useState(false);
 
   const dismissError = useCallback(() => {
@@ -123,8 +122,7 @@ export function useNativeLogin({ onComplete }: UseNativeLoginOptions) {
       await completeLogin(
         await loginWithNativePassword({
           accountId,
-          password,
-          displayName: displayName.trim() || undefined
+          password
         })
       );
     } catch (error) {
@@ -132,7 +130,7 @@ export function useNativeLogin({ onComplete }: UseNativeLoginOptions) {
     } finally {
       setActiveProvider(null);
     }
-  }, [accountId, activeProvider, completeLogin, displayName, password]);
+  }, [accountId, activeProvider, completeLogin, password]);
 
   const handleGoogleLogin = useCallback(async () => {
     if (activeProvider) {
@@ -214,13 +212,11 @@ export function useNativeLogin({ onComplete }: UseNativeLoginOptions) {
     accountId,
     activeProvider,
     appleAvailable,
-    displayName,
     dismissError,
     errorMessage,
     isPreparingSession,
     password,
     setAccountId,
-    setDisplayName,
     setPassword,
     handleAppleLogin,
     handleGoogleLogin,

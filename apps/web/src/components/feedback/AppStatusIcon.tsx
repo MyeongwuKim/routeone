@@ -1,30 +1,40 @@
+import type { IconType } from "react-icons";
+import { LuInbox } from "react-icons/lu";
 import "./appStatusIcon.css";
 
-/** 공통 진행·빈 상태에 나침반을 표시한다. 빈 상태나 모션 줄이기 설정에서는 움직이지 않는다. */
-export default function AppStatusIcon({ animated = true, compact = false }: {
+/** 작업 중에는 점 세 개를, 빈 화면에는 해당 목록의 아이콘을 표시한다. */
+export default function AppStatusIcon({
+  animated = true,
+  compact = false,
+  emptyIcon: EmptyIcon = LuInbox,
+}: {
   animated?: boolean;
   compact?: boolean;
+  emptyIcon?: IconType;
 }) {
+  const color = "shrink-0 text-[#215a45] dark:text-[#a9d7bc]";
+
+  if (!animated) {
+    return (
+      <EmptyIcon
+        aria-hidden="true"
+        focusable="false"
+        className={`${color} ${compact ? "size-6" : "size-8"}`}
+      />
+    );
+  }
+
   return (
     <svg
-      viewBox="0 0 112 112"
-      fill="none"
+      viewBox="0 0 32 16"
+      fill="currentColor"
       aria-hidden="true"
       focusable="false"
-      data-animated={animated}
-      className={`masil-status-icon shrink-0 ${compact ? "size-16" : "size-20"}`}
+      className={`masil-status-dots ${color} ${compact ? "h-4 w-8" : "h-5 w-10"}`}
     >
-      <circle cx="56" cy="56" r="47" fill="#ccfbf1" fillOpacity="0.35" />
-      <circle className="masil-status-orbit" cx="56" cy="56" r="46" stroke="#14b8a6" strokeOpacity="0.45" strokeWidth="2" strokeDasharray="2 9" strokeLinecap="round" />
-      <circle cx="56" cy="56" r="34" fill="#0f766e" />
-      <circle cx="56" cy="56" r="28" stroke="#5eead4" strokeOpacity="0.45" strokeWidth="1.5" />
-      <g className="masil-status-needle">
-        <path d="M74 38L62 62L38 74L50 50Z" fill="#5eead4" stroke="#99f6e4" strokeWidth="2" strokeLinejoin="round" />
-        <path d="M74 38L62 62L50 50Z" fill="#ffffff" />
-        <circle cx="56" cy="56" r="3" fill="#0f766e" />
-      </g>
-      <circle cx="94" cy="27" r="6" fill="#fb923c" />
-      <circle cx="20" cy="88" r="3" fill="#2dd4bf" />
+      <circle cx="6" cy="9" r="3" />
+      <circle cx="16" cy="9" r="3" />
+      <circle cx="26" cy="9" r="3" />
     </svg>
   );
 }

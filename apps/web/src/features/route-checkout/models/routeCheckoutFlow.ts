@@ -9,14 +9,13 @@ export type CartFlowStep =
 const ROUTE_CHECKOUT_STEPS: CartFlowStep[] = [
   "cart",
   "schedule",
-  "tempo",
   "start-location",
   "result",
 ];
 
 /** initialStep 이전 단계를 제외한 일정 만들기 진행 순서를 반환하며, 알 수 없는 값이면 전체 단계를 반환한다. */
 export function getVisibleCheckoutSteps(initialStep: CartFlowStep) {
-  const initialIndex = ROUTE_CHECKOUT_STEPS.indexOf(initialStep);
+  const initialIndex = ROUTE_CHECKOUT_STEPS.indexOf(initialStep === "tempo" ? "schedule" : initialStep);
   return initialIndex < 0
     ? ROUTE_CHECKOUT_STEPS
     : ROUTE_CHECKOUT_STEPS.slice(initialIndex);
@@ -121,4 +120,11 @@ export function parseDateValue(value: string) {
 export function getTodayDate() {
   const now = new Date();
   return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+/** 현지 자정 간 시차를 제외하고 양 끝을 모두 포함한 여행 일수를 계산한다. */
+export function countTravelDays(start: Date, end: Date) {
+  const dayNumber = (date: Date) =>
+    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
+  return dayNumber(end) - dayNumber(start) + 1;
 }

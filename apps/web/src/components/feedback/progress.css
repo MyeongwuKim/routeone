@@ -1,0 +1,55 @@
+/* 여행과 다운로드 진행률은 선의 끝에 현재 위치를 표시한다. */
+.masil-progress {
+  --line: #22684f;
+  --rail: #dce9e1;
+  --marker: #ffbd79;
+  position: relative;
+  display: block;
+  height: 12px;
+  padding: 4px 5px;
+}
+.dark .masil-progress, .masil-progress.on-forest {
+  --line: #b8ead4;
+  --rail: #ffffff38;
+  --marker: #164836;
+}
+.masil-progress::before {
+  content: "";
+  position: absolute;
+  inset: 4px 0;
+  border-radius: 99px;
+  background: var(--rail);
+}
+.masil-progress > :first-child {
+  display: block;
+  position: relative;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--line);
+  box-shadow: -4px 0 var(--line);
+  transition: width 320ms cubic-bezier(.22,.7,.28,1);
+}
+.masil-progress > :first-child::after {
+  content: "";
+  position: absolute;
+  right: -5px;
+  top: -3px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--line);
+  border-radius: 50%;
+  background: var(--marker);
+}
+.masil-progress.is-pending > :first-child {
+  width: 28%;
+  left: 36%;
+  animation: masil-travel 1.4s ease-in-out infinite alternate;
+}
+@keyframes masil-travel {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(120%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .masil-progress > :first-child { transition: none; }
+  .masil-progress.is-pending > :first-child { animation: none; }
+}

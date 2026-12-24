@@ -4,13 +4,7 @@
  */
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import {
-  IoCafeOutline,
-  IoClose,
-  IoLocationSharp,
-  IoRestaurantOutline,
-  IoSearch,
-} from "react-icons/io5";
+import { LuCoffee, LuMapPin, LuSearch, LuUtensils, LuX } from "react-icons/lu";
 import { AppLoadingCard } from "@/components/feedback/AppLoadingOverlay";
 import SelectablePillButton from "@/components/inputs/SelectablePillButton";
 import { calculateDistanceMeters } from "@/lib/gangwonBoundaryUtils";
@@ -58,14 +52,14 @@ type InsertCandidateLocalizationSource = {
 
 function getFilterIcon(filter: InsertFilter) {
   if (filter === "food") {
-    return <IoRestaurantOutline />;
+    return <LuUtensils />;
   }
 
   if (filter === "cafe") {
-    return <IoCafeOutline />;
+    return <LuCoffee />;
   }
 
-  return <IoLocationSharp />;
+  return <LuMapPin />;
 }
 
 function calculateDistanceKm(
@@ -246,11 +240,11 @@ function PlaceCartRouteInsertSheet({
         className="absolute inset-0 cursor-default"
         onClick={onClose}
       />
-      <section className="route-checkout-bottom-sheet-enter relative flex h-[min(72dvh,780px)] max-h-[calc(100dvh-1rem)] w-full flex-col overflow-hidden rounded-t-[28px] border border-slate-200 bg-white px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl dark:border-brand-400/25 dark:bg-[#102a27]">
+      <section className="route-checkout-bottom-sheet-enter relative mx-auto flex max-w-xl h-[min(72dvh,780px)] max-h-[calc(100dvh-1rem)] w-full flex-col overflow-hidden rounded-t-[28px] bg-paper px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl dark:bg-slate-950">
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-slate-200 dark:bg-brand-400/25" />
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="font-trip text-sm text-brand-700 dark:text-brand-200">
+            <p className="font-medium text-sm text-brand-700 dark:text-brand-200">
               {text.cart.insertSheetTitle}
             </p>
             <div className="mt-2 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
@@ -266,23 +260,23 @@ function PlaceCartRouteInsertSheet({
             type="button"
             aria-label={text.common.close}
             onClick={onClose}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 dark:border-brand-400/25 dark:bg-[#0b211f] dark:text-slate-200"
+            className="grid size-11 shrink-0 place-items-center text-xl text-brand-700"
           >
-            <IoClose />
+            <LuX />
           </button>
         </div>
 
-        <div className="mt-4 flex h-11 items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50/90 px-3 dark:border-brand-400/25 dark:bg-slate-950/40">
-          <IoSearch className="shrink-0 text-slate-400 dark:text-slate-500" />
+        <div className="mt-4 flex h-12 shrink-0 items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50/90 px-3 dark:border-brand-400/25 dark:bg-slate-950/40">
+          <LuSearch className="shrink-0 text-slate-500 dark:text-slate-300" />
           <input
             value={keyword}
             onChange={(event) => setKeyword(event.target.value)}
             placeholder={text.cart.insertSearchPlaceholder}
-            className="min-w-0 flex-1 bg-transparent text-sm font-semibold text-slate-800 outline-none placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
+            className="min-w-0 flex-1 bg-transparent text-base font-medium text-slate-800 outline-none placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
           />
         </div>
 
-        <div className="scrollbar-hide mt-3 flex gap-2 overflow-x-auto">
+        <div className="scrollbar-hide mt-3 flex shrink-0 gap-2 overflow-x-auto">
           {FILTERS.map((filter) => {
             const isActive = activeFilter === filter.key;
 
@@ -291,8 +285,8 @@ function PlaceCartRouteInsertSheet({
                 key={filter.key}
                 selected={isActive}
                 icon={getFilterIcon(filter.key)}
-                selectedClassName="border-brand-500 bg-brand-50 text-brand-700 shadow-sm shadow-brand-100 dark:border-brand-300 dark:bg-brand-400/15 dark:text-brand-100 dark:shadow-brand-950/30"
-                idleClassName="border-slate-200 bg-white text-slate-600 dark:border-brand-400/25 dark:bg-[#0b211f] dark:text-slate-200"
+                selectedClassName="border-brand-500 bg-brand-100 text-brand-700 dark:border-brand-300 dark:bg-brand-400/15 dark:text-brand-100"
+                idleClassName="border-transparent bg-transparent text-slate-600 dark:border-transparent dark:text-slate-200"
                 onClick={() => setActiveFilter(filter.key)}
               >
                 {text.search.filters[filter.key]}
@@ -301,20 +295,20 @@ function PlaceCartRouteInsertSheet({
           })}
         </div>
 
-        <div className="mt-4 min-h-0 flex-1 space-y-2 overflow-y-auto pb-2 pr-1">
+        <div className="mt-4 min-h-0 flex-1 divide-y divide-brand-100 overflow-y-auto overscroll-contain dark:divide-slate-700 pb-2 pr-1">
           {recommendedPlaces.length > 0 ? (
             recommendedPlaces.map(({ place, fit }) => (
               <button
                 key={place.id}
                 type="button"
                 onClick={() => onSelectPlace(place, request)}
-                className="flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-left shadow-sm active:scale-[0.99] dark:border-brand-400/25 dark:bg-slate-950/40"
+                className="flex w-full items-center gap-3 py-3 text-left active:bg-brand-100 dark:active:bg-slate-800"
               >
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-lg dark:bg-brand-400/15">
-                  {place.icon}
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-100 text-lg text-brand-700 dark:bg-brand-400/15">
+                  {getFilterIcon(getRoutePlaceCategory(place))}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold text-slate-900 dark:text-white">
+                  <p className="truncate text-[15px] font-bold text-brand-900 dark:text-white">
                     {place.title}
                   </p>
                   <p className="mt-0.5 truncate text-xs font-semibold text-brand-700 dark:text-brand-200">
@@ -331,7 +325,7 @@ function PlaceCartRouteInsertSheet({
                   <p className="text-xs font-bold text-brand-700 dark:text-brand-200">
                     +{formatDistance(fit.detourDistance)}
                   </p>
-                  <p className="mt-1 text-[10px] text-slate-400 dark:text-slate-500">
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-300">
                     {text.cart.detour}
                   </p>
                 </div>
@@ -342,8 +336,8 @@ function PlaceCartRouteInsertSheet({
               title={text.cart.insertEmptyTitle}
               description={text.cart.insertEmptyDescription}
               animation="empty"
+              emptyIcon={LuMapPin}
               compact
-              className="shadow-sm"
             />
           )}
         </div>
@@ -351,7 +345,7 @@ function PlaceCartRouteInsertSheet({
         <button
           type="button"
           onClick={onRequestSearchPlace}
-          className="mt-2 w-full shrink-0 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-700 shadow-sm transition hover:border-brand-300 hover:text-brand-700 dark:border-brand-400/25 dark:bg-[#0b211f] dark:text-slate-100 dark:hover:border-brand-300/60 dark:hover:text-brand-100"
+          className="mt-2 min-h-12 w-full shrink-0 rounded-2xl bg-brand-800 px-4 py-3 text-sm font-bold text-white"
         >
           {text.cart.searchDirectly}
         </button>

@@ -29,7 +29,11 @@ async (page) => {
   });
   try {
     await p.goto("http://127.0.0.1:5173/tests/fixtures/travelCardEditor.html");
-    await p.getByRole("button", { name: "카드 만들기", exact: true }).click(); await ready();
+    await p.getByRole("button", { name: "추억 만들기", exact: true }).click();
+    await p.getByRole("button", { name: "여행 카드", exact: true }).click();
+    const editor = p.getByRole("dialog", { name: "카드 만들기", exact: true });
+    await editor.getByRole("button", { name: "여행 전체", exact: true, pressed: true }).waitFor();
+    await ready();
     await p.getByRole("button", { name: "사진 편집", exact: true }).click();
     await cropReady();
     check("기존 사진은 100% 틀 채움으로 시작", await zoom().inputValue() === "100");

@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Image,
   KeyboardAvoidingView,
   Linking,
   Platform,
@@ -16,7 +15,7 @@ import {
   View
 } from "react-native";
 import type { NativeLoginProvider } from "@/auth/nativeLoginTypes";
-import type { PasswordLoginMode } from "@/auth/passwordLoginMode";
+import type { LoginScreen } from "@/auth/passwordLoginMode";
 import { useNativeLoginErrorAlert } from "@/auth/useNativeLoginErrorAlert";
 import { LOGIN_TEXT, LOGIN_THEME, NATIVE_BRAND } from "@/constants/nativeOnboarding";
 
@@ -29,15 +28,14 @@ type NativeLoginStepProps = {
   language: AppLanguage;
   accountId: string;
   password: string;
-  displayName: string;
   appleAvailable: boolean;
   activeProvider: NativeLoginProvider | null;
   errorMessage: string | null;
-  passwordLoginMode: PasswordLoginMode;
+  screen: LoginScreen;
+  onSelectPassword: () => void;
   toastMessage?: string | null;
   onChangeAccountId: (value: string) => void;
   onChangePassword: (value: string) => void;
-  onChangeDisplayName: (value: string) => void;
   onDismissError: () => void;
   onBack?: () => void;
   onPasswordLogin: () => void;
@@ -88,15 +86,14 @@ export default function NativeLoginStep({
   language,
   accountId,
   password,
-  displayName,
   appleAvailable,
   activeProvider,
   errorMessage,
-  passwordLoginMode,
+  screen,
+  onSelectPassword,
   toastMessage,
   onChangeAccountId,
   onChangePassword,
-  onChangeDisplayName,
   onDismissError,
   onBack,
   onPasswordLogin,
@@ -107,7 +104,7 @@ export default function NativeLoginStep({
   const colors = LOGIN_THEME[colorScheme === "dark" ? "dark" : "light"];
   const text = LOGIN_TEXT[language];
   const isBusy = activeProvider !== null;
-  const showPasswordLogin = passwordLoginMode !== "hidden";
+  const showPasswordLogin = screen === "password";
   const isAppleDisabled = isBusy || Platform.OS !== "ios" || !appleAvailable;
   const [isToastVisible, setIsToastVisible] = useState(Boolean(toastMessage));
 
@@ -167,114 +164,107 @@ export default function NativeLoginStep({
         </View>
       ) : null}
       <ScrollView
+        key={screen}
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.brand}>
-          <View style={styles.logoBadge}>
-            <Image
-              accessibilityIgnoresInvertColors
-              source={require("../../../assets/splash-brand-icon.png")}
-              style={styles.logoImage}
-            />
-          </View>
-          <Text style={[styles.brandName, { color: colors.brandText }]}>
-            {NATIVE_BRAND.name[language]}
+          <Text accessibilityRole="header" style={[styles.brandName, showPasswordLogin && styles.formTitle, { color: colors.brandText }]}>
+            {showPasswordLogin ? text.idLogin : NATIVE_BRAND.name[language]}
           </Text>
         </View>
 
         <View style={styles.authStack}>
-          <Pressable
-            accessibilityRole="button"
-            disabled={isBusy}
-            onPress={onGoogleLogin}
-            style={({ pressed }) => [
-              styles.authButton,
-              {
-                backgroundColor: colors.googleBackground,
-                borderColor: colors.buttonBorder
-              },
-              isBusy && styles.disabledButton,
-              pressed && { backgroundColor: colors.googlePressed }
-            ]}
-          >
-            <View style={styles.providerMark}>
-              {activeProvider === "google" ? (
-                <ActivityIndicator color={colors.googleText} />
-              ) : (
-                <Text style={styles.googleMark}>G</Text>
-              )}
-            </View>
-            <View style={styles.loginButtonContent}>
-              <Text style={[styles.buttonText, { color: colors.googleText }]}>
-                {getButtonLabel({
-                  provider: "google",
-                  activeProvider,
-                  label: text.googleContinue,
-                  loadingLabel: text.googleChecking
-                })}
-              </Text>
-            </View>
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            disabled={isAppleDisabled}
-            onPress={onAppleLogin}
-            style={({ pressed }) => [
-              styles.authButton,
-              {
-                backgroundColor: colors.appleBackground,
-                borderColor: colors.buttonBorder
-              },
-              isAppleDisabled && styles.disabledButton,
-              pressed && { backgroundColor: colors.applePressed }
-            ]}
-          >
-            <View style={styles.providerMark}>
-              {activeProvider === "apple" ? (
-                <ActivityIndicator color={colors.appleText} />
-              ) : (
-                <Text style={[styles.appleMark, { color: colors.appleText }]}>
-                  
-                </Text>
-              )}
-            </View>
-            <View style={styles.loginButtonContent}>
-              <Text style={[styles.buttonText, { color: colors.appleText }]}>
-                {getAppleButtonLabel({
-                  activeProvider,
-                  appleAvailable,
-                  text
-                })}
-              </Text>
-            </View>
-          </Pressable>
-
-          {showPasswordLogin ? (
+          {!showPasswordLogin ? (
             <>
-              <View style={styles.dividerRow}>
-                <View
-                  style={[
-                    styles.dividerLine,
-                    { backgroundColor: colors.divider }
-                  ]}
-                />
-                <Text
-                  style={[styles.dividerText, { color: colors.mutedText }]}
-                >
-                  {text.testAccount}
-                </Text>
-                <View
-                  style={[
-                    styles.dividerLine,
-                    { backgroundColor: colors.divider }
-                  ]}
-                />
-              </View>
+              <Pressable
+                accessibilityRole="button"
+                disabled={isBusy}
+                onPress={onGoogleLogin}
+                style={({ pressed }) => [
+                  styles.authButton,
+                  {
+                    backgroundColor: colors.googleBackground,
+                    borderColor: colors.buttonBorder
+                  },
+                  isBusy && styles.disabledButton,
+                  pressed && { backgroundColor: colors.googlePressed }
+                ]}
+              >
+                <View style={styles.providerMark}>
+                  {activeProvider === "google" ? (
+                    <ActivityIndicator color={colors.googleText} />
+                  ) : (
+                    <Text style={styles.googleMark}>G</Text>
+                  )}
+                </View>
+                <View style={styles.loginButtonContent}>
+                  <Text style={[styles.buttonText, { color: colors.googleText }]}>
+                    {getButtonLabel({
+                      provider: "google",
+                      activeProvider,
+                      label: text.googleContinue,
+                      loadingLabel: text.googleChecking
+                    })}
+                  </Text>
+                </View>
+              </Pressable>
 
+              <Pressable
+                accessibilityRole="button"
+                disabled={isAppleDisabled}
+                onPress={onAppleLogin}
+                style={({ pressed }) => [
+                  styles.authButton,
+                  {
+                    backgroundColor: colors.appleBackground,
+                    borderColor: colors.buttonBorder
+                  },
+                  isAppleDisabled && styles.disabledButton,
+                  pressed && { backgroundColor: colors.applePressed }
+                ]}
+              >
+                <View style={styles.providerMark}>
+                  {activeProvider === "apple" ? (
+                    <ActivityIndicator color={colors.appleText} />
+                  ) : (
+                    <Text style={[styles.appleMark, { color: colors.appleText }]}>
+                      
+                    </Text>
+                  )}
+                </View>
+                <View style={styles.loginButtonContent}>
+                  <Text style={[styles.buttonText, { color: colors.appleText }]}>
+                    {getAppleButtonLabel({
+                      activeProvider,
+                      appleAvailable,
+                      text
+                    })}
+                  </Text>
+                </View>
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                disabled={isBusy}
+                onPress={onSelectPassword}
+                style={({ pressed }) => [
+                  styles.authButton,
+                  { borderColor: colors.buttonBorder },
+                  (pressed || isBusy) && styles.disabledButton
+                ]}
+              >
+                <Text style={[styles.buttonText, { color: colors.brandText }]}>
+                  {text.idLogin}
+                </Text>
+              </Pressable>
+            </>
+          ) : (
+            <>
               <TextInput
+                accessibilityLabel={text.accountIdPlaceholder}
+                autoComplete="username"
                 autoCapitalize="none"
                 autoCorrect={false}
                 editable={!isBusy}
@@ -292,10 +282,16 @@ export default function NativeLoginStep({
                 value={accountId}
               />
               <TextInput
+                accessibilityLabel={text.passwordPlaceholder}
+                autoComplete="current-password"
+                autoCapitalize="none"
+                autoCorrect={false}
                 editable={!isBusy}
                 onChangeText={onChangePassword}
                 placeholder={text.passwordPlaceholder}
                 placeholderTextColor={colors.placeholder}
+                returnKeyType="go"
+                onSubmitEditing={onPasswordLogin}
                 secureTextEntry
                 style={[
                   styles.input,
@@ -306,21 +302,6 @@ export default function NativeLoginStep({
                   }
                 ]}
                 value={password}
-              />
-              <TextInput
-                editable={!isBusy}
-                onChangeText={onChangeDisplayName}
-                placeholder={text.displayNamePlaceholder}
-                placeholderTextColor={colors.placeholder}
-                style={[
-                  styles.input,
-                  {
-                    backgroundColor: colors.inputBackground,
-                    borderColor: colors.inputBorder,
-                    color: colors.inputText
-                  }
-                ]}
-                value={displayName}
               />
               <Pressable
                 accessibilityRole="button"
@@ -343,7 +324,7 @@ export default function NativeLoginStep({
                     {getButtonLabel({
                       provider: "password",
                       activeProvider,
-                      label: text.testAccountContinue,
+                      label: text.signIn,
                       loadingLabel: text.checking
                     })}
                   </Text>
@@ -356,25 +337,27 @@ export default function NativeLoginStep({
                 ) : null}
               </Pressable>
             </>
-          ) : null}
+          )}
         </View>
 
-        <Pressable
-          accessibilityRole="link"
-          onPress={() => {
-            void handleOpenPrivacyPolicy();
-          }}
-          style={({ pressed }) => [
-            styles.privacyPolicyLink,
-            pressed && styles.privacyPolicyLinkPressed
-          ]}
-        >
-          <Text
-            style={[styles.privacyPolicyText, { color: colors.mutedText }]}
+        {!showPasswordLogin && (
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => {
+              void handleOpenPrivacyPolicy();
+            }}
+            style={({ pressed }) => [
+              styles.privacyPolicyLink,
+              pressed && styles.privacyPolicyLinkPressed
+            ]}
           >
-            {text.privacyPolicy}
-          </Text>
-        </Pressable>
+            <Text
+              style={[styles.privacyPolicyText, { color: colors.mutedText }]}
+            >
+              {text.privacyPolicy}
+            </Text>
+          </Pressable>
+        )}
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -452,22 +435,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 10
   },
-  logoBadge: {
-    width: 210,
-    height: 210,
-    alignItems: "center",
-    justifyContent: "center"
-  },
-  logoImage: {
-    width: 210,
-    height: 210,
-    resizeMode: "contain"
-  },
   brandName: {
-    marginTop: -34,
+    marginBottom: 18,
     fontSize: 32,
-    fontWeight: "900",
-    letterSpacing: 0
+    fontWeight: "700",
+    letterSpacing: -0.5
   },
   authStack: {
     width: "100%",
@@ -520,20 +492,9 @@ const styles = StyleSheet.create({
     fontWeight: "900",
     letterSpacing: 0
   },
-  dividerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    marginVertical: 8
-  },
-  dividerLine: {
-    flex: 1,
-    height: 1
-  },
-  dividerText: {
-    fontSize: 12,
-    fontWeight: "900",
-    letterSpacing: 0
+  formTitle: {
+    fontSize: 24,
+    textAlign: "center"
   },
   input: {
     height: 50,

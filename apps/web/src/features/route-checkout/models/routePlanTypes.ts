@@ -12,6 +12,12 @@ export type RouteInsertPoint = {
   lng: number;
 };
 
+/** 지도 검색에서 일반 카트 대신 현재 편집 중인 일정 구간으로 장소를 보낸다. */
+export type RoutePlaceSearch = {
+  places: MapSheetPlace[];
+  insert: (place: MapSheetPlace) => void;
+};
+
 export type RouteInsertRequest = {
   day: number;
   insertIndex: number;

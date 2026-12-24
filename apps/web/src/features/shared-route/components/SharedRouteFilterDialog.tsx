@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   MdClose,
-  MdFilterAlt,
   MdOutlinePlace,
   MdSell,
 } from "react-icons/md";
@@ -151,22 +150,9 @@ function SharedRouteFilterDialog({
         className="shared-route-filter-panel-enter flex h-[min(82dvh,42rem)] w-full max-w-sm flex-col overflow-hidden rounded-[1.4rem] border border-brand-200 bg-white shadow-2xl dark:border-brand-400/30 dark:bg-[#102a27]"
       >
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 p-4 pb-3 dark:border-brand-400/20">
-          <div className="flex min-w-0 items-start gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-xl text-brand-700 dark:bg-brand-400/15 dark:text-brand-100">
-              <MdFilterAlt />
-            </span>
-            <div className="min-w-0">
-              <h2
-                id="shared-route-filter-title"
-                className="text-base font-bold text-slate-900 dark:text-white"
-              >
-                {text.sharedRoute.filterTitle}
-              </h2>
-              <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">
-                {text.sharedRoute.filterDescription}
-              </p>
-            </div>
-          </div>
+          <h2 id="shared-route-filter-title" className="text-lg font-bold text-brand-900 dark:text-brand-100">
+            {text.sharedRoute.filterTitle}
+          </h2>
           <button
             type="button"
             aria-label={text.sharedRoute.filterClose}
@@ -177,29 +163,7 @@ function SharedRouteFilterDialog({
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-4 [-webkit-overflow-scrolling:touch]">
-          <div>
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <p className="text-sm font-black text-slate-800 dark:text-white">
-                {text.sharedRoute.tagFilter}
-              </p>
-              <p className="text-xs font-bold text-slate-400">
-                {text.myRoute.count(filters.tags.length)}
-              </p>
-            </div>
-            {tagOptions.length > 0 ? (
-              <div className="flex flex-wrap gap-2">
-                {tagOptions.map((tag) =>
-                  renderFilterButton({ type: "tag", value: tag })
-                )}
-              </div>
-            ) : (
-              <p className="rounded-2xl border border-slate-100 bg-slate-50 px-3 py-3 text-xs font-semibold text-slate-500 dark:border-brand-400/20 dark:bg-[#0b211f] dark:text-slate-300">
-                {text.sharedRoute.noTags}
-              </p>
-            )}
-          </div>
-
+        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto [&>div]:shrink-0 overscroll-contain px-4 py-4 [-webkit-overflow-scrolling:touch]">
           <div>
             <div className="mb-2 flex items-center justify-between gap-2">
               <p className="text-sm font-black text-slate-800 dark:text-white">
@@ -316,6 +280,27 @@ function SharedRouteFilterDialog({
             ) : (
               <p className="rounded-2xl border border-slate-100 bg-slate-50 px-3 py-3 text-xs font-semibold text-slate-500 dark:border-brand-400/20 dark:bg-[#0b211f] dark:text-slate-300">
                 {text.sharedRoute.noPlaces}
+              </p>
+            )}
+          </div>
+          <div>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="text-sm font-black text-slate-800 dark:text-white">
+                {text.sharedRoute.tagFilter}
+              </p>
+              <p className="text-xs font-bold text-slate-400">
+                {text.myRoute.count(filters.tags.length)}
+              </p>
+            </div>
+            {tagOptions.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {tagOptions.map((tag) =>
+                  renderFilterButton({ type: "tag", value: tag })
+                )}
+              </div>
+            ) : (
+              <p className="rounded-2xl border border-slate-100 bg-slate-50 px-3 py-3 text-xs font-semibold text-slate-500 dark:border-brand-400/20 dark:bg-[#0b211f] dark:text-slate-300">
+                {text.sharedRoute.noTags}
               </p>
             )}
           </div>

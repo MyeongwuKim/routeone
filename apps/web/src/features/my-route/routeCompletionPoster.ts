@@ -2,6 +2,8 @@
  * 용도: 여행 기록의 사진을 불러오고 DAY 포토카드를 PNG로 생성·저장한다.
  * 동작 방식: 방문 기록을 테마 렌더러에 전달하며, 사진은 원본 데이터를 그대로 사용한다.
  */
+import { getUiText } from "@/lib/uiText";
+import { getAlbumTitle } from "./utils/tripAlbumTitle";
 import { routeApi } from "@/api/routeApi";
 import { nativeBridge } from "@/native-bridge";
 import type { RoutePosterThemeId } from "./models/routePosterTheme";
@@ -976,11 +978,10 @@ export function resolveRoutePosterPhotoSource(url: string) {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
-async function fetchCloudflareImageAsDataUrl(url: string) {
-  if (!isCloudflareImageDeliveryUrl(url)) {
+async function fetchProxyImageAsDataUrl(url: string) {
+  if (!isCloudflareImageDeliveryUrl(url) && new URL(url).origin !== "https://tong.visitkorea.or.kr") {
     return null;
   }
-
   try {
     const result = await routeApi.posterImageDataUrl(url);
     return result.posterImageDataUrl;
@@ -993,24 +994,28 @@ async function fetchImageAsDataUrlOnce(
   normalizedUrl: string,
   bypassBrowserCache: boolean
 ) {
+  // 관광공사 원본은 캔버스용 교차 출처 요청을 허용하지 않으므로 서버에서 먼저 읽는다.
+  if (new URL(normalizedUrl).origin === "https://tong.visitkorea.or.kr") {
+    return fetchProxyImageAsDataUrl(normalizedUrl);
+  }
   try {
     const response = await fetch(normalizedUrl, {
       cache: bypassBrowserCache ? "reload" : "default",
     });
 
     if (!response.ok) {
-      return fetchCloudflareImageAsDataUrl(normalizedUrl);
+      return fetchProxyImageAsDataUrl(normalizedUrl);
     }
 
     const blob = await response.blob();
 
     if (!blob.type.startsWith("image/")) {
-      return fetchCloudflareImageAsDataUrl(normalizedUrl);
+      return fetchProxyImageAsDataUrl(normalizedUrl);
     }
 
     return await blobToDataUrl(blob);
   } catch {
-    return fetchCloudflareImageAsDataUrl(normalizedUrl);
+    return fetchProxyImageAsDataUrl(normalizedUrl);
   }
 }
 
@@ -1232,19 +1237,16 @@ export async function createRouteCompletionPosterDataUrl(route: MyRoute) {
   return svgToPngDataUrl(svg);
 }
 
-export async function createRouteCompletionPosterCards(
-  route: MyRoute,
-  backgroundId: RouteCompletionPosterBackgroundId = "paper",
-  backgroundImageDataUrl?: string | null,
-  themeId: RoutePosterThemeId = "journal"
-) {
+/** 사진을 한 번 읽어 일차별 페이지를 정한다. 편집 중에는 선택한 페이지만 PNG로 변환한다. */
+export async function prepareRoutePosterPages(route: MyRoute) {
   const dayGroups = getCompletedPosterDayGroups(route);
   const imageData = await getEmbeddedDayMemoryImageData(route);
   const imagesByStopId = new Map(imageData.map((image) => [image.stopId, image.dataUrl]));
-  const cards: RouteCompletionPosterCard[] = [];
-
-  // 여러 날의 고해상도 이미지를 한꺼번에 그려 모바일 메모리를 차지하지 않도록 순서대로 만든다.
+  const cards = [];
+  const language = typeof document !== "undefined" && document.documentElement.lang === "en" ? "en" : "ko";
+  const text = getUiText(language);
   for (const day of dayGroups) {
+    const title = getAlbumTitle(route, text, day.stops);
     const stops = day.stops.map((stop, index) => ({
       stopId: stop.id,
       order: index + 1,
@@ -1256,21 +1258,52 @@ export async function createRouteCompletionPosterCards(
     const embeddedPhotoCount = stops.filter((stop) => stop.imageDataUrl).length;
     const missingPhotoCount = day.stops.filter((stop) => stop.verificationPhotoUrl && !imagesByStopId.get(stop.id)).length;
     for (const page of buildRoutePosterPages(stops)) {
-      const svg = renderRoutePosterTheme({
-        ...page, themeId, backgroundId, backgroundImageDataUrl,
-        title: getRouteTitle(route), dayIndex: day.dayIndex, dateLabel: day.dateLabel,
+      const content = {
+        ...page, title, dayIndex: day.dayIndex, dateLabel: day.dateLabel,
         stopCount: day.stops.length, photoCount: embeddedPhotoCount,
-      });
+      };
       const suffix = page.pageCount > 1 ? `-${page.pageIndex}` : "";
       cards.push({
         dayIndex: day.dayIndex, pageIndex: page.pageIndex, pageCount: page.pageCount,
         label: `DAY ${day.dayIndex}${page.pageCount > 1 ? ` · ${page.pageIndex}/${page.pageCount}` : ""}`,
-        dataUrl: await svgToPngDataUrl(svg),
-        fileName: getRouteCompletionPosterFileName(route, day.dayIndex).replace(/\.png$/, `-${themeId}${suffix}.png`),
+        content, suffix, baseName: getRouteCompletionPosterFileName(route, day.dayIndex),
         embeddedPhotoCount: page.items.length,
         missingPhotoCount: page.pageIndex === 1 ? missingPhotoCount : 0,
       });
     }
+  }
+  return cards;
+}
+
+export type PreparedPosterPage = Awaited<ReturnType<typeof prepareRoutePosterPages>>[number];
+
+/** 선택한 페이지의 파일명과 이미지에 같은 스타일을 적용한다. */
+export async function renderRoutePosterPage(
+  page: PreparedPosterPage,
+  backgroundId: RouteCompletionPosterBackgroundId,
+  backgroundImageDataUrl: string | null | undefined,
+  themeId: RoutePosterThemeId
+): Promise<RouteCompletionPosterCard> {
+  const { content, suffix, baseName, ...details } = page;
+  const svg = renderRoutePosterTheme({ ...content, themeId, backgroundId, backgroundImageDataUrl });
+  return {
+    ...details,
+    dataUrl: await svgToPngDataUrl(svg),
+    fileName: baseName.replace(/\.png$/, `-${themeId}${suffix}.png`),
+  };
+}
+
+/** 전체 출력이 필요한 호출부는 기존처럼 한 장씩 순서대로 생성한다. */
+export async function createRouteCompletionPosterCards(
+  route: MyRoute,
+  backgroundId: RouteCompletionPosterBackgroundId = "paper",
+  backgroundImageDataUrl?: string | null,
+  themeId: RoutePosterThemeId = "journal"
+) {
+  const pages = await prepareRoutePosterPages(route);
+  const cards: RouteCompletionPosterCard[] = [];
+  for (const page of pages) {
+    cards.push(await renderRoutePosterPage(page, backgroundId, backgroundImageDataUrl, themeId));
   }
   return cards;
 }

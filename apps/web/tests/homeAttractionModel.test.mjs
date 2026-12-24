@@ -5,6 +5,8 @@ import { createServer } from "vite";
 
 let server;
 let buildHomeAttractionData;
+let withRegionalFestivals;
+let usableSnapshot;
 let hasHomeAttractionLocalizedText;
 let applyHomeAttractionLocalization;
 
@@ -20,10 +22,12 @@ before(async () => {
     optimizeDeps: { noDiscovery: true, include: [] },
   });
   ({
+    withRegionalFestivals,
     buildHomeAttractionData,
     hasHomeAttractionLocalizedText,
     applyHomeAttractionLocalization,
   } = await server.ssrLoadModule("/src/features/home/homeAttractionModel.ts"));
+  ({ usableSnapshot } = await server.ssrLoadModule("/src/features/home/homePublicCache.ts"));
 });
 
 after(async () => {
@@ -257,4 +261,34 @@ test("캐시가 없거나 이미 번역된 캐시는 같은 객체로 반환한�
   assert.equal(applyHomeAttractionLocalization(undefined, sourceAttractions, localized), undefined);
   assert.equal(applyHomeAttractionLocalization(currentData, sourceAttractions, localized), currentData);
   assert.equal(currentData.allAttractions[0].title, "경포해변");
+});
+
+test("축제 조회가 늦게 성공해도 관광지 캐시를 다시 받지 않고 현재 시군의 축제만 합친다", () => {
+  const places = freeze(buildHomeAttractionData(input({ attractions: [attraction()] })));
+  const festival = attraction({ title: "강릉 축제", id: "show", contentTypeId: "15" });
+  const other = attraction({ title: "다른 지역", tourApiSigunguCode: "2" });
+  assert.equal(withRegionalFestivals(places, undefined), places);
+  const updated = withRegionalFestivals(places, [festival, other, festival]);
+  assert.deepEqual(updated.allAttractions.map(item => item.id), ["beach", "show"]);
+  assert.equal(withRegionalFestivals(places, []).allAttractions.length, 1);
+  assert.equal(places.sourceAttractions.length, 1);
+});
+
+test("공개 캐시는 시군 불일치, 만료, 미래 시각, 빈 목록과 일부 실패를 복원하지 않는다", () => {
+  const key = ["tour-attractions", "places-v4", "gangwon", "1"];
+  const value = buildHomeAttractionData(input({ attractions: [attraction()] }));
+  const entry = { savedAt: 100, value };
+  assert.equal(usableSnapshot(key, entry, 101), true);
+  assert.equal(usableSnapshot([...key.slice(0, 3), "2"], entry, 101), false);
+  assert.equal(usableSnapshot(key, entry, 100 + 86400000), false);
+  assert.equal(usableSnapshot(key, entry, 99), false);
+  const list = page => usableSnapshot(["home-official-tour-courses"], {
+    savedAt: 100, value: { pages: [page], pageParams: [1] },
+  }, 101);
+  assert.equal(list({ courses: [] }), false);
+  assert.equal(list({ courses: [{id:"101"}], hadLookupError: true }), false);
+  assert.equal(list({ courses: [{id:"101"}] }), true);
+  const stops = ["home-official-tour-course-stops"];
+  assert.equal(usableSnapshot(stops, {savedAt:100, value:[{place:null}]}, 101), false);
+  assert.equal(usableSnapshot(stops, {savedAt:100, value:[{place:attraction(),description:{}}]}, 101), true);
 });

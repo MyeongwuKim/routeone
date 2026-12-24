@@ -1,3 +1,4 @@
+import { GANGWON_ONLY } from "../../serviceScope.js";
 import type { Prisma } from "@prisma/client";
 
 type RegionRule = {
@@ -127,6 +128,44 @@ export function getRouteRegionWhere(regionTag?: string | null): Prisma.RouteWher
       ...rule.adminCodePrefixes.map((prefix) => ({ primaryRegionCode: { startsWith: prefix } })),
       ...prefixes.map((prefix) => ({ primaryRegionLabelKey: { startsWith: prefix } })),
       { primaryRegionLabelKey: { in: legacyKeys } },
+    ],
+  };
+}
+
+/** 공개 탐색에만 서비스 범위를 적용한다. 찜 목록은 저장 당시의 모든 권역을 조회할 수 있다. */
+export function getPublicRegionWhere(regionTag?: string | null): Prisma.RouteWhereInput {
+  if (!GANGWON_ONLY) return getRouteRegionWhere(regionTag);
+  const tag = regionTag?.trim();
+  const gangwon = ROUTE_REGION_RULES.find(rule => rule.tag === "강원");
+  if (!gangwon || (tag && tag !== gangwon.tag)) return { id: { in: [] } };
+
+  // 혼합 여행에서는 대표 행정 코드, 관광공사 키, 공유 태그 순으로 판정한다.
+  const { prefixes, legacyKeys } = getRegionLabelMatchers(gangwon);
+  const legacyCode = {
+    OR: [
+      { primaryRegionCode: null },
+      { primaryRegionCode: { isSet: false } },
+      { primaryRegionCode: { in: ["", ...gangwon.tourRegionCodes] } },
+    ],
+  };
+  const legacyRegion = {
+    OR: [
+      ...prefixes.map(prefix => ({ primaryRegionLabelKey: { startsWith: prefix } })),
+      { primaryRegionLabelKey: { in: legacyKeys } },
+      {
+        shareTags: { has: gangwon.tag },
+        OR: [
+          { primaryRegionLabelKey: null },
+          { primaryRegionLabelKey: "" },
+          { primaryRegionLabelKey: { isSet: false } },
+        ],
+      },
+    ],
+  };
+  return {
+    OR: [
+      ...gangwon.adminCodePrefixes.map(prefix => ({ primaryRegionCode: { startsWith: prefix } })),
+      { AND: [legacyCode, legacyRegion] },
     ],
   };
 }

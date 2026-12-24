@@ -1,8 +1,8 @@
 {
   "dev": {
-    "minimumNativeVersion": "1.1.1"
+    "minimumNativeVersion": "1.2.0"
   },
   "prod": {
-    "minimumNativeVersion": "1.1.1"
+    "minimumNativeVersion": "1.2.0"
   }
 }

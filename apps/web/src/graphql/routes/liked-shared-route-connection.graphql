@@ -17,6 +17,7 @@ query LikedSharedRouteConnection(
           contentId
           contentTypeId
           title
+          imageUrl
           address
           categoryLabel
           categoryName

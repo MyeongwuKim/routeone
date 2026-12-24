@@ -1,7 +1,6 @@
-
-import { IoClose } from "react-icons/io5";
+import { useEffect, useRef } from "react";
+import { LuCheck, LuX } from "react-icons/lu";
 import type { UiText } from "@/lib/uiText";
-import { formatRouteMapDate } from "../../models/routeMapModel";
 import type { PlannedRouteDay } from "../../models/routePlanTypes";
 
 type CheckoutDayOption = {
@@ -55,145 +54,72 @@ function PlaceCartRouteCheckoutScopeDialog({
   onToggleAll,
   onConfirm,
 }: PlaceCartRouteCheckoutScopeDialogProps) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+
+  const labels = text.dayRoute;
+  const row = "flex min-h-14 w-full items-center justify-between gap-4 border-b border-brand-700/10 py-3 text-left font-semibold dark:border-white/10";
+  const check = (selected: boolean) => (
+    <span aria-hidden className={`grid size-5 shrink-0 place-items-center rounded-full ${
+      selected ? "bg-brand-800 text-white dark:bg-brand-200 dark:text-brand-900" : "border border-slate-400"
+    }`}>
+      {selected && <LuCheck className="text-sm" />}
+    </span>
+  );
+
   return (
-    <div
-      className="absolute inset-0 z-[2147483600] flex items-end justify-center bg-slate-950/50 px-4 pb-[max(1rem,var(--app-safe-area-bottom))] pt-[max(1rem,var(--app-safe-area-top))] backdrop-blur-[2px]"
-      onMouseDown={onClose}
+    <dialog
+      ref={ref}
+      aria-label={labels.checkoutScopeAria}
+      onCancel={onClose}
+      onClick={event => { if (event.target === event.currentTarget) onClose(); }}
+      className="route-checkout-bottom-sheet-enter fixed inset-x-0 bottom-0 top-auto mx-auto my-0 max-h-[90dvh] w-full max-w-lg rounded-t-3xl bg-paper p-0 text-brand-900 backdrop:bg-slate-950/40 dark:bg-[#102925] dark:text-brand-100"
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-label={text.dayRoute.checkoutScopeAria}
-        className="flex h-[min(32rem,76dvh)] max-h-full w-full max-w-lg flex-col overflow-hidden rounded-[28px] border border-brand-200 bg-white p-4 shadow-[0_24px_70px_rgba(15,23,42,0.28)]"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <div className="flex shrink-0 items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[11px] font-black text-brand-700">
-              {text.dayRoute.checkoutScope}
-            </p>
-            <h2 className="mt-1 text-lg font-black text-slate-950">
-              {text.dayRoute.checkoutScopeTitle}
-            </h2>
-          </div>
-          <button
-            type="button"
-            aria-label={text.dayRoute.checkoutScopeCloseAria}
-            onClick={onClose}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-lg text-slate-500 transition hover:bg-slate-200"
-          >
-            <IoClose />
+      <section className="app-safe-area-footer flex max-h-[90dvh] flex-col px-5 pb-5 pt-3">
+        <div className="flex shrink-0 items-center justify-between">
+          <h2 className="text-xl font-bold tracking-tight">{labels.checkoutScopeTitle}</h2>
+          <button type="button" aria-label={labels.checkoutScopeCloseAria} onClick={onClose}
+            className="-mr-2 grid size-11 place-items-center text-xl">
+            <LuX aria-hidden />
           </button>
         </div>
-
-        <button
-          type="button"
-          aria-pressed={isAllSelected}
-          onClick={onToggleAll}
-          className="mt-4 flex w-full shrink-0 items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-brand-50 px-4 py-3 text-left transition hover:border-brand-400 hover:bg-brand-100"
-        >
-          <span className="inline-flex min-w-0 items-center gap-3">
-            <span
-              className={`inline-flex size-7 shrink-0 items-center justify-center rounded-full border text-sm font-black ${
-                isAllSelected
-                  ? "border-brand-600 bg-brand-600 text-white"
-                  : "border-brand-200 bg-white text-transparent"
-              }`}
-            >
-              ✓
-            </span>
-            <span className="min-w-0">
-              <span className="block text-sm font-black text-slate-950">
-                {text.dayRoute.selectAll}
+        <div className="min-h-0 overflow-y-auto overscroll-contain">
+          {dayOptions.length > 1 && (
+            <button type="button" className={row} aria-pressed={isAllSelected} onClick={onToggleAll}>
+              <span>{labels.importAll}
+                <span className="sr-only">{labels.daySchedule(routePlanLength)} · {labels.placeCount(placeCount)}</span>
               </span>
-              <span className="mt-0.5 block text-xs font-bold text-slate-500">
-                {text.dayRoute.daySchedule(routePlanLength)} ·{" "}
-                {text.dayRoute.placeCount(placeCount)}
-              </span>
-            </span>
-          </span>
-          <span className="shrink-0 text-xs font-black text-brand-700">
-            {isAllSelected ? text.dayRoute.selected : text.dayRoute.select}
-          </span>
-        </button>
-
-        <div className="mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1">
-          {dayOptions.map((option) => {
-            const isCurrentRouteDay = option.id === currentDayOptionId;
-            const isSelected = selectedDayIdSet.has(option.id);
-            const daySummary =
-              option.summary || text.dayRoute.placeCount(option.day.items.length);
-
+              {check(isAllSelected)}
+            </button>
+          )}
+          {dayOptions.map(option => {
+            const selected = selectedDayIdSet.has(option.id);
             return (
-              <button
-                key={option.id}
-                type="button"
-                aria-pressed={isSelected}
-                onClick={() => onToggleDay(option.id)}
-                className={`flex w-full items-center gap-3 rounded-2xl border px-3 py-3 text-left transition ${
-                  isSelected
-                    ? "border-brand-500 bg-white shadow-[0_10px_26px_rgba(20,184,166,0.16)]"
-                    : "border-slate-200 bg-white hover:border-brand-200 hover:bg-brand-50"
-                }`}
-              >
-                <span
-                  className={`inline-flex h-10 min-w-16 shrink-0 items-center justify-center rounded-full px-3 text-xs font-black ${
-                    isSelected
-                      ? "bg-brand-600 text-white"
-                      : "bg-slate-100 text-slate-600"
-                  }`}
-                >
-                  {option.label}
-                </span>
+              <button key={option.id} type="button" className={row} aria-pressed={selected}
+                onClick={() => onToggleDay(option.id)}>
                 <span className="min-w-0">
-                  <span className="block truncate text-sm font-black text-slate-950">
-                    {option.day.date
-                      ? formatRouteMapDate(option.day.date)
-                      : `DAY ${option.day.day}`}
-                  </span>
-                  <span className="mt-0.5 block text-xs font-bold text-slate-500">
-                    {daySummary}
+                  {labels.importDay(option.day.day)}
+                  {option.id === currentDayOptionId && <span className="sr-only">{labels.currentViewingDaySr}</span>}
+                  <span className="mt-1 block break-words text-sm font-normal leading-5 text-slate-600 dark:text-slate-300">
+                    {option.day.items.map(item => item.place.title).join(" → ") || option.summary}
                   </span>
                 </span>
-                <span
-                  className={`ml-auto inline-flex size-7 shrink-0 items-center justify-center rounded-full border text-sm font-black ${
-                    isSelected
-                      ? "border-brand-600 bg-brand-600 text-white"
-                      : "border-slate-200 bg-white text-transparent"
-                  }`}
-                >
-                  ✓
-                </span>
-                {isCurrentRouteDay ? (
-                  <span className="sr-only">
-                    {text.dayRoute.currentViewingDaySr}
-                  </span>
-                ) : null}
+                {check(selected)}
               </button>
             );
           })}
         </div>
-
-        <div className="mt-4 flex shrink-0 items-center gap-3 border-t border-slate-100 pt-4">
-          <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-black text-brand-700">
-              {text.dayRoute.selectedDays(selectedRoutePlanLength)}
-            </p>
-            <p className="mt-0.5 text-xs font-bold text-slate-500">
-              {text.dayRoute.addPlacesSummary(selectedPlaceCount)}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onConfirm}
-            disabled={selectedRoutePlanLength === 0}
-            className="inline-flex h-12 min-w-28 shrink-0 items-center justify-center rounded-full bg-brand-600 px-5 text-sm font-black text-white shadow-sm transition hover:bg-brand-700 disabled:bg-slate-200 disabled:text-slate-400"
-          >
-            {text.dayRoute.createSchedule}
-          </button>
-        </div>
+        <p className="my-4 shrink-0 text-sm text-slate-600 dark:text-slate-300">{labels.importHint}</p>
+        <button type="button" onClick={onConfirm} disabled={!selectedPlaceCount || !selectedRoutePlanLength}
+          className="min-h-12 shrink-0 rounded-2xl bg-brand-800 font-semibold text-white disabled:opacity-40 dark:bg-brand-200 dark:text-brand-900">
+          {selectedPlaceCount ? labels.addPlacesSummary(selectedPlaceCount) : labels.importEmpty}
+        </button>
       </section>
-    </div>
+    </dialog>
   );
 }
 

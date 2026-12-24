@@ -11,6 +11,7 @@ import { MdArrowBack, MdFlag, MdHideImage, MdOutlineCheckCircle, MdDeleteOutline
 import { useNavigate } from "react-router-dom";
 import { moderationApi } from "@/api/moderationApi";
 import { useAccountUser } from "@/components/account/useAccountUser";
+import { LuImage, LuLock, LuShieldCheck } from "react-icons/lu";
 import { AppLoadingCard } from "@/components/feedback/AppLoadingOverlay";
 import ModerationPhotoViewer from "../components/ModerationPhotoViewer";
 import SharedRouteReportQueue from "../components/SharedRouteReportQueue";
@@ -277,7 +278,7 @@ function PhotoReportManagementPage() {
       </header>
 
       {!isUserLoading && !isOwner ? (
-        <AppLoadingCard title={text.photoReport.ownerOnly} description="" animation="empty" />
+        <AppLoadingCard title={text.photoReport.ownerOnly} animation="empty" emptyIcon={LuLock} />
       ) : (
         <>
           <div className="grid grid-cols-3 gap-1 rounded-2xl border border-brand-100 bg-brand-50 p-1 dark:border-brand-400/25 dark:bg-brand-400/10">
@@ -337,6 +338,7 @@ function PhotoReportManagementPage() {
                     : text.photoReport.emptyDescription
                 }
                 animation="empty"
+                emptyIcon={activeTab === "publication" ? LuImage : LuShieldCheck}
               />
             ) : (
               <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">

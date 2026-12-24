@@ -6,6 +6,7 @@
  * 축제 알림은 지원 시도의 시군구를 최대 두 곳까지 임시 선택한 뒤 완료 시 활성 여부와 지역 코드를 함께 저장한다.
  * 장소 도착 알림을 끄면 네이티브에 등록된 도착 대상도 빈 목록으로 동기화한다.
  */
+import SettingsSwitch from "@/components/settings/SettingsSwitch";
 import {
   useEffect,
   useId,
@@ -17,15 +18,15 @@ import {
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  MdAccessTime,
-  MdArrowBack,
-  MdCelebration,
-  MdCheck,
-  MdExpandMore,
-  MdInfoOutline,
-  MdLocationOn,
-  MdOutlineRoute,
-} from "react-icons/md";
+  LuClock,
+  LuArrowLeft,
+  LuPartyPopper,
+  LuCheck,
+  LuChevronDown,
+  LuInfo,
+  LuMapPin,
+  LuRoute,
+} from "react-icons/lu";
 import { useNavigate } from "react-router-dom";
 import {
   notificationApi,
@@ -66,30 +67,20 @@ function NotificationToggleRow({
       aria-checked={checked}
       disabled={disabled}
       onClick={onToggle}
-      className="flex w-full items-center gap-3 px-4 py-4 text-left transition hover:bg-slate-50 disabled:cursor-wait disabled:opacity-60 dark:hover:bg-slate-800/70"
+      className="flex w-full items-center gap-3 py-4 text-left transition hover:bg-brand-100/40 disabled:cursor-wait disabled:opacity-60 dark:hover:bg-brand-400/5"
     >
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-xl text-brand-700 dark:bg-brand-400/10 dark:text-brand-200">
+      <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center text-xl text-brand-700 dark:text-brand-200">
         {icon}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-sm font-bold text-slate-900 dark:text-white">
+        <span className="block text-base font-medium text-slate-900 dark:text-white">
           {title}
         </span>
-        <span className="mt-1 block text-xs font-semibold leading-5 text-slate-500 dark:text-slate-300">
+        <span className="mt-1 block break-keep text-[13px] leading-5 text-slate-600 dark:text-slate-300">
           {description}
         </span>
       </span>
-      <span
-        className={`relative h-7 w-12 shrink-0 rounded-full transition ${
-          checked ? "bg-brand-600" : "bg-slate-200 dark:bg-slate-700"
-        }`}
-      >
-        <span
-          className={`absolute top-1 size-5 rounded-full bg-white shadow-sm transition ${
-            checked ? "translate-x-6" : "translate-x-1"
-          }`}
-        />
-      </span>
+      <SettingsSwitch checked={checked} />
     </button>
   );
 }
@@ -223,23 +214,26 @@ function FestivalNotificationSettingRow({
 
   return (
     <div className="relative">
-      <div className="flex items-center py-4 transition hover:bg-slate-50 dark:hover:bg-slate-800/70">
+      <div className="flex items-center py-4 transition hover:bg-brand-100/40 dark:hover:bg-brand-400/5">
         <button
           type="button"
           aria-controls="festival-region-settings"
           aria-expanded={expanded}
           disabled={disabled}
           onClick={handleSettingOpen}
-          className="flex min-w-0 flex-1 items-center gap-3 pl-4 pr-2 text-left disabled:cursor-wait disabled:opacity-60"
+          className="flex min-w-0 flex-1 items-center gap-3 pr-2 text-left disabled:cursor-wait disabled:opacity-60"
         >
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-xl text-brand-700 dark:bg-brand-400/10 dark:text-brand-200">
-            <MdCelebration aria-hidden="true" />
+          <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center text-xl text-brand-700 dark:text-brand-200">
+            <LuPartyPopper aria-hidden="true" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-bold text-slate-900 dark:text-white">
+            <span className="block text-base font-medium text-slate-900 dark:text-white">
               {text.notificationSettings.festivalTitle}
+              <span className="ml-2 inline-block text-[13px] font-medium text-brand-700 dark:text-brand-200">
+                {status}
+              </span>
             </span>
-            <span className="mt-1 block truncate whitespace-nowrap text-xs font-semibold leading-5 text-slate-500 dark:text-slate-300">
+            <span className="mt-1 block [overflow-wrap:anywhere] text-[13px] leading-5 text-slate-600 dark:text-slate-300">
               {description}
             </span>
           </span>
@@ -251,17 +245,14 @@ function FestivalNotificationSettingRow({
           aria-expanded={isNoticeOpen}
           aria-label={text.notificationSettings.festivalNoticeButtonAria}
           onClick={handleNoticeToggle}
-          className={`flex size-8 shrink-0 items-center justify-center rounded-full text-lg transition ${
+          className={`flex size-11 shrink-0 items-center justify-center rounded-full text-lg transition ${
             isNoticeOpen
               ? "bg-brand-600 text-white"
               : "text-brand-600 hover:bg-brand-50 dark:text-brand-200 dark:hover:bg-brand-400/10"
           }`}
         >
-          <MdInfoOutline aria-hidden="true" />
+          <LuInfo aria-hidden="true" />
         </button>
-        <span className="ml-1.5 shrink-0 whitespace-nowrap rounded-full bg-brand-50 px-2 py-1 text-[11px] font-black text-brand-700 dark:bg-brand-400/10 dark:text-brand-200">
-          {status}
-        </span>
         <button
           type="button"
           aria-controls="festival-region-settings"
@@ -269,9 +260,9 @@ function FestivalNotificationSettingRow({
           aria-label={text.notificationSettings.regionSectionTitle}
           disabled={disabled}
           onClick={handleSettingOpen}
-          className="mr-2 flex size-8 shrink-0 items-center justify-center rounded-full text-xl text-slate-400 transition hover:bg-brand-50 disabled:cursor-wait disabled:opacity-60 dark:hover:bg-brand-400/10"
+          className="-mr-2 flex size-11 shrink-0 items-center justify-center rounded-full text-xl text-brand-700 dark:text-brand-200 transition hover:bg-brand-100 disabled:cursor-wait disabled:opacity-60 dark:hover:bg-brand-400/10"
         >
-          <MdExpandMore
+          <LuChevronDown
             aria-hidden="true"
             className={`transition-transform duration-300 motion-reduce:transition-none ${
               expanded ? "rotate-180" : ""
@@ -313,10 +304,10 @@ function FestivalNotificationSettingRow({
                   }`}
                 />
               ) : null}
-              <p className="text-xs font-black text-brand-800 dark:text-brand-100">
+              <p className="text-[13px] font-semibold text-brand-800 dark:text-brand-100">
                 {text.notificationSettings.festivalNoticeTitle}
               </p>
-              <ul className="mt-2 space-y-1 text-xs font-semibold leading-5 text-slate-600 dark:text-slate-300">
+              <ul className="mt-2 space-y-1 text-[13px] leading-5 text-slate-600 dark:text-slate-300">
                 {text.notificationSettings.festivalNoticeItems.map((item) => (
                   <li key={item} className="flex gap-2">
                     <span
@@ -504,15 +495,15 @@ function NotificationSettingsPage() {
             type="button"
             aria-label={text.common.backToMyInfo}
             onClick={() => navigate("/me")}
-            className="inline-flex size-10 items-center justify-center rounded-full border border-brand-200 bg-brand-50 text-xl text-brand-700"
+            className="-ml-2 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-xl text-brand-700 transition hover:bg-brand-100 dark:text-brand-200 dark:hover:bg-brand-400/10"
           >
-            <MdArrowBack />
+            <LuArrowLeft aria-hidden="true" />
           </button>
-          <h1 className="text-base font-bold leading-6">
+          <h1 className="text-2xl font-bold tracking-tight text-brand-800 dark:text-brand-100">
             {text.routeShell.notificationSettingsTitle}
           </h1>
         </header>
-        <p className="px-1 text-sm font-semibold text-slate-500">
+        <p className="px-1 text-[13px] text-slate-600 dark:text-slate-300">
           {text.notificationSettings.saveError}
         </p>
       </section>
@@ -526,26 +517,21 @@ function NotificationSettingsPage() {
           type="button"
           aria-label={text.common.backToMyInfo}
           onClick={() => navigate("/me")}
-          className="inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-brand-200 bg-brand-50 text-xl text-brand-700 shadow-sm transition hover:bg-brand-100 dark:border-brand-400/30 dark:bg-[#0f3431] dark:text-brand-200"
+          className="-ml-2 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-xl text-brand-700 transition hover:bg-brand-100 dark:text-brand-200 dark:hover:bg-brand-400/10"
         >
-          <MdArrowBack />
+          <LuArrowLeft aria-hidden="true" />
         </button>
         <div className="min-w-0">
-          <p className="text-xs font-black leading-4 text-brand-700 dark:text-brand-200">
-            {text.routeShell.appSettings}
-          </p>
-          <h1 className="truncate text-base font-bold leading-6 text-slate-900 dark:text-white">
+          <h1 className="text-2xl font-bold tracking-tight text-brand-800 dark:text-brand-100">
             {text.routeShell.notificationSettingsTitle}
           </h1>
         </div>
       </header>
 
-      <section className="overflow-hidden rounded-lg border border-brand-100 bg-white shadow-sm dark:border-brand-400/25 dark:bg-[#071f1d]">
-        <div className="border-b border-brand-50 px-4 py-3 dark:border-brand-400/15">
-          <p className="text-xs font-black text-brand-700 dark:text-brand-200">
-            {text.notificationSettings.sectionTitle}
-          </p>
-        </div>
+      <section>
+        <h2 className="text-lg font-semibold">
+          {text.notificationSettings.sectionTitle}
+        </h2>
         <FestivalNotificationSettingRow
           disabled={updateMutation.isPending}
           expanded={isRegionPickerOpen}
@@ -573,18 +559,18 @@ function NotificationSettingsPage() {
             <section
               aria-hidden={!isRegionPickerOpen}
               inert={!isRegionPickerOpen}
-              className="border-t border-brand-100 bg-brand-50/45 px-4 pb-4 pt-3 dark:border-brand-400/20 dark:bg-brand-400/5"
+              className="pb-5 pt-1"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-sm font-bold">
+                  <h3 className="text-lg font-semibold">
                     {text.notificationSettings.regionSectionTitle}
-                  </p>
-                  <p className="mt-1 text-xs font-semibold leading-5 text-slate-500 dark:text-slate-300">
+                  </h3>
+                  <p className="mt-1 text-[13px] leading-5 text-slate-600 dark:text-slate-300">
                     {text.notificationSettings.regionSectionDescription}
                   </p>
                 </div>
-                <span className="shrink-0 text-xs font-bold text-brand-700 dark:text-brand-200">
+                <span className="shrink-0 text-[13px] font-medium text-brand-700 dark:text-brand-200">
                   {text.notificationSettings.selectedRegionCount(
                     activeDraftRegionCodes.length
                   )}
@@ -604,16 +590,16 @@ function NotificationSettingsPage() {
                   type="button"
                   disabled={updateMutation.isPending}
                   onClick={() => void handleFinishRegionSelection()}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 text-sm font-bold text-white transition hover:bg-brand-700 disabled:bg-slate-300"
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 text-base font-medium text-white transition hover:bg-brand-700 disabled:bg-slate-300"
                 >
-                  <MdCheck />
+                  <LuCheck />
                   {text.notificationSettings.finishRegionSelection}
                 </button>
                 <button
                   type="button"
                   disabled={updateMutation.isPending}
                   onClick={handleFestivalSettingOpen}
-                  className="h-12 w-full rounded-lg border border-slate-200 bg-white px-4 text-sm font-bold text-slate-500 transition hover:bg-slate-50 disabled:cursor-wait disabled:opacity-60 dark:border-brand-400/25 dark:bg-[#0b211f] dark:text-slate-300 dark:hover:bg-brand-400/10"
+                  className="h-12 w-full rounded-lg border border-slate-200 bg-white px-4 text-base font-medium text-slate-500 transition hover:bg-slate-50 disabled:cursor-wait disabled:opacity-60 dark:border-brand-400/25 dark:bg-[#0b211f] dark:text-slate-300 dark:hover:bg-brand-400/10"
                 >
                   {text.common.cancel}
                 </button>
@@ -621,32 +607,34 @@ function NotificationSettingsPage() {
             </section>
           </div>
         </div>
-        <div className="border-b border-brand-50 dark:border-brand-400/15" />
+      </section>
+      <section className="border-t border-brand-900/15 pt-5 dark:border-brand-400/25">
+        <h2 className="text-lg font-semibold">{text.notificationSettings.tripSectionTitle}</h2>
         <NotificationToggleRow
           checked={settings.routeStartEnabled}
           disabled={updateMutation.isPending}
-          icon={<MdAccessTime />}
+          icon={<LuClock />}
           title={text.notificationSettings.routeStartTitle}
           description={text.notificationSettings.routeStartDescription}
           onToggle={() => handleToggle("routeStartEnabled")}
         />
-        <div className="border-b border-brand-50 dark:border-brand-400/15" />
-        <NotificationToggleRow
-          checked={settings.routeReviewEnabled}
-          disabled={updateMutation.isPending}
-          icon={<MdOutlineRoute />}
-          title={text.notificationSettings.routeReviewTitle}
-          description={text.notificationSettings.routeReviewDescription}
-          onToggle={() => handleToggle("routeReviewEnabled")}
-        />
-        <div className="border-b border-brand-50 dark:border-brand-400/15" />
+        <div className="border-b border-brand-900/10 dark:border-brand-400/15" />
         <NotificationToggleRow
           checked={settings.routeArrivalEnabled}
           disabled={updateMutation.isPending}
-          icon={<MdLocationOn />}
+          icon={<LuMapPin />}
           title={text.notificationSettings.routeArrivalTitle}
           description={text.notificationSettings.routeArrivalDescription}
           onToggle={() => handleToggle("routeArrivalEnabled")}
+        />
+        <div className="border-b border-brand-900/10 dark:border-brand-400/15" />
+        <NotificationToggleRow
+          checked={settings.routeReviewEnabled}
+          disabled={updateMutation.isPending}
+          icon={<LuRoute />}
+          title={text.notificationSettings.routeReviewTitle}
+          description={text.notificationSettings.routeReviewDescription}
+          onToggle={() => handleToggle("routeReviewEnabled")}
         />
       </section>
     </section>

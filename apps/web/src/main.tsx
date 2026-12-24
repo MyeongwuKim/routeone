@@ -15,6 +15,7 @@ import AppErrorBoundary from "./components/AppErrorBoundary";
 import { isGraphQLRequestError } from "./lib/graphqlClient";
 import { startLocalizedApp } from "./lib/startLocalizedApp";
 import { installHistoryNavigationGuard } from "./lib/historyNavigationGuard";
+import { installFocusIndicator } from "./lib/focusIndicator";
 import "./index.css";
 
 const queryClient = new QueryClient({
@@ -32,21 +33,6 @@ const queryClient = new QueryClient({
     },
   },
 });
-
-function warmAppFonts() {
-  if (!("fonts" in document)) {
-    return;
-  }
-
-  void Promise.allSettled([
-    document.fonts.load('400 16px "Roboto"', "Masil"),
-    document.fonts.load('500 16px "Roboto"', "Masil"),
-    document.fonts.load('700 16px "Roboto"', "Masil"),
-    document.fonts.load('900 16px "Roboto"', "Masil"),
-    document.fonts.load('400 16px "Jua"', "Masil"),
-    document.fonts.load('400 16px "Jua"', "마실"),
-  ]);
-}
 
 /** 링크와 이미지의 기본 드래그 고스트를 막되 지도·입력 요소의 포인터 조작은 유지한다. */
 function preventMediaAndLinkDrag() {
@@ -74,7 +60,7 @@ function renderApp() {
   );
 }
 
-warmAppFonts();
 preventMediaAndLinkDrag();
+installFocusIndicator();
 installHistoryNavigationGuard();
 void startLocalizedApp(renderApp);

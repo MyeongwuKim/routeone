@@ -15,7 +15,7 @@ import {
 } from "./festivalSource.service.js";
 import {
   FESTIVAL_REGION_BY_CODE, getFestivalRegionLabel,
-  normalizeFestivalRegionCode, resolveFestivalRegionCode,
+  isFestivalAlertRegion, normalizeFestivalRegionCode, resolveFestivalRegionCode,
 } from "./festivalRegions.js";
 import { deliverPendingNotifications } from "./pushDelivery.service.js";
 
@@ -761,10 +761,7 @@ async function createFestivalNotifications(
         [
           resolveFestivalRegionCode(routeDay.route.primaryRegionCode, routeDay.route.primaryRegionLabelKey),
           ...routeDay.stops.map((stop) => resolveFestivalRegionCode(stop.place.regionCode, stop.place.regionLabelKey)),
-        ].filter(
-          (regionCode): regionCode is string =>
-            regionCode !== null
-        )
+        ].filter(isFestivalAlertRegion)
       ),
     ].sort();
 
@@ -790,7 +787,7 @@ async function createFestivalNotifications(
   for (const setting of settings) {
     const selectedRegionCodes = [...new Set(setting.festivalRegionCodes
       .map(normalizeFestivalRegionCode)
-      .filter((code): code is string => code !== null))].sort();
+      .filter(isFestivalAlertRegion))].sort();
     const tripTarget = tripRegionsByUser.get(setting.userId);
     const tripRegionCodes = [...(tripTarget?.regionCodes ?? [])].sort();
     const evaluationKey = [

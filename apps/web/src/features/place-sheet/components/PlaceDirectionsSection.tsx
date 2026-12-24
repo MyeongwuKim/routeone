@@ -9,11 +9,11 @@
  */
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
-  IoCarSportOutline,
-  IoFootstepsOutline,
-  IoInformationCircleOutline,
-  IoNavigate,
-} from "react-icons/io5";
+  LuCar,
+  LuFootprints,
+  LuInfo,
+  LuNavigation,
+} from "react-icons/lu";
 import { loadNaverMapSdk } from "@/lib/naverMapSdk";
 import MapLoadingSkeleton from "@/components/map/MapLoadingSkeleton";
 import LocationPermissionNotice from "@/components/map/LocationPermissionNotice";
@@ -274,7 +274,7 @@ function PlaceDirectionsContent({
       const routeLine = new naverMaps.Polyline({
         map: previewMap,
         path,
-        strokeColor: "#2563eb",
+        strokeColor: "#197052",
         strokeWeight: 5,
         strokeOpacity: 0.86,
         strokeLineCap: "round",
@@ -378,25 +378,25 @@ function PlaceDirectionsContent({
   };
 
   return (
-    <section className="rounded-3xl border border-brand-200 bg-white p-4 shadow-sm">
+    <section className="border-t border-brand-100 pt-5 dark:border-brand-400/20">
       <div className="mb-3 flex items-center justify-between">
-        <p className="font-trip text-sm text-brand-700">{text.placeSheet.directions}</p>
+        <p className="text-lg font-bold text-brand-900 dark:text-brand-100">{text.placeSheet.directions}</p>
       </div>
 
       {WALKING_DIRECTIONS_ENABLED ? <div role="group" aria-label={appLanguage === "en" ? "Travel mode" : "이동수단"} className="mb-3 grid grid-cols-2 gap-2">
         {(["driving", "walking"] as const).map(mode => <button
           type="button" key={mode} aria-pressed={routeMode === mode} onClick={() => onRouteModeChange(mode)}
           className="flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-brand-200 px-3 text-sm font-bold text-brand-800 aria-pressed:border-brand-600 aria-pressed:bg-brand-100 dark:border-brand-400/25 dark:text-brand-100 dark:aria-pressed:bg-brand-900"
-        >{mode === "walking" ? <IoFootstepsOutline /> : <IoCarSportOutline />}{walkingText[mode]}</button>)}
+        >{mode === "walking" ? <LuFootprints /> : <LuCar />}{walkingText[mode]}</button>)}
       </div> : null}
       {originControl}
-      <div aria-live="polite" className="mb-3 rounded-2xl border border-brand-100 bg-white px-3 py-3">
+      <div aria-live="polite" className="mb-3 rounded-2xl border border-brand-100 bg-white p-3 dark:border-brand-400/25 dark:bg-slate-800">
         {isCurrentLocationLookupPending || isRouteLoading ? (
           <RouteInfoSkeleton />
         ) : routeDurationText && routeDistanceText ? (
           <div className="text-sm">
             <div className="flex flex-wrap items-center gap-2">
-              {routeMode === "walking" ? <IoFootstepsOutline className="shrink-0 text-brand-600" /> : <IoCarSportOutline className="shrink-0 text-brand-600" />}
+              {routeMode === "walking" ? <LuFootprints className="shrink-0 text-brand-600" /> : <LuCar className="shrink-0 text-brand-600" />}
               <p className="font-semibold text-slate-900">
                 {routeMode === "walking"
                   ? directionOrigin.isCurrentLocation
@@ -414,7 +414,7 @@ function PlaceDirectionsContent({
               <p className="text-slate-600">{routeDistanceText}</p>
             </div>
             {isReferenceOrigin ? (
-              <p className="mt-1 text-[11px] font-semibold leading-5 text-slate-500">
+              <p className="mt-1 text-xs font-semibold leading-5 text-slate-500">
                 {text.placeSheet.referenceRouteNotice}
               </p>
             ) : null}
@@ -438,11 +438,11 @@ function PlaceDirectionsContent({
       </div>
 
       {!isCurrentLocationLookupPending && isReferenceOrigin ? (
-        <div className="mt-3 flex gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900">
-          <IoInformationCircleOutline className="mt-0.5 shrink-0 text-base text-amber-600" />
+        <div className="mt-3 flex gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-100">
+          <LuInfo className="mt-0.5 shrink-0 text-base text-amber-600" />
           <div>
             <p className="font-bold">{text.placeSheet.currentLocationUnavailableTitle}</p>
-            <p className="mt-0.5 font-semibold text-amber-800/80">{text.placeSheet.currentLocationUnavailableDescription(originLabel)}</p>
+            <p className="mt-0.5 font-semibold text-amber-800/80 dark:text-amber-200">{text.placeSheet.currentLocationUnavailableDescription(originLabel)}</p>
           </div>
         </div>
       ) : null}
@@ -453,9 +453,9 @@ function PlaceDirectionsContent({
         type="button"
         onClick={handleOpenDirections}
         disabled={isCurrentLocationLookupPending || isOpeningDirections}
-        className="mt-3 flex w-full items-center justify-center rounded-2xl bg-brand-600 px-4 py-3 text-sm font-bold text-white shadow-sm disabled:opacity-50"
+        className="mt-3 flex min-h-12 w-full items-center justify-center rounded-2xl bg-brand-800 dark:bg-brand-700 px-4 py-3 text-sm font-bold text-white shadow-sm disabled:opacity-50"
       >
-        <IoNavigate className="mr-2 text-base" />
+        <LuNavigation className="mr-2 text-base" />
         {walkingText.openNaver}
       </button>
     </section>
@@ -472,15 +472,15 @@ function PlaceDirectionsSection(props: PlaceDirectionsSectionProps) {
   const originControl = <div className="mb-3 flex items-center justify-between gap-2 rounded-2xl bg-brand-50 px-3 py-2 dark:bg-brand-900/30">
     <div className="min-w-0 text-xs">
       <p className="text-slate-500 dark:text-slate-400">{walkingText.start}</p>
-      <p className="mt-1 truncate font-bold text-slate-800 dark:text-slate-100">{props.directionOrigin.isCurrentLocation ? props.text.placeSheet.currentLocation : props.directionOrigin.label}</p>
+      <p className="mt-1 truncate text-sm font-bold text-slate-800 dark:text-slate-100">{props.directionOrigin.isCurrentLocation ? props.text.placeSheet.currentLocation : props.directionOrigin.label}</p>
     </div>
-    <button type="button" onClick={() => setIsOriginPickerOpen(true)} className="min-h-11 shrink-0 rounded-xl border border-brand-200 bg-white px-3 text-xs font-bold text-brand-700 dark:border-brand-400/30 dark:bg-brand-900 dark:text-brand-100">{walkingText.changeOrigin}</button>
+    <button type="button" onClick={() => setIsOriginPickerOpen(true)} className="min-h-11 shrink-0 rounded-xl border border-brand-200 bg-white px-3 text-[13px] font-bold text-brand-700 dark:border-brand-400/30 dark:bg-brand-900 dark:text-brand-100">{walkingText.changeOrigin}</button>
   </div>;
 
   return <>
     {isPermissionDenied && requiresCurrentLocation ? (
-      <section className="rounded-3xl border border-brand-200 bg-white p-4 shadow-sm dark:border-brand-400/30 dark:bg-slate-900/70">
-        <p className="mb-3 font-trip text-sm text-brand-700">
+      <section className="border-t border-brand-100 pt-5 dark:border-brand-400/20">
+        <p className="mb-3 text-lg font-bold text-brand-900 dark:text-brand-100">
           {props.text.placeSheet.directions}
         </p>
         {originControl}

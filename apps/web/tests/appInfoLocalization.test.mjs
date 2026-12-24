@@ -25,7 +25,7 @@ after(async () => {
   await server?.close();
 });
 
-test("버전 및 권한 화면의 영문 문구와 권한 상태를 제공한다", () => {
+test("앱 정보 화면의 영문 문구와 권한 상태를 제공한다", () => {
   const text = englishText;
 
   assert.deepEqual(
@@ -44,8 +44,8 @@ test("버전 및 권한 화면의 영문 문구와 권한 상태를 제공한다
       permissionStatuses: text.appInfo.permissionStatuses,
     },
     {
-      title: "Version & Permissions",
-      infoSection: "App Info",
+      title: "App Info",
+      infoSection: "Version Details",
       runtimeEnvironment: "Runtime",
       appVersion: "App Version",
       osVersion: "OS Version",
@@ -65,7 +65,7 @@ test("버전 및 권한 화면의 영문 문구와 권한 상태를 제공한다
   );
 });
 
-test("버전 및 권한 화면의 한글 문구도 기존 표시를 유지한다", () => {
+test("앱 정보 화면의 한글 문구도 기존 표시를 유지한다", () => {
   const text = getUiText("ko");
 
   assert.deepEqual(text.appInfo.permissionStatuses, {

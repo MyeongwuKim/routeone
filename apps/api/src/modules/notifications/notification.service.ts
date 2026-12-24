@@ -23,7 +23,7 @@ import {
 } from "./festivalSource.service.js";
 import { getUserNotificationCutoffAt } from "./notificationCleanup.service.js";
 import { countUnreadNotifications } from "./notificationInbox.repository.js";
-import { FESTIVAL_REGION_BY_CODE, getFestivalRegionLabel, normalizeFestivalRegionCode } from "./festivalRegions.js";
+import { FESTIVAL_REGION_BY_CODE, getFestivalRegionLabel, isFestivalAlertInScope, isFestivalAlertRegion, normalizeFestivalRegionCode } from "./festivalRegions.js";
 import { deliverPendingNotifications } from "./pushDelivery.service.js";
 
 export type FestivalNotificationSyncInput = {
@@ -404,12 +404,6 @@ function addDateKeyDays(dateKey: string, days: number) {
   return date.toISOString().slice(0, 10);
 }
 
-function atKst(dateKey: string, hour: number, minute = 0) {
-  const hourText = String(hour).padStart(2, "0");
-  const minuteText = String(minute).padStart(2, "0");
-  return new Date(`${dateKey}T${hourText}:${minuteText}:00+09:00`);
-}
-
 function getFestivalTestCandidates(
   festivals: Awaited<ReturnType<typeof fetchFestivalSource>>,
   regionCode: string,
@@ -441,7 +435,7 @@ export async function sendFestivalTestNotification(
     },
   });
   const regionCodes = settings?.festivalEnabled
-    ? [...new Set(settings.festivalRegionCodes.map(normalizeFestivalRegionCode).filter((code): code is string => code !== null))]
+    ? [...new Set(settings.festivalRegionCodes.map(normalizeFestivalRegionCode).filter(isFestivalAlertRegion))]
     : [];
 
   if (regionCodes.length === 0) {
@@ -827,11 +821,17 @@ export async function syncFestivalNotificationInbox(
   }
 
   const now = new Date();
+  const inScope = inputs
+    .map(input => normalizeFestivalNotification(input, now))
+    .filter(item => isFestivalAlertInScope(item.regionCode, item.festivalRegionCodes));
+
+  // 범위 밖 알림만 보낸 경우를 예약 알림 전체 삭제 요청으로 처리하지 않는다.
+  if (inputs.length > 0 && inScope.length === 0) {
+    throw new UserFacingError("축제 알림 지역이 올바르지 않습니다.");
+  }
+
   const notificationByKey = new Map(
-    inputs.map((input) => {
-      const notification = normalizeFestivalNotification(input, now);
-      return [notification.notificationKey, notification] as const;
-    })
+    inScope.map(item => [item.notificationKey, item] as const)
   );
   const notifications = [...notificationByKey.values()];
   const notificationKeys = notifications.map(

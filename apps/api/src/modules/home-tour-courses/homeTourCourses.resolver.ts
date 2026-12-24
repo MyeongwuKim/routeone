@@ -11,6 +11,7 @@ export const homeTourCourseTypeDefs = gql`
   type HomeTourCoursePage {
     courses: [HomeTourCourse!]!
     totalCount: Int!
+    hasNextPage: Boolean!
   }
 
   extend type Query {

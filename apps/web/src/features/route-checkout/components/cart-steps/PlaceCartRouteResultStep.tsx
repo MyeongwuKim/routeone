@@ -4,9 +4,9 @@
  * 담은 장소와 일정 조건으로 만든 DAY별 경로를 표시하고 출발지·장소 순서·체류시간·DAY 구성을 draft로 편집한다.
  * 이동시간 조회와 재계산은 편집 Hook에, 새 경로 저장 또는 기존 경로 DAY 추가는 저장 Hook에 맡기며 중복 장소와 날짜 충돌을 안내한다.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { IoReorderThreeOutline } from "react-icons/io5";
+import { LuArrowUpDown, LuUndo2 } from "react-icons/lu";
 import { routeApi } from "@/api/routeApi";
 import { createPlaceDuplicateKeySet } from "@/lib/placeDuplicate";
 import {
@@ -15,11 +15,14 @@ import {
   resolvePlaceStaySummaryForDisplay,
   type PlaceStaySummaryPreview,
 } from "@/lib/routePlaceSnapshot";
+import { useUiToastStore } from "@/stores/uiToastStore";
+import { useAppLanguageStore } from "@/stores/appLanguageStore";
+import { formatRouteDistance } from "../../models/routeMapModel";
 import { useUiText } from "@/lib/uiText";
 import { useRouteCheckout } from "../../hooks/useRouteCheckout";
 import { useRouteCheckoutSave } from "../../hooks/useRouteCheckoutSave";
 import PlaceCartRouteDayCard from "./PlaceCartRouteDayCard";
-import RouteCalculationOverlay from "../RouteCalculationOverlay";
+import { moveRouteVisit, type RouteEditSnapshot } from "../../models/routeResultEditorState";
 import StartLocationPickerPopup from "./StartLocationPickerPopup";
 import { useRouteResultEditor } from "../../hooks/useRouteResultEditor";
 import { formatRouteClock } from "../../models/routeDayCardModel";
@@ -27,6 +30,7 @@ import type { SavedPlaceItem } from "@/stores/placeCartStore";
 import type { MapSheetPlace } from "@/types/place";
 import type {
   PlannedRouteDay,
+  RoutePlaceSearch,
   RouteStartLocation,
 } from "../../models/routePlanTypes";
 
@@ -44,7 +48,7 @@ type PlaceCartRouteResultStepProps = {
 
   onClearPlaces: () => void;
 
-  onRequestSearchPlace: () => void;
+  onRequestSearchPlace: (search: RoutePlaceSearch) => void;
 };
 
 function isSameRouteDay(left: PlannedRouteDay, right: PlannedRouteDay) {
@@ -71,6 +75,9 @@ function PlaceCartRouteResultStep({
   onRequestSearchPlace,
 }: PlaceCartRouteResultStepProps) {
   const text = useUiText();
+  const english = useAppLanguageStore(state => state.language === "en");
+  const [beforeOrder, setBeforeOrder] = useState<RouteEditSnapshot | null>(null);
+  const isOrderEditing = beforeOrder !== null;
   const {
     appendTarget,
     editorState,
@@ -87,7 +94,12 @@ function PlaceCartRouteResultStep({
   } = useRouteCheckout();
   const {
     routePlan,
-    appliedRoutePlan,
+    comparisonRoutePlan,
+    delta,
+    canUndo,
+    undoRouteEdits,
+    draft,
+    restoreOrderDraft,
     isRouteEditDirty,
     isRouteTravelLoading,
     hasRouteTravelFallback,
@@ -101,6 +113,7 @@ function PlaceCartRouteResultStep({
     handleApplyRouteEdits,
     handleCancelRouteEdits,
   } = useRouteResultEditor({
+    applyImmediately: !isOrderEditing,
     initialEditorState: editorState,
     onEditorStateChange: setEditorState,
     savedPlaces,
@@ -114,7 +127,15 @@ function PlaceCartRouteResultStep({
     currentLocation,
     isRouteSaveInFlight,
   });
-  const [isOrderEditing, setIsOrderEditing] = useState(false);
+  // 마지막 장소가 이동하면 출발 DAY의 편집기가 사라지므로 결과 화면에서 안내한다.
+  const [dayMove, setDayMove] = useState<{ title: string; day: number; first: boolean } | null>(null);
+  useEffect(() => {
+    if (!dayMove) return;
+    const timer = window.setTimeout(() => setDayMove(null), 2200);
+    return () => window.clearTimeout(timer);
+  }, [dayMove]);
+
+  const scrollRef = useRef<HTMLDivElement>(null);
   const [startLocationDayNumber, setStartLocationDayNumber] =
     useState<number | null>(null);
   const startLocationDay =
@@ -127,8 +148,8 @@ function PlaceCartRouteResultStep({
   const hasOverSchedule = routePlan.some((day) =>
     day.items.some((item) => item.isOverSchedule)
   );
-  const hasEditableRoute = routePlan.some((day) => day.items.length > 0);
-  const isRouteOrderEditing = isOrderEditing && hasEditableRoute;
+  const savedDayCount = routePlan.filter(day => day.items.length > 0).length;
+  const hasEditableRoute = savedDayCount > 0;
   const { handleSaveRoute } = useRouteCheckoutSave({
     input: {
       routePlan,
@@ -138,11 +159,12 @@ function PlaceCartRouteResultStep({
       scheduleEndMinutes,
       startLocation: currentLocation,
     },
-    canSave: !isRouteTravelLoading && !isRouteOrderEditing && !isRouteEditDirty,
+    canSave: !isRouteTravelLoading && !isOrderEditing && !isRouteEditDirty,
     onClose,
     onClearPlaces,
     onChooseDate: () => {
-      setIsOrderEditing(false);
+      setDayMove(null);
+      setBeforeOrder(null);
       setStep("schedule");
     },
   });
@@ -199,7 +221,7 @@ function PlaceCartRouteResultStep({
     ),
   ];
   const getBaselineDay = (dayNumber: number) =>
-    appliedRoutePlan.find((day) => day.day === dayNumber) ?? null;
+    comparisonRoutePlan.find((day) => day.day === dayNumber) ?? null;
   const startOrderEditing = () => {
     if (
       isRouteSaveInFlight() ||
@@ -210,14 +232,16 @@ function PlaceCartRouteResultStep({
       return;
     }
 
-    setIsOrderEditing(true);
+    setBeforeOrder(draft);
   };
   const finishOrderEditing = () => {
-    if (isRouteSaveInFlight() || !isOrderEditing) {
+    if (isRouteSaveInFlight() || isRouteTravelLoading || (!isOrderEditing && !isRouteEditDirty)) {
       return;
     }
 
-    setIsOrderEditing(false);
+    handleApplyRouteEdits();
+    setDayMove(null);
+    setBeforeOrder(null);
   };
   const getComparisonDay = (day: PlannedRouteDay) => {
     const baselineDay = getBaselineDay(day.day);
@@ -244,109 +268,75 @@ function PlaceCartRouteResultStep({
     );
   };
   const handleMovePlaceToDay = (
+    sourceDay: number,
     placeId: string,
     targetDayNumber: number,
     position: "first" | "last"
   ) => {
-    const movedItem = routePlan
-      .flatMap((day) => day.items)
-      .find((item) => item.place.id === placeId);
-
-    if (!movedItem) {
+    const result = moveRouteVisit(routePlan, sourceDay, placeId, targetDayNumber, position);
+    if (!result) return;
+    if (result === "duplicate") {
+      useUiToastStore.getState().showToast(
+        english ? `Already on Day ${targetDayNumber}.` : `DAY ${targetDayNumber}에 이미 있는 장소예요.`
+      );
       return;
     }
-
-    const nextRoutePlan = routePlan.map((day) => {
-      const nextItems = day.items.filter((item) => item.place.id !== placeId);
-
-      if (day.day !== targetDayNumber) {
-        return {
-          ...day,
-          items: nextItems,
-        };
-      }
-
-      return {
-        ...day,
-        items:
-          position === "first"
-            ? [movedItem, ...nextItems]
-            : [...nextItems, movedItem],
-      };
-    });
-
+    const { movedItem, nextRoutePlan } = result;
     handleReorderRoutePlan(nextRoutePlan);
+    if (!isRouteSaveInFlight()) {
+      setDayMove({ title: movedItem.place.title, day: targetDayNumber, first: position === "first" });
+    }
   };
 
   if (!tempo) {
     return null;
   }
 
-  const handleApplyResultEdits = () => {
-    if (isRouteSaveInFlight()) {
-      return;
-    }
-
-    handleApplyRouteEdits();
-    setIsOrderEditing(false);
+  // 이전 버전이나 편집 도중 복원한 미적용 초안도 완료·취소로 정리한다.
+  const cancelEditing = () => {
+    if (isRouteSaveInFlight()) return;
+    if (beforeOrder) restoreOrderDraft(beforeOrder);
+    else handleCancelRouteEdits();
+    setDayMove(null);
+    setBeforeOrder(null);
   };
-
-  const handleCancelResultEdits = () => {
-    if (isRouteSaveInFlight()) {
-      return;
-    }
-
-    handleCancelRouteEdits();
-    setIsOrderEditing(false);
-  };
+  const showUndo = !isOrderEditing && canUndo;
+  const showChanges = (isRouteEditDirty || showUndo) && (delta?.minutes || delta?.meters);
   const handleOpenDayStartLocation = (dayNumber: number) => {
-    if (isRouteSaveInFlight() || isRouteTravelLoading || !isRouteOrderEditing) {
+    if (isRouteSaveInFlight() || isRouteTravelLoading) {
       return;
     }
     setStartLocationDayNumber(dayNumber);
   };
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="scrollbar-hide min-h-0 flex-1 overflow-y-auto px-4 py-4">
-        <div className="route-checkout-step-enter space-y-4">
-          <div>
-            <div className="min-w-0">
-              {isRouteEditDirty ? (
-                <span className="mt-1 inline-flex rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700">
-                  {text.cart.editingBadge}
-                </span>
-              ) : null}
-            </div>
-            <h3 className="text-xl font-semibold text-slate-900">
-              {appendTarget ? text.cart.appendResultTitle : text.cart.resultTitle}
-            </h3>
-            <p className="mt-2 text-xs leading-5 break-keep text-slate-500">
-              {appendTarget
-                ? text.cart.appendResultDescription(appendTarget.routeTitle)
-                : text.cart.resultDescription(
-                    tempo === "relaxed"
-                      ? text.cart.tempoRelaxedTitle
-                      : tempo === "packed"
-                        ? text.cart.tempoPackedTitle
-                        : text.cart.tempoBalancedTitle
-                  )}
-            </p>
-          </div>
-
+    <div className="flex min-h-0 flex-1 flex-col bg-paper dark:bg-slate-950">
+      <div ref={scrollRef} className="scrollbar-hide min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {routePlan.length > 1 && (
+          <nav className="scrollbar-hide sticky top-0 z-10 flex gap-2 overflow-x-auto border-b border-brand-100 bg-paper px-4 dark:border-slate-800 dark:bg-slate-950">
+            {routePlan.map(d => (
+              <button key={d.day} type="button" className="min-h-11 shrink-0 px-2 active:bg-brand-100 dark:active:bg-slate-800 text-sm font-semibold text-brand-700"
+                onClick={() => scrollRef.current?.querySelector(`[data-itinerary-day="${d.day}"]`)?.scrollIntoView({ block: "start" })}>
+                DAY {d.day}
+              </button>
+            ))}
+          </nav>
+        )}
+        <div className="route-checkout-step-enter">
+          {appendTarget && <p className="mx-5 mt-3 text-sm text-brand-700">{text.cart.appendResultDescription(appendTarget.routeTitle)}</p>}
           {!isRouteTravelLoading && hasOverSchedule ? (
-            <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-800">
+            <div className="bg-amber-50 px-5 py-2 text-xs leading-5 text-amber-800 dark:bg-amber-950 dark:text-amber-200">
               {text.cart.overScheduleWarning(formatRouteClock(scheduleEndMinutes))}
             </div>
           ) : null}
 
           {!isRouteTravelLoading && hasRouteTravelFallback ? (
-            <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-800">
+            <div className="bg-amber-50 px-5 py-2 text-xs leading-5 text-amber-800 dark:bg-amber-950 dark:text-amber-200">
               {text.cart.routeTravelFallbackWarning}
             </div>
           ) : null}
 
           <div
-            className="space-y-4"
+            className="divide-y divide-brand-200 dark:divide-slate-700"
             aria-busy={isRouteTravelLoading}
             inert={isRouteTravelLoading}
           >
@@ -355,7 +345,7 @@ function PlaceCartRouteResultStep({
                 key={day.day}
                 day={day}
                 routePlan={routePlan}
-                isOrderEditing={isRouteOrderEditing}
+                isOrderEditing={isOrderEditing}
                 isTravelTimeEstimated={routeTravelFallbackDays.includes(day.day)}
                 isTravelTimeLoading={routeTravelLoadingDays.includes(day.day)}
                 comparisonDay={getComparisonDay(day)}
@@ -368,59 +358,85 @@ function PlaceCartRouteResultStep({
                 onRemovePlace={handleRemoveRoutePlace}
                 onReorderDayItems={handleReorderDayItems}
                 onMovePlaceToDay={handleMovePlaceToDay}
-                onRequestSearchPlace={onRequestSearchPlace}
+                onRequestSearchPlace={(request) =>
+                  onRequestSearchPlace({
+                    places: routePlan.flatMap((day) => day.items.map((item) => item.place)),
+                    insert: (place) => handleInsertPlace(request, place),
+                  })
+                }
               />
             ))}
           </div>
         </div>
       </div>
 
-      <footer className="app-safe-area-footer shrink-0 border-t border-brand-100 px-4 py-4">
-        {isRouteOrderEditing ? (
-          <button
-            type="button"
-            onClick={finishOrderEditing}
-            className="w-full rounded-2xl bg-brand-600 px-4 py-3 text-sm font-bold text-white"
-          >
-            {text.cart.finishOrderEditing}
-          </button>
-        ) : isRouteEditDirty ? (
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              onClick={startOrderEditing}
-              disabled={isSavingRoute || isRouteTravelLoading || !hasEditableRoute}
-              className="inline-flex items-center justify-center gap-1 rounded-2xl border border-brand-200 bg-brand-50 px-2 py-3 text-xs font-bold text-brand-700 disabled:opacity-40"
-            >
-              <IoReorderThreeOutline className="text-base" />
-              {text.cart.editOrder}
+      <footer className="relative app-safe-area-footer shrink-0 border-t border-brand-100 px-4 py-3 dark:border-slate-700">
+        <div role="status" aria-atomic="true" className="pointer-events-none absolute inset-x-4 bottom-full z-20 mb-2 flex justify-center">
+          {dayMove && (
+            <div data-route-move-notice key={dayMove.day}
+              className="flex min-w-0 items-center gap-2 rounded-2xl bg-brand-800 px-4 py-3 text-xs text-white shadow-lg dark:ring-1 dark:ring-emerald-300">
+              <span className="truncate">{dayMove.title}</span>
+              <strong className="shrink-0">
+                {english
+                  ? `Moved to ${dayMove.first ? "start" : "end"} of DAY ${dayMove.day}`
+                  : `DAY ${dayMove.day} 맨 ${dayMove.first ? "앞으로" : "뒤로"} 옮겼어요`}
+              </strong>
+            </div>
+          )}
+        </div>
+        {hasEditableRoute && savedDayCount < routePlan.length && (
+          <p role="status" className="mb-2 text-center text-[13px] font-medium text-brand-800 dark:text-brand-100">
+            {english
+              ? `Empty days are skipped. The trip will be saved as ${text.cart.dayCount(savedDayCount)}.`
+              : `빈 날짜를 빼고 첫날부터 ${savedDayCount}일 일정으로 저장돼요.`}
+          </p>
+        )}
+        {isRouteTravelLoading && (
+          <div role="status" className="mb-2 text-center text-[13px] font-medium text-brand-700">
+            {text.cart.routeTravelCalculatingDescription}
+            <div aria-hidden="true" className="masil-progress is-pending mx-auto mt-1 max-w-48"><span /></div>
+          </div>
+        )}
+        {!isRouteTravelLoading && (showUndo || Boolean(showChanges)) && (
+          <div className="mb-1 flex min-h-9 flex-wrap items-center justify-between gap-x-2 text-xs font-semibold text-brand-700">
+            <div role="status" className="flex flex-wrap gap-x-3 tabular-nums">
+              {delta && delta.minutes !== 0 && (
+                <span>{text.dayRoute.totalDuration} {delta.minutes > 0 ? "+" : "−"}{text.dayRoute.minutes(Math.abs(delta.minutes))}</span>
+              )}
+              {delta && delta.meters !== 0 && (
+                <span>{english ? "Straight line" : "직선거리"} {delta.meters > 0 ? "+" : "−"}{formatRouteDistance(Math.abs(delta.meters))}</span>
+              )}
+            </div>
+            {showUndo && (
+              <button type="button" onClick={() => { setDayMove(null); undoRouteEdits(); }} disabled={isSavingRoute}
+                className="ml-auto inline-flex min-h-11 items-center gap-1 whitespace-nowrap disabled:opacity-40">
+                <LuUndo2 size={16} aria-hidden />
+                {text.cart.cancelChanges}
+              </button>
+            )}
+          </div>
+        )}
+        {isOrderEditing || isRouteEditDirty ? (
+          <div className="grid grid-cols-[1fr_1.45fr] gap-3">
+            <button type="button" disabled={isSavingRoute || isRouteTravelLoading}
+              className="min-h-12 rounded-2xl bg-brand-100 font-bold text-brand-800 dark:bg-slate-800"
+              onClick={cancelEditing}>
+              {text.common.cancel}
             </button>
-            <button
-              type="button"
-              onClick={handleCancelResultEdits}
-              disabled={isSavingRoute || isRouteTravelLoading}
-              className="rounded-2xl border border-slate-200 bg-white px-2 py-3 text-xs font-bold text-slate-600 disabled:opacity-40"
-            >
-              {text.cart.cancelChanges}
-            </button>
-            <button
-              type="button"
-              onClick={handleApplyResultEdits}
-              disabled={isSavingRoute || isRouteTravelLoading}
-              className="rounded-2xl bg-brand-600 px-2 py-3 text-xs font-bold text-white disabled:opacity-40"
-            >
-              {text.cart.applyChanges}
+            <button type="button" disabled={isSavingRoute || isRouteTravelLoading}
+              onClick={finishOrderEditing} className="min-h-12 rounded-2xl bg-brand-800 font-bold text-white disabled:opacity-50">
+              {text.cart.finishOrderEditing}
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-[1fr_1.45fr] gap-3">
             <button
               type="button"
               onClick={startOrderEditing}
               disabled={isSavingRoute || isRouteTravelLoading || !hasEditableRoute}
-              className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-brand-200 bg-brand-50 px-3 py-3 text-sm font-bold text-brand-700 disabled:opacity-40"
+              className="inline-flex items-center justify-center gap-1.5 min-h-12 whitespace-nowrap rounded-2xl bg-brand-100 dark:bg-slate-800 px-1 py-3 text-sm font-bold text-brand-700 disabled:opacity-40"
             >
-              <IoReorderThreeOutline className="text-lg" />
+              <LuArrowUpDown className="shrink-0 text-lg" />
               {text.cart.editOrder}
             </button>
             <button
@@ -429,7 +445,7 @@ function PlaceCartRouteResultStep({
               disabled={
                 isSavingRoute || isRouteTravelLoading || !hasEditableRoute
               }
-              className="rounded-2xl bg-brand-600 px-3 py-3 text-sm font-bold text-white disabled:opacity-40"
+              className="min-h-12 rounded-2xl bg-brand-800 px-2 py-3 text-[15px] font-bold text-white disabled:opacity-40"
             >
               {isSavingRoute
                 ? text.cart.saving
@@ -443,7 +459,6 @@ function PlaceCartRouteResultStep({
         )}
       </footer>
 
-      {isRouteTravelLoading && !isSavingRoute ? <RouteCalculationOverlay /> : null}
 
       {startLocationDay && pickerStartLocation ? (
         <StartLocationPickerPopup

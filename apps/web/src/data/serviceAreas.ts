@@ -1,6 +1,7 @@
 /**
  * 서비스 가능 지역의 ID, 표시 이름, 기본 지도 위치와 축제 데이터 제공 여부를 정의한다.
  */
+import { GANGWON_ONLY } from "../../../api/src/serviceScope";
 import {
   DEFAULT_GANGWON_REGION,
   GANGWON_AREA_CODE,
@@ -16,6 +17,8 @@ import {
   SEOUL_TOUR_AREA_CODE,
 } from "@/data/seoulRegions";
 import { PROVINCIAL_SERVICE_AREAS } from "@/data/provincialServiceAreas";
+
+export { GANGWON_ONLY };
 
 export type ServiceAreaId =
   | "gangwon" | "seoul" | "gyeonggi" | "busan" | "daegu" | "gwangju" | "daejeon"
@@ -78,13 +81,18 @@ export const SERVICE_AREAS: Record<ServiceAreaId, ServiceArea> = {
 
 export const DEFAULT_SERVICE_AREA = SERVICE_AREAS.gangwon;
 
-/** 지역 선택 UI와 전국 경계 판정에서 사용하는 권역 목록. */
-export const SERVICE_AREA_LIST = Object.values(SERVICE_AREAS);
+/** 과거 여행·찜은 지역 제한 이후에도 원래 시군구로 표시한다. */
+export const REGISTERED_AREAS = Object.values(SERVICE_AREAS);
+
+/** 새 탐색·지도 위치 판정·지역 설정과 알림에만 현재 서비스 범위를 적용한다. */
+export const SERVICE_AREA_LIST = GANGWON_ONLY ? [DEFAULT_SERVICE_AREA] : REGISTERED_AREAS;
 
 /** 전국 경계 조회 키인 행정 코드와 해당 권역·시군구를 연결한다. 관광공사 코드는 권역 안에서만 고유하다. */
-export const SERVICE_REGION_LIST = SERVICE_AREA_LIST.flatMap((area) =>
+const registeredRegions = REGISTERED_AREAS.flatMap((area) =>
   area.regions.map((region) => ({ area, region }))
 );
+
+export const SERVICE_REGION_LIST = registeredRegions.filter(({ area }) => SERVICE_AREA_LIST.includes(area));
 
 /** 선택한 권역의 지도 중심과 시·군·구 목록을 반환한다. */
 export function getServiceArea(id: ServiceAreaId) {
@@ -92,7 +100,7 @@ export function getServiceArea(id: ServiceAreaId) {
 }
 
 export function isServiceAreaId(value: unknown): value is ServiceAreaId {
-  return typeof value === "string" && Object.hasOwn(SERVICE_AREAS, value);
+  return SERVICE_AREA_LIST.some(area => area.id === value);
 }
 
 /**
@@ -105,16 +113,16 @@ export function resolveServiceRegion(regionLabelKey?: string | null, regionCode?
   const adminCode = [regionCode, localCode].find((code) => code && /^\d{5}$/.test(code));
   if (adminCode) {
     const serviceCode = adminCode.startsWith("41") ? `${adminCode.slice(0, 4)}0` : adminCode;
-    const match = SERVICE_REGION_LIST.find(({ region }) => region.adminCode === serviceCode);
+    const match = registeredRegions.find(({ region }) => region.adminCode === serviceCode);
     if (match) return match;
   }
   if (areaCode && localCode) {
-    const area = SERVICE_AREA_LIST.find((area) => area.tourAreaCode === areaCode)
-      ?? SERVICE_AREA_LIST.find((area) => area.tatsAreaCode === areaCode);
+    const area = REGISTERED_AREAS.find((area) => area.tourAreaCode === areaCode)
+      ?? REGISTERED_AREAS.find((area) => area.tatsAreaCode === areaCode);
     const region = area?.regions.find((region) => region.sigunguCode === localCode);
     if (area && region) return { area, region };
   }
-  const candidates = SERVICE_REGION_LIST.filter(({ region }) =>
+  const candidates = registeredRegions.filter(({ region }) =>
     region.label === regionCode || region.label === regionLabelKey
   );
   return candidates.length === 1 ? candidates[0] : null;

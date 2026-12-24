@@ -874,6 +874,7 @@ export const ROUTEONE_WEBVIEW_BRIDGE_SCRIPT = `
         );
       });
     },
+    videoChunksV1: ${process.env.EXPO_OS === "ios" || process.env.EXPO_OS === "android"},
     saveImage: function saveImage(options) {
       if (!window.ReactNativeWebView) {
         return Promise.reject(new Error("Native bridge is not available"));

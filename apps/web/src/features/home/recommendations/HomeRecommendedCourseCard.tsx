@@ -1,43 +1,47 @@
-import { useState } from "react";
-import { MdArrowForward, MdLandscape } from "react-icons/md";
+import { LuImage } from "react-icons/lu";
+import { useUiText } from "@/lib/uiText";
 import type { AppLanguage } from "@/stores/appLanguageStore";
-import type { MapSheetCourseStopDescription } from "@/stores/mapSheetStore";
-import type { MapSheetPlace } from "@/types/place";
-import HomeCourseDetailsDialog from "./HomeCourseDetailsDialog";
-import HomeCourseFacts from "./HomeCourseFacts";
 import type { HomeRecommendationText } from "./homeRecommendationText";
 import type { HomeTourCourse } from "./homeRecommendations";
 import { useHomeCoursePreview } from "./useHomeRecommendations";
 
 type Props = {
   course: HomeTourCourse;
-  index: number;
   language: AppLanguage;
   text: HomeRecommendationText;
-  onPlaceSelect: (place: MapSheetPlace, courseStopDescription: MapSheetCourseStopDescription) => void;
-  onStartCourse: (places: MapSheetPlace[]) => void;
+  index: number;
+  onOpen: (id: string) => void;
+  cover?: boolean;
 };
 
-/** 코스를 짧게 소개하고, 상세를 열면 홈 목록의 높이를 유지한 채 센터 팝업을 표시한다. */
-export default function HomeRecommendedCourseCard({ course, index, language, text, onPlaceSelect, onStartCourse }: Props) {
-  const [isOpen, setIsOpen] = useState(false);
-  const { coverRef, image, title, description, distance, duration, theme, markImageFailed } = useHomeCoursePreview(course, language);
-  const preview = { image, title, description, distance, duration, theme, markImageFailed };
+/** 현재 표지는 옆으로 넘길 수 있고 나머지 코스는 사진과 제목으로 비교한다. */
+export default function HomeRecommendedCourseCard({ course, index, language, text, onOpen, cover }: Props) {
+  const { coverRef, image, title, duration, distance, markImageFailed } = useHomeCoursePreview(course, language);
+  const ui = useUiText();
+  const district = course.district && (ui.labels.regions[course.district] ?? course.district);
+  const meta = [district, ...[duration, distance].map(item =>
+    language === "ko" || item.lang === "en" ? item.text : ""
+  ), course.stopCount && text.courseStopCount(course.stopCount)].filter(Boolean).join("  ·  ");
 
   return (
-    <>
-      <article className="home-course-card-enter min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-[#0b211f]" style={{ animationDelay: `${Math.min(index, 4) * 45}ms` }}>
-        <div ref={coverRef} className="relative h-40 overflow-hidden bg-gradient-to-br from-brand-100 to-sky-100 sm:h-44 dark:from-brand-900 dark:to-slate-800">
-          {image ? <img key={image} src={image} alt="" loading="lazy" onError={() => markImageFailed(image)} className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-brand-700/35 dark:text-brand-200/40"><MdLandscape aria-hidden="true" className="text-8xl" /></div>}
-        </div>
-        <div className="p-4 sm:p-5">
-          <h3 lang={preview.title.lang} title={preview.title.text} className="truncate text-lg font-bold tracking-tight text-slate-900 dark:text-white">{preview.title.text}</h3>
-          {preview.description.text ? <p lang={preview.description.lang} className="mt-2 truncate text-sm leading-6 text-slate-600 dark:text-slate-300">{preview.description.text}</p> : null}
-          <div className="mt-3"><HomeCourseFacts language={language} text={text} facts={preview} /></div>
-          <button type="button" aria-haspopup="dialog" onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setIsOpen(true); }} className="mt-4 flex min-h-11 w-full items-center justify-between rounded-xl bg-brand-50 px-3 py-2 text-sm font-bold text-brand-800 transition hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:bg-brand-900/40 dark:text-brand-100">{text.courseOpen}<MdArrowForward aria-hidden="true" className="text-lg" /></button>
-        </div>
-      </article>
-      {isOpen ? <HomeCourseDetailsDialog courseId={course.id} language={language} text={text} preview={preview} onClose={() => setIsOpen(false)} onPlaceSelect={onPlaceSelect} onStartCourse={onStartCourse} /> : null}
-    </>
+    <article
+      className={cover ? "relative isolate h-full overflow-clip bg-brand-800 text-white" : "home-course-card-enter relative min-w-0"}
+      style={cover ? undefined : { animationDelay: `${Math.min(index, 4) * 45}ms` }}
+    >
+      <div ref={coverRef} className={cover ? "absolute inset-0 -z-10" : "aspect-[1.6] overflow-hidden rounded-md bg-brand-100 dark:bg-brand-900"}>
+        {image ? <img draggable={false} src={image} alt="" loading={cover ? "eager" : "lazy"} onError={() => markImageFailed(image)} className="h-full w-full object-cover" />
+          : <div className="grid h-full place-items-center opacity-40"><LuImage aria-hidden className="text-3xl" /></div>}
+      </div>
+      <button
+        type="button"
+        onClick={event => { event.currentTarget.focus({ preventScroll: true }); onOpen(course.id); }}
+        className={cover
+          ? "flex h-full min-h-[clamp(20rem,44dvh,30rem)] w-full flex-col justify-end bg-linear-to-t from-black/85 via-black/25 to-transparent px-6 pb-18 pt-24 text-left focus-visible:outline-offset-[-4px] sm:px-10"
+          : "w-full pt-3 text-left after:absolute after:inset-0"}
+      >
+        <span lang={title.lang} className={`line-clamp-2 break-keep tracking-tight [overflow-wrap:anywhere] ${cover ? "max-w-xl font-bold text-balance text-[clamp(1.6rem,7.3vw,2.4rem)] leading-[1.38]" : "text-[17px] font-semibold leading-snug"}`}>{title.text}</span>
+        {meta && <span className={`mt-2 block text-xs leading-5 ${cover ? "text-white" : "text-slate-600 dark:text-slate-300"}`}>{meta}</span>}
+      </button>
+    </article>
   );
 }

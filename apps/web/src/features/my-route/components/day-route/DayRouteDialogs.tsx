@@ -216,7 +216,7 @@ export function DayStartTimePopup({
       <section className="center-modal-panel-enter relative w-full max-w-[360px] rounded-[1.5rem] border border-brand-100 bg-white p-4 shadow-2xl dark:border-brand-400/20 dark:bg-slate-950">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="font-trip text-sm text-brand-700">DAY START</p>
+            <p className="font-medium text-sm text-brand-700">DAY START</p>
             <h3 className="mt-1 text-lg font-black text-slate-900 dark:text-white">
               {title}
             </h3>
@@ -510,7 +510,7 @@ export function VisitTimesEditPopup({
       <section className="center-modal-panel-enter relative w-full max-w-[360px] rounded-[1.5rem] border border-brand-100 bg-white p-4 shadow-2xl dark:border-brand-400/20 dark:bg-slate-950">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="font-trip text-sm text-brand-700">VISIT TIME</p>
+            <p className="font-medium text-sm text-brand-700">VISIT TIME</p>
             <h3 className="mt-1 text-lg font-black text-slate-900 dark:text-white">
               {text.dayRoute.visitTimeEditTitle}
             </h3>
@@ -690,7 +690,7 @@ export function PhotoPublicationPopup({
             className="size-20 shrink-0 rounded-2xl object-cover ring-1 ring-slate-200 dark:ring-slate-700"
           />
           <div className="min-w-0">
-            <p className="font-trip text-sm text-brand-700">SHARE PHOTO</p>
+            <p className="font-medium text-sm text-brand-700">SHARE PHOTO</p>
             <p className="mt-1 truncate text-sm font-black text-slate-900 dark:text-white">
               {target.stop.place.title}
             </p>
@@ -772,7 +772,7 @@ export function StayMinutesPopup({
       <section className="center-modal-panel-enter relative w-full max-w-[340px] rounded-[1.4rem] border border-brand-100 bg-white p-4 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="font-trip text-sm text-brand-700">STAY TIME</p>
+            <p className="font-medium text-sm text-brand-700">STAY TIME</p>
             <h3 className="mt-1 truncate text-lg font-bold text-slate-900">
               {target.stop.place.title}
             </h3>
@@ -929,7 +929,7 @@ export function ActualStayMinutesPopup({
         <section className="center-modal-panel-enter pointer-events-auto relative max-h-full w-full max-w-[340px] overflow-y-auto rounded-[1.4rem] border border-brand-100 bg-white p-4 shadow-2xl">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="font-trip text-sm text-brand-700">
+              <p className="font-medium text-sm text-brand-700">
                 {isCheckedIn ? "STAY CHECK" : "ACTUAL STAY"}
               </p>
               <h3 className="mt-1 truncate text-lg font-bold text-slate-900">
@@ -1103,7 +1103,7 @@ export function VisitCompletionPopup({
       <section className="center-modal-panel-enter relative w-full max-w-[350px] rounded-[1.4rem] border border-brand-100 bg-white p-4 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="font-trip text-sm text-brand-700">
+            <p className="font-medium text-sm text-brand-700">
               {isRetrospective ? "VISIT RECORD" : "ARRIVAL CHECK"}
             </p>
             <h3 className="mt-1 truncate text-lg font-bold text-slate-900">
@@ -1427,7 +1427,7 @@ export function VerificationPhotoPreviewPopup({
           </button>
         </div>
         <div className="p-4">
-          <p className="font-trip text-sm text-brand-700">{previewTitle}</p>
+          <p className="font-medium text-sm text-brand-700">{previewTitle}</p>
           <h3 className="mt-1 truncate text-lg font-black text-slate-900 dark:text-white">
             {target.stop.place.title}
           </h3>
@@ -1623,7 +1623,7 @@ export function EarlyRouteCompletionPopup({
       <section className="center-modal-panel-enter relative w-full max-w-[350px] rounded-[1.4rem] border border-brand-100 bg-white p-4 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="font-trip text-sm text-brand-700">CHECK OUT</p>
+            <p className="font-medium text-sm text-brand-700">CHECK OUT</p>
             <h3 className="mt-1 text-lg font-bold text-slate-900">
               예정보다 일찍 종료돼요
             </h3>

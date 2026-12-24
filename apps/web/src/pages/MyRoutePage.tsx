@@ -17,7 +17,8 @@ import {
   type ReactNode,
 } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { MdArrowForward, MdPhotoLibrary } from "react-icons/md";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   notificationApi,
   NOTIFICATION_INBOX_QUERY_KEY,
@@ -132,8 +133,8 @@ function RouteSection({ title, count, children }: RouteSectionProps) {
   return (
     <section className="space-y-2">
       <div className="flex items-center justify-between px-1">
-        <h2 className="text-xs font-black text-slate-500">{title}</h2>
-        <span className="text-[11px] font-bold text-slate-400">
+        <h2 className="text-lg font-bold tracking-tight text-brand-900 dark:text-brand-100">{title}</h2>
+        <span className="text-xs font-semibold text-brand-700 dark:text-brand-300">
           {text.myRoute.count(count)}
         </span>
       </div>
@@ -256,7 +257,7 @@ function StartRouteDatePickerModal({
             type="button"
             onClick={onConfirm}
             disabled={isPending || !target.startedAt}
-            className="rounded-2xl border border-brand-500 bg-brand-600 px-4 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
+            className="rounded-2xl border border-brand-500 bg-brand-700 px-4 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
           >
             {text.myRoute.chooseStartTime}
           </button>
@@ -327,7 +328,7 @@ function StartRouteTimePickerModal({
             type="button"
             onClick={onConfirm}
             disabled={isPending || !target.timeValue}
-            className="rounded-2xl border border-brand-500 bg-brand-600 px-4 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
+            className="rounded-2xl border border-brand-500 bg-brand-700 px-4 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
           >
             {text.dayRoute.startAtSelectedTime}
           </button>
@@ -428,7 +429,7 @@ function MyRoutePage() {
       };
     },
     onSuccess: async () => {
-      showToast(text.myRoute.deleteSuccess);
+      showToast(text.myRoute.deleteSuccess, 1800, "success");
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: ["place-photos"],
@@ -758,7 +759,7 @@ function MyRoutePage() {
           }
         }
 
-        showToast(text.myRoute.startSuccess);
+        showToast(text.myRoute.startSuccess, 1800, "success");
         return;
       }
 
@@ -790,7 +791,7 @@ function MyRoutePage() {
           );
           variables.arrivalTransition.journalGeneration = null;
         }
-        showToast(text.myRoute.startSuccess);
+        showToast(text.myRoute.startSuccess, 1800, "success");
       } catch (error) {
         const errorMessage =
           error instanceof Error
@@ -830,6 +831,7 @@ function MyRoutePage() {
   });
   const routeGroups = useMemo(() => {
     const todayKey = getTodayDateKey();
+    let completedCount = 0;
     const currentRoutes: MyRoute[] = [];
     const reviewRoutes: MyRoute[] = [];
     const upcomingRoutes: MyRoute[] = [];
@@ -838,6 +840,7 @@ function MyRoutePage() {
     for (const route of localizedMyRoutes) {
       const state = getRouteTimelineState(route, todayKey);
 
+      if (route.status === "COMPLETED") completedCount += 1;
       if (state === "current") {
         currentRoutes.push(route);
       } else if (state === "needsReview") {
@@ -854,6 +857,7 @@ function MyRoutePage() {
       const leftHasTodayRoute = getTodayRouteDay(left, todayKey) ? 1 : 0;
 
       return (
+        Number(Boolean(right.startedAt)) - Number(Boolean(left.startedAt)) ||
         rightHasTodayRoute - leftHasTodayRoute ||
         (getRouteStartDateKey(left) ?? "").localeCompare(
           getRouteStartDateKey(right) ?? ""
@@ -874,6 +878,7 @@ function MyRoutePage() {
     );
 
     return {
+      completedCount,
       currentRoutes,
       reviewRoutes,
       upcomingRoutes,
@@ -1067,7 +1072,7 @@ function MyRoutePage() {
       nextDayIndex: route.tripDays + 1,
       suggestedStartDate: nextDateKey,
     });
-    showToast(text.myRoute.appendToast);
+    showToast(text.myRoute.appendToast, 1800, "success");
     navigate("/home/map");
   };
   const handlePermissionApprovedRouteStart = useCallback(
@@ -1078,7 +1083,7 @@ function MyRoutePage() {
         !startAttempt ||
         startAttempt.attempt.routeId !== request.route.id
       ) {
-        showToast(text.myRoute.startAttemptStorageError, 2600);
+        showToast(text.myRoute.startAttemptStorageError, 2600, "error");
         return;
       }
 
@@ -1191,7 +1196,7 @@ function MyRoutePage() {
       );
 
       if (!startAttempt) {
-        showToast(text.myRoute.startAttemptStorageError, 2600);
+        showToast(text.myRoute.startAttemptStorageError, 2600, "error");
         return false;
       }
 
@@ -1213,7 +1218,7 @@ function MyRoutePage() {
   const openStartTimePicker = useCallback(
     (route: MyRoute, startedAt: string) => {
       if (!startedAt || startedAt > getTodayDateKey()) {
-        showToast(text.myRoute.futureStartError, 2600);
+        showToast(text.myRoute.futureStartError, 2600, "error");
         return;
       }
 
@@ -1371,7 +1376,7 @@ function MyRoutePage() {
         recoveryAttempt.generation
       );
       clearRecoverySearchParams();
-      showToast(text.myRoute.startError, 2600);
+      showToast(text.myRoute.startError, 2600, "error");
       return;
     }
 
@@ -1430,12 +1435,12 @@ function MyRoutePage() {
     );
 
     if (!dayStartedAt) {
-      showToast(text.myRoute.startError, 2600);
+      showToast(text.myRoute.startError, 2600, "error");
       return;
     }
 
     if (Date.parse(dayStartedAt) > Date.now() + 60_000) {
-      showToast(text.dayRoute.dayStartFutureError, 2600);
+      showToast(text.dayRoute.dayStartFutureError, 2600, "error");
       return;
     }
 
@@ -1469,7 +1474,22 @@ function MyRoutePage() {
   };
 
   return (
-    <section className="flex min-h-full flex-col gap-4 text-slate-900">
+    <section className="flex min-h-full flex-col gap-4 bg-paper text-slate-900 dark:bg-transparent dark:text-slate-100">
+      <Link
+        to="/me/routes?from=my-route"
+        state={{ fromMyRoute: true }}
+        className="flex min-h-12 items-center gap-2.5 rounded-xl bg-brand-50 px-4 text-sm font-bold text-brand-800 transition active:scale-[.99] dark:bg-brand-900 dark:text-brand-100"
+      >
+        <MdPhotoLibrary aria-hidden className="text-lg" />
+        {text.routeHistory.themeJournal}
+        {routeGroups.completedCount > 0 && (
+          <span className="ml-auto text-xs font-medium">
+            {text.myRouteCard.routeCompleted} {text.myRoute.count(routeGroups.completedCount)}
+          </span>
+        )}
+        <MdArrowForward aria-hidden className={routeGroups.completedCount ? "" : "ml-auto"} />
+      </Link>
+
       {myRoutesQuery.isError ? (
         <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4 text-sm font-semibold text-rose-700">
           <p>{text.myRoute.loadError}</p>

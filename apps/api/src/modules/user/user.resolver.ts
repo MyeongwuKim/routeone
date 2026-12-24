@@ -4,10 +4,13 @@ import type { User } from "@prisma/client";
 import type { GraphQLContext } from "../../context.js";
 import { AuthSessionError, UserFacingError } from "../../graphql/userFacingError.js";
 import {
+  allowsParallelLogin,
   createAuthToken,
+  DEFAULT_OWNER_GOOGLE_EMAIL,
   hashPassword,
   normalizeAccountId,
   requireUser,
+  revokeAccountSessions,
   verifyPassword,
 } from "../../lib/auth.js";
 import {
@@ -97,8 +100,6 @@ type LoginWithNativeOAuthArgs = {
   input: NativeOAuthLoginInput;
 };
 
-const DEFAULT_OWNER_GOOGLE_EMAIL = "routeonekim@gmail.com";
-
 function getOwnerGoogleEmails() {
   const configuredEmails = (
     process.env.ROUTEONE_OWNER_GOOGLE_EMAILS ??
@@ -180,7 +181,7 @@ async function findOrCreateOAuthUser(
         },
         data: {
           ...(shouldUpdateAvatar ? { avatarUrl: identity.avatarUrl } : {}),
-          ...(shouldUpdateRole ? { role: "OWNER" as const } : {}),
+          ...(shouldUpdateRole ? { role: "OWNER" as const, ...revokeAccountSessions() } : {}),
         },
       });
     }
@@ -229,7 +230,9 @@ async function findOrCreateOAuthUser(
       data: {
         displayName: existingUser.displayName ?? identity.displayName,
         avatarUrl: identity.avatarUrl ?? existingUser.avatarUrl,
-        ...(shouldBeOwner ? { role: "OWNER" as const } : {}),
+        ...(shouldBeOwner && existingUser.role !== "OWNER"
+          ? { role: "OWNER" as const, ...revokeAccountSessions() }
+          : {}),
       },
     });
   }
@@ -237,10 +240,22 @@ async function findOrCreateOAuthUser(
   return user;
 }
 
-/** 새 로그인으로 이전 토큰과 푸시 등록을 함께 해제한다. 갱신 요청은 이 경로를 사용하지 않는다. */
+/** 일반 계정은 세션과 푸시 등록을 교체하고, 지정 계정은 로그인마다 별도 식별자를 발급한다. */
 async function createLoginPayload(context: GraphQLContext, user: User) {
   const sessionId = randomUUID();
   const updatedUser = await runTransactionWithRetry(context.prisma, async transaction => {
+    if (allowsParallelLogin(user)) {
+      // 동시에 첫 로그인이 들어오면 재시도한 트랜잭션에서 먼저 저장된 식별자를 사용한다.
+      const current = await transaction.user.findUnique({ where: { id: user.id } });
+      if (!current || !allowsParallelLogin(current) || current.passwordHash !== user.passwordHash) {
+        throw new AuthSessionError("계정 정보가 변경됐어요. 다시 로그인해 주세요.");
+      }
+      if (current.activeSessionId) return current;
+      return transaction.user.update({
+        where: { id: user.id },
+        data: { activeSessionId: sessionId },
+      });
+    }
     const updated = await transaction.user.update({
       where: { id: user.id },
       data: { activeSessionId: sessionId },
@@ -251,7 +266,17 @@ async function createLoginPayload(context: GraphQLContext, user: User) {
     });
     return updated;
   });
-  return { token: createAuthToken(user.id, sessionId), user: updatedUser };
+  if (!updatedUser.activeSessionId) {
+    throw new AuthSessionError("로그인 세션을 생성하지 못했어요. 다시 로그인해 주세요.");
+  }
+  return {
+    token: createAuthToken(
+      user.id,
+      updatedUser.activeSessionId,
+      allowsParallelLogin(updatedUser) ? randomUUID() : undefined
+    ),
+    user: updatedUser,
+  };
 }
 
 export const userResolvers = {
@@ -364,7 +389,7 @@ export const userResolvers = {
       }
 
       return {
-        token: createAuthToken(context.authenticatedUserId, context.user.activeSessionId),
+        token: createAuthToken(context.authenticatedUserId, context.user.activeSessionId, context.parallelLoginId),
         user: context.user,
       };
     },

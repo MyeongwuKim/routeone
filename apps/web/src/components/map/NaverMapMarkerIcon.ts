@@ -132,7 +132,7 @@ export function createBadgeMarkerIconHtml(
       display:flex;
       align-items:center;
       justify-content:center;
-      font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+      font-family:Pretendard,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
       user-select:none;
     ">
       ${
@@ -259,7 +259,7 @@ export function createPlaceBubbleMarkerIconHtml({
       height:${PLACE_BUBBLE_MARKER_SIZE.height}px;
       pointer-events:auto;
       user-select:none;
-      font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+      font-family:Pretendard,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
     ">
       <div style="
         position:absolute;

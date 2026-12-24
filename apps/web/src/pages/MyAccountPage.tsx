@@ -8,15 +8,10 @@
 import { useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import {
-  MdArrowBack,
-  MdChevronRight,
-  MdDeleteOutline,
-  MdLogout,
-  MdSwitchAccount,
-} from "react-icons/md";
+import { LuArrowRightLeft, LuLogOut, LuTrash2 } from "react-icons/lu";
 import { authApi } from "@/api/authApi";
 import { notificationApi } from "@/api/notificationApi";
+import SettingsPageHeader from "@/components/settings/SettingsPageHeader";
 import AccountDetailsSection from "@/components/account/AccountDetailsSection";
 import { useAccountUser } from "@/components/account/useAccountUser";
 import { clearAuthToken, getAuthToken } from "@/lib/authToken";
@@ -56,7 +51,7 @@ function AccountActionRow({
 }: {
   icon: ReactNode;
   title: string;
-  description: string;
+  description?: string;
   tone?: "default" | "danger";
   disabled?: boolean;
   loading?: boolean;
@@ -70,39 +65,29 @@ function AccountActionRow({
       aria-busy={loading}
       disabled={disabled}
       onClick={onClick}
-      className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition hover:bg-slate-50 active:scale-[0.99] disabled:cursor-wait disabled:opacity-50 dark:hover:bg-slate-800/70"
+      className={`flex min-h-12 w-full items-center gap-3 rounded-lg py-3 text-left text-base font-medium disabled:cursor-wait disabled:opacity-50 ${
+        isDanger
+          ? "text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-400/10"
+          : "hover:bg-brand-100/50 dark:hover:bg-white/5"
+      }`}
     >
-      <span
-        className={`flex size-10 shrink-0 items-center justify-center rounded-2xl text-xl ${
-          isDanger ? "bg-rose-50 text-rose-500" : "bg-brand-50 text-brand-700"
-        }`}
-      >
+      <span aria-hidden="true" className={isDanger ? "text-xl" : "text-xl text-brand-700 dark:text-brand-200"}>
         {icon}
       </span>
       <span className="min-w-0 flex-1">
-        <span
-          className={`block text-sm font-bold ${
-            isDanger ? "text-rose-600" : "text-slate-900"
-          }`}
-        >
-          {title}
-        </span>
-        <span className="mt-0.5 block text-xs font-semibold text-slate-500">
-          {description}
-        </span>
+        {title}
+        {description && (
+          <span className="mt-1 block text-[13px] font-normal text-slate-600 dark:text-slate-300">
+            {description}
+          </span>
+        )}
       </span>
       {loading ? (
         <span
           aria-hidden="true"
           className="size-5 shrink-0 animate-spin rounded-full border-2 border-brand-200 border-t-brand-600"
         />
-      ) : (
-        <MdChevronRight
-          className={`shrink-0 text-2xl ${
-            isDanger ? "text-rose-300" : "text-slate-300"
-          }`}
-        />
-      )}
+      ) : null}
     </button>
   );
 }
@@ -292,78 +277,51 @@ function MyAccountPage() {
   };
 
   return (
-    <section className="space-y-4 pb-8 text-slate-900">
-      <header className="flex items-center gap-3">
-        <button
-          type="button"
-          aria-label={text.common.backToMyInfo}
-          onClick={() => navigate("/me")}
-          className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-brand-200 bg-brand-50 text-xl text-brand-700 shadow-sm transition hover:bg-brand-100 dark:border-brand-400/30 dark:bg-[#0f3431] dark:text-brand-200 dark:shadow-[0_10px_24px_rgba(0,0,0,0.22)] dark:hover:bg-[#13423e]"
-        >
-          <MdArrowBack />
-        </button>
-        <div className="min-w-0">
-          <p className="text-xs font-black text-brand-700">
-            {text.account.eyebrow}
-          </p>
-          <h1 className="truncate text-lg font-bold text-slate-900">
-            {text.account.title}
-          </h1>
-        </div>
-      </header>
+    <section className="space-y-4 pb-8 text-slate-900 dark:text-slate-100">
+      <SettingsPageHeader title={text.account.title} />
 
       <AccountDetailsSection user={user} isLoading={isLoading} onRetry={retry} />
 
-      <section className="overflow-hidden rounded-2xl border border-brand-100 bg-white shadow-sm">
-        <div className="border-b border-brand-50 px-4 py-3">
-          <p className="text-xs font-black text-brand-700">
-            {text.account.managementSection}
-          </p>
-        </div>
-
+      <section className="border-t border-brand-700/10 pt-4 dark:border-white/10">
+        <h2 className="mb-1 text-lg font-semibold">{text.account.managementSection}</h2>
         <AccountActionRow
-          icon={<MdSwitchAccount />}
+          icon={<LuArrowRightLeft />}
           title={
             isSwitchingAccount
               ? text.account.switchingAccount
               : text.account.switchAccount
           }
-          description={text.account.switchAccountDescription}
           disabled={isBusy}
           loading={isSwitchingAccount}
           onClick={handleSwitchAccount}
         />
 
-        <div className="border-b border-brand-50" />
-
         <AccountActionRow
-          icon={<MdLogout />}
+          icon={<LuLogOut />}
           title={isLoggingOut ? text.account.loggingOut : text.account.logout}
-          description={text.account.logoutDescription}
           disabled={isBusy}
           loading={isLoggingOut}
           onClick={() => {
             void handleLogout();
           }}
         />
-
-        {user?.role === "USER" ? (
-          <>
-            <div className="border-b border-brand-50" />
-
-            <AccountActionRow
-              icon={<MdDeleteOutline />}
-              title={
-                isDeleting ? text.account.deleting : text.account.deleteAccount
-              }
-              description={text.account.deleteAccountDescription}
-              tone="danger"
-              disabled={isBusy}
-              onClick={handleRequestDeleteAccount}
-            />
-          </>
-        ) : null}
       </section>
+
+      {user?.role === "USER" ? (
+        <div className="border-t border-brand-700/10 pt-3 dark:border-white/10">
+          <AccountActionRow
+            icon={<LuTrash2 />}
+            title={
+              isDeleting ? text.account.deleting : text.account.deleteAccount
+            }
+            description={text.account.deleteAccountDescription}
+            tone="danger"
+            loading={isDeleting}
+            disabled={isBusy}
+            onClick={handleRequestDeleteAccount}
+          />
+        </div>
+      ) : null}
     </section>
   );
 }

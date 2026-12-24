@@ -39,6 +39,8 @@ import type { AppLanguage } from "@/stores/appLanguageStore";
 const TOUR_API_SERVICE_KEY = import.meta.env.VITE_VISITKOREA_SERVICE_KEY;
 
 export type SharedRouteFilters = {
+  /** 4는 4일 이상을 한 번에 찾는 조건이다. */
+  duration?: 1 | 2 | 3 | 4;
 
   tags: string[];
   regions: string[];
@@ -440,7 +442,7 @@ export function toggleFilterCandidate(
 }
 
 export function getActiveFilterCount(filters: SharedRouteFilters) {
-  return filters.tags.length + filters.regions.length + filters.places.length;
+  return filters.tags.length + filters.regions.length + filters.places.length + Number(Boolean(filters.duration));
 }
 
 export function routeMatchesFilters(
@@ -451,6 +453,8 @@ export function routeMatchesFilters(
   if (getActiveFilterCount(filters) === 0) {
     return true;
   }
+
+  if (filters.duration && Math.min(route.tripDays, 4) !== filters.duration) return false;
 
   const routeTags = getDisplayShareTags(route, text);
   const routeRegions = getDisplayRegionNames(route);

@@ -28,9 +28,11 @@ export type UiText = {
     edit: string;
     retry: string;
     reset: string;
+    resetFilters: string;
     unknown: string;
     back: string;
     backToHome: string;
+    backToMyRoute: string;
     backToMyInfo: string;
     placeLocalizationLoading: string;
     selectedCount: (count: number) => string;
@@ -58,6 +60,7 @@ export type UiText = {
     placeCategories: Record<string, string>;
   };
   nav: {
+    map: string;
     home: string;
     myRoute: string;
     sharedRoute: string;
@@ -336,6 +339,7 @@ export type UiText = {
   };
   notificationSettings: {
     sectionTitle: string;
+    tripSectionTitle: string;
     festivalTitle: string;
     festivalOnDescription: (regions: string) => string;
     festivalOffDescription: string;
@@ -610,7 +614,7 @@ export type UiText = {
     eyebrow: string;
     title: string;
     description: string;
-    loadedCount: (count: number) => string;
+    editWindow: string;
     loadError: string;
     loadingTitle: string;
     emptyTitle: string;
@@ -638,6 +642,9 @@ export type UiText = {
     likedError: string;
     likedEmpty: string;
     areaFilterAria: string;
+    regionLabel: string;
+    durationLabel: string;
+    longTrip: string;
     sortAria: string;
     sortButtonLabel: string;
     sortSharedDescLabel: string;
@@ -781,6 +788,10 @@ export type UiText = {
     checkoutScopeAria: string;
     checkoutScope: string;
     checkoutScopeTitle: string;
+    importHint: string;
+    importDay: (day: number) => string;
+    importEmpty: string;
+    importAll: string;
     checkoutScopeCloseAria: string;
     selectAll: string;
     selected: string;
@@ -1020,6 +1031,8 @@ export type UiText = {
     visitPhoto: string;
     noUserPhotosTitle: string;
     noUserPhotosDescription: string;
+    expandOverview: string;
+    collapseOverview: string;
     detailTitle: string;
     noOverview: string;
     courseStopHeading: string;
@@ -1054,6 +1067,10 @@ export type UiText = {
     touristTrendEmpty: string;
     nonTouristTrendEmpty: string;
     trendDescription: string;
+    visit: Record<"title" | "hours" | "pets" | "family" | "empty" | "pending" | "failed" | "info" | "partial", string>;
+    petConflict: string;
+    visitLabels: Record<"companions" | "pets" | "petRules" | "family" | "stroller" | "kidsFacility", string>;
+    visitTranslations: Record<string, string>;
     detailValueTranslations: Record<string, string>;
   };
   cart: {
@@ -1212,6 +1229,25 @@ export type UiText = {
     segmentHighlighted: string;
     viewAll: string;
     insertSheetCloseAria: string;
+    routeBreak: {
+      lunch: string;
+      dinner: string;
+      cafe: string;
+      add: string;
+      skip: string;
+      another: string;
+      hours: string;
+      closed: string;
+      adjust: string;
+      overflow: string;
+      loading: string;
+      empty: string;
+      search: string;
+      minute: string;
+      near: string;
+      estimated: string;
+      retry: string;
+    };
     insertSheetTitle: string;
     insertSheetDescription: string;
     insertSearchPlaceholder: string;

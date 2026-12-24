@@ -8,7 +8,7 @@ let renderRoutePosterTheme;
 let getRoutePosterPhotoLayout;
 let buildRoutePosterPages;
 const originalPhoto = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j0h8AAAAASUVORK5CYII=";
-const themes = ["journal", "polaroid", "blocks", "pixel", "fantasy"];
+const themes = ["journal", "polaroid", "blocks", "pixel", "fantasy", "magazine", "film", "postcard"];
 const sample = {
   backgroundId: "paper", title: "여행 기록", dayIndex: 1, dateLabel: "9.7",
   stopCount: 1, photoCount: 1, visits: [], pageIndex: 1, pageCount: 1,
@@ -22,6 +22,8 @@ before(async () => {
     server: { middlewareMode: true, hmr: false, ws: false },
     optimizeDeps: { noDiscovery: true, include: [] },
   });
+  const model = await server.ssrLoadModule("/src/features/my-route/models/routePosterTheme.ts");
+  assert.deepEqual(model.ROUTE_POSTER_THEMES, themes);
   ({ renderRoutePosterTheme } = await server.ssrLoadModule("/src/features/my-route/utils/poster/renderRoutePosterTheme.ts"));
   ({ buildRoutePosterPages } = await server.ssrLoadModule("/src/features/my-route/utils/poster/routePosterPages.ts"));
   ({ getRoutePosterPhotoLayout } = await server.ssrLoadModule("/src/features/my-route/utils/poster/routePosterLayout.ts"));
@@ -111,10 +113,10 @@ test("사진이 없어도 방문 기록 카드가 나오며 빈 여행은 만들
     if (themeId === "journal") {
       assert.match(svg, /방문 순서/);
       assert.match(svg, /font-size="96"[^>]*>9\.7<\/text>/);
-    } else {
-      assert.match(svg, /이날의 발자취/);
-      assert.match(svg, /사진 없이 남긴 방문 기록/);
     }
+    assert.match(svg, /방문 순서/);
+    assert.match(svg, /사진을 남긴 곳/);
+    assert.doesNotMatch(svg, /사진 없이/);
     assert.match(svg, /data-no-photo-layout="single"/);
     assert.doesNotMatch(svg, /PHOTO MEMORY|<image\b|undefined|NaN/);
   }
@@ -142,5 +144,49 @@ test("사진이 없는 여러 장소는 방문 순서 카드로 배치한다", (
   assert.match(svg, /3곳 방문/);
   for (const title of ["방문지 1", "방문지 2", "방문지 3"]) {
     assert.match(svg, new RegExp(title));
+  }
+});
+
+test("매거진 제호, 필름 천공, 엽서 우표를 구분한다", () => {
+  const render = themeId => renderRoutePosterTheme({ ...sample, themeId });
+  assert.match(render("magazine"), /여행 매거진/);
+  assert.doesNotMatch(render("magazine"), /sprocket|35 MM/);
+  assert.match(render("film"), /fill="url\(#sprocket\)"/);
+  assert.match(render("postcard"), /data-stamp="masil"/);
+});
+
+test("사진 4장과 방문지 6곳을 함께 담아도 순서와 캡션 영역을 유지한다", () => {
+  const stops = Array.from({ length: 10 }, (_, i) => ({
+    ...sample.items[0], title: `장소(${i + 1})`, order: i + 1,
+    imageDataUrl: [1, 3, 5, 9].includes(i) ? originalPhoto : null,
+  }));
+  const [page] = buildRoutePosterPages(stops);
+  for (const themeId of themes) {
+    const svg = renderRoutePosterTheme({ ...sample, ...page, themeId, stopCount: 10, photoCount: 4 });
+    const images = [...svg.matchAll(/<image [^>]*height="([\d.]+)"/g)];
+    assert.equal(images.length, 4);
+    assert.ok(images.every(([, height]) => Number(height) >= 76));
+    for (const stop of stops) assert.equal(svg.split(`>${stop.title}</text>`).length, 2);
+    if (["blocks", "pixel", "fantasy"].includes(themeId)) continue;
+    const route = svg.match(/<g data-route="stops".*?<\/g>/s)[0];
+    assert.deepEqual([...route.matchAll(/>(\d+)<\/text>/g)].map(m => Number(m[1])), stops.map(s => s.order));
+    assert.equal([...svg.matchAll(/font-size="34"[^>]*>장소/g)].length, 10);
+  }
+});
+
+test("영문 카드의 장소와 사진 수에 맞춰 단복수를 구분하고 긴 이름은 줄인다", () => {
+  const item = { ...sample.items[0], title: "W".repeat(100), subtitle: "Park" };
+  for (const themeId of themes) {
+    const input = { ...sample, themeId, language: "en", title: "East Coast", items: [item] };
+    const svg = renderRoutePosterTheme(input);
+    assert.doesNotMatch(svg, /[가-힣]|1 places|1 photos/);
+    assert.match(svg, /1 place visited/);
+    assert.match(svg, /1 photo/);
+    assert.match(svg, />W{1,20}…<\/text>/);
+    const visits = [1, 2].map(order => ({ ...item, order, imageDataUrl: null }));
+    const itinerary = renderRoutePosterTheme({ ...input, items: [], visits, stopCount: 2, photoCount: 0 });
+    assert.match(itinerary, /Itinerary/);
+    assert.match(itinerary, /2 places visited/);
+    assert.doesNotMatch(itinerary, /[가-힣]|<image\b/);
   }
 });

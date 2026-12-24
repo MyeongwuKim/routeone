@@ -1,3 +1,6 @@
+import { memoryDatabase, routeRow } from "./helpers/routeMemoryDatabase.mjs";
+import { getPublicRoutes, getPublicRouteConnection } from "../src/modules/routes/routeQuery.service.ts";
+import { GANGWON_ONLY } from "../src/serviceScope.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { findRouteRegionTag, getRouteRegionWhere, ROUTE_REGION_RULES } from "../src/modules/routes/routeRegions.ts";
@@ -59,4 +62,23 @@ test("지역 조건이 없으면 제한하지 않고 미등록 태그는 기존 
   assert.deepEqual(getRouteRegionWhere(null), {});
   assert.deepEqual(getRouteRegionWhere("  "), {});
   assert.equal(matches({ shareTags: ["기타"] }, getRouteRegionWhere("기타")), true);
+});
+
+test("공개 탐색 두 경로는 페이지 조회 전에 서비스 권역을 적용한다", async () => {
+  const { prisma } = memoryDatabase({ routes: [
+    routeRow({ id: "old", visibility: "PUBLIC", primaryRegionCode: "42110" }),
+    routeRow({ id: "legacy", visibility: "PUBLIC", primaryRegionCode: "1", primaryRegionLabelKey: "32:1" }),
+    routeRow({ id: "mixed", visibility: "PUBLIC", primaryRegionCode: "1", primaryRegionLabelKey: "1:1", shareTags: ["강원"] }),
+    routeRow({ id: "seoul", visibility: "PUBLIC", primaryRegionCode: "11680" }),
+  ] });
+  for (const read of [getPublicRoutes, getPublicRouteConnection]) {
+    const ids = async options => {
+      const result = await read(prisma, options);
+      return (result.nodes ?? result).map(route => route.id).sort();
+    };
+    assert.deepEqual(await ids({}), GANGWON_ONLY ? ["legacy", "old"] : ["legacy", "mixed", "old", "seoul"]);
+    assert.deepEqual(await ids({ regionTag: "서울" }), GANGWON_ONLY ? [] : ["mixed", "seoul"]);
+    assert.deepEqual(await ids({ regionCode: "11680" }), GANGWON_ONLY ? [] : ["seoul"]);
+    assert.deepEqual(await ids({ regionTag: "강원" }), GANGWON_ONLY ? ["legacy", "old"] : ["legacy", "mixed", "old"]);
+  }
 });

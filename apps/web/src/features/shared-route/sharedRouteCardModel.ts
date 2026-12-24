@@ -6,12 +6,12 @@ import type {
   SharedRouteConnectionQuery,
   SharedRoutesQuery,
 } from "@/generated/graphql";
-import { SERVICE_AREA_LIST, resolveServiceRegion } from "@/data/serviceAreas";
+import { REGISTERED_AREAS, resolveServiceRegion } from "@/data/serviceAreas";
 import { getUiText, type UiText } from "@/lib/uiText";
 import { isSkippedStop } from "@/features/my-route/routeDisplay";
 
 const REGION_SHARE_TAGS = new Set(
-  SERVICE_AREA_LIST.flatMap((serviceArea) => [
+  REGISTERED_AREAS.flatMap((serviceArea) => [
     serviceArea.label,
     ...serviceArea.regions.map((region) => region.label),
   ])
@@ -215,13 +215,13 @@ function getRouteRegionTitle(route: SharedRoute, text: UiText) {
   const regionNames = getDisplayRegionNames(route);
 
   if (regionNames.length === 0) {
-    return text.sharedRouteCard.shared;
+    return null;
   }
 
   const visibleRegionNames = regionNames
     .slice(0, 2)
     .map((regionName) => getLocalizedRegionName(regionName, text))
-    .join("+");
+    .join(" · ");
 
   return regionNames.length > 2
     ? `${visibleRegionNames} ${text.sharedRouteCard.otherRegions(
@@ -230,13 +230,18 @@ function getRouteRegionTitle(route: SharedRoute, text: UiText) {
     : visibleRegionNames;
 }
 
-export function getSharedRouteTitle(route: SharedRoute, text: UiText) {
-  const dateTitle = getRouteDateTitle(route);
+export function getSharedTripName(route: SharedRoute, text: UiText) {
   const regionTitle = getRouteRegionTitle(route, text);
 
-  return dateTitle
-    ? `${dateTitle} ${regionTitle} ${text.sharedRouteCard.routeSuffix}`
-    : `${regionTitle} ${text.sharedRouteCard.routeSuffix}`;
+  return regionTitle
+    ? `${regionTitle} ${text.sharedRouteCard.routeSuffix}`
+    : text.sharedRouteCard.shared;
+}
+
+export function getSharedRouteTitle(route: SharedRoute, text: UiText) {
+  const dateTitle = getRouteDateTitle(route);
+  const title = getSharedTripName(route, text);
+  return dateTitle ? `${title} · ${dateTitle}` : title;
 }
 
 export function getSharedRouteSubtitle(
@@ -293,4 +298,11 @@ export function getDisplayShareTags(
     : getFallbackShareTags(route, text).filter(
         (tag) => !REGION_SHARE_TAGS.has(tag)
       );
+}
+
+// 공개 목록에서는 등록자가 입력한 임의의 서버로 이미지 요청을 보내지 않는다.
+export function getTourPhoto(value: string | null) {
+  const url = value?.trim();
+  if (!url || !/^https?:\/\/tong\.visitkorea\.or\.kr\//i.test(url)) return null;
+  return url.replace(/^http:/i, "https:");
 }

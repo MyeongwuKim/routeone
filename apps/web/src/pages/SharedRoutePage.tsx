@@ -5,21 +5,18 @@
  * 좋아요는 목록과 상세 캐시에 낙관적으로 반영하며, 경로 담기·작성자 차단·신고 후 관련 목록을 갱신한다.
  * 좋아요 목록은 전체 지역에서 시작하고, 탐색 지역과 별도로 시·도 필터를 적용한다.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Link, useNavigate } from "react-router-dom";
-import { FaHeart, FaRegHeart } from "react-icons/fa";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
-  MdArrowBack,
   MdArrowForward,
   MdBlock,
   MdClose,
-  MdFilterAlt,
   MdFlag,
   MdOutlinePlace,
   MdSell,
@@ -30,14 +27,16 @@ import {
   BLOCKED_USERS_QUERY_KEY,
   userBlockApi,
 } from "@/api/userBlockApi";
+import { LuEllipsis, LuHeart, LuListFilter, LuRoute } from "react-icons/lu";
 import { AppLoadingCard } from "@/components/feedback/AppLoadingOverlay";
-import RoutePageEmptyState from "@/components/feedback/RoutePageEmptyState";
+import EmptyState from "@/components/feedback/EmptyState";
 import RouteListSkeleton from "@/components/feedback/RouteListSkeleton";
-import { DropdownSelect } from "@/components/inputs";
+import SharedRouteToolbar from "@/features/shared-route/components/SharedRouteToolbar";
 import ServiceAreaSelect from "@/components/inputs/ServiceAreaSelect";
 import { createHomeSelectionParams, HOME_RECOMMENDATIONS_ANCHOR } from "@/features/home/recommendations/homeRecommendations";
 import { selectExploreRegion as selectServiceRegion } from "@/features/service-area/serviceAreaSelection";
 import {
+  GANGWON_ONLY,
   getServiceArea,
   resolveServiceRegion,
   type ServiceAreaId,
@@ -45,11 +44,12 @@ import {
 import DayRoutePopup from "@/features/my-route/components/DayRoutePopup";
 import RouteCheckoutModal from "@/features/route-checkout/components/RouteCheckoutModal";
 import type { PlannedRouteDay } from "@/features/route-checkout/models/routePlanTypes";
+import "@/features/shared-route/sharedRoute.css";
 import SharedRouteCard from "@/features/shared-route/components/SharedRouteCard";
 import SharedRouteFilterDialog from "@/features/shared-route/components/SharedRouteFilterDialog";
 import SharedRouteReportDialog from "@/features/shared-route/components/SharedRouteReportDialog";
 import SharedRouteDetailSkeleton from "@/features/shared-route/components/SharedRouteDetailSkeleton";
-import SharedRouteDetailMeta from "@/features/shared-route/components/SharedRouteDetailMeta";
+import SharedRouteOverview from "@/features/shared-route/components/SharedRouteOverview";
 import SharedRouteAuthor from "@/features/shared-route/components/SharedRouteAuthor";
 import { getSharedRouteTitle } from "@/features/shared-route/sharedRouteCardModel";
 import {
@@ -76,9 +76,7 @@ import {
   SHARED_ROUTE_PAGE_SIZE,
   getRouteSortTime,
   getSharedRoutePageCopy,
-  getSharedRouteSortOptions,
   type SharedRoutePageMode,
-  type SharedRouteSortKey,
 } from "@/features/shared-route/sharedRouteListModel";
 import {
   getSharedRouteConnection,
@@ -117,8 +115,8 @@ type SharedRoutePageProps = {
   mode?: SharedRoutePageMode;
 };
 
-const EMPTY_ROUTE_ACTION_CLASS =
-  "flex w-full items-center justify-center gap-2 rounded-2xl bg-brand-600 px-4 py-3 text-sm font-bold text-white shadow-sm";
+// 둘러보기에서 좋아요 목록을 거쳐 같은 방문 기록으로 돌아올 때만 위치를 복원한다.
+let lastFeedPosition: { key: string; top: number } | undefined;
 
 function SharedRoutePage({ mode = "feed" }: SharedRoutePageProps) {
   const text = useUiText();
@@ -133,10 +131,13 @@ function SharedRoutePage({ mode = "feed" }: SharedRoutePageProps) {
   const {
     areaId: selectedAreaId,
     selectArea: selectFilterArea,
+    sortKey,
+    setSortKey,
     activeFilters,
     draftFilters,
     isFilterDialogOpen,
     applyFilters: handleApplyFilters,
+    setDuration,
     clearActiveFilters: handleClearActiveFilters,
     clearDraftFilters: handleClearDraftFilters,
     closeFilterDialog,
@@ -146,9 +147,11 @@ function SharedRoutePage({ mode = "feed" }: SharedRoutePageProps) {
     removeActiveFilter: handleRemoveActiveFilter,
     toggleDraftFilter: handleToggleDraftFilter,
   } = useSharedRouteFilters(appLanguage, mode, effectiveArea.id);
-  const selectedArea = selectedAreaId ? getServiceArea(selectedAreaId) : null;
+  const selectedArea = GANGWON_ONLY
+    ? getServiceArea("gangwon")
+    : selectedAreaId ? getServiceArea(selectedAreaId) : null;
   const exploreArea = mode === "feed" ? selectedArea ?? effectiveArea : effectiveArea;
-  const likedArea = mode === "liked" ? selectedArea : null;
+  const likedArea = mode === "liked" && !GANGWON_ONLY ? selectedArea : null;
   const serviceArea = mode === "liked" ? likedArea : exploreArea;
   const serviceAreaId = serviceArea?.id ?? null;
   const resetMapSheet = useMapSheetStore((state) => state.resetSheet);
@@ -157,7 +160,6 @@ function SharedRoutePage({ mode = "feed" }: SharedRoutePageProps) {
   const [checkoutRoutePlan, setCheckoutRoutePlan] = useState<
     PlannedRouteDay[] | null
   >(null);
-  const [sortKey, setSortKey] = useState<SharedRouteSortKey>("shared-desc");
   const blockMutation = useMutation({
     mutationFn: userBlockApi.blockUser,
     onSuccess: (result) => {
@@ -187,13 +189,13 @@ function SharedRoutePage({ mode = "feed" }: SharedRoutePageProps) {
       showToast(
         text.userBlock.blockedToast(
           getAccountDisplayName(blockedUser, text.account.fallbackName)
-        )
+        ), 1800, "success"
       );
     },
     onError: (error) => {
       showToast(
         error instanceof Error ? error.message : text.userBlock.blockFailed,
-        3000
+        3000, "error"
       );
     },
   });
@@ -222,18 +224,20 @@ function SharedRoutePage({ mode = "feed" }: SharedRoutePageProps) {
       setReportRouteId(null);
       setSelectedRouteId(null);
       setCheckoutRoutePlan(null);
-      showToast(text.sharedRouteReport.submitted);
+      showToast(text.sharedRouteReport.submitted, 1800, "success");
     },
     onError: (error) => {
       showToast(
         error instanceof Error
           ? error.message
           : text.sharedRouteReport.submitFailed,
-        3000
+        3000, "error"
       );
     },
   });
   const routeListScrollRef = useRef<HTMLDivElement>(null);
+  const location = useLocation();
+  const feedKey = JSON.stringify([location.key, serviceAreaId, appLanguage, sortKey, activeFilters]);
   const loadMoreTriggerRef = useRef<HTMLDivElement>(null);
   const previousAuthStateRef = useRef(isAuthenticated);
   const handleOpenRoute = useCallback(
@@ -254,7 +258,7 @@ function SharedRoutePage({ mode = "feed" }: SharedRoutePageProps) {
     });
   }, [isAuthenticated, queryClient]);
   const pageCopy = getSharedRoutePageCopy(text, mode);
-  const isLikedAreaFiltered = mode === "liked" && likedArea !== null;
+  const isLikedAreaFiltered = !GANGWON_ONLY && mode === "liked" && likedArea !== null;
   const recommendationSelection = getSharedRouteRecommendationSelection(exploreArea.id, activeFilters.regions);
   const recommendedCoursesLink = {
     to: {
@@ -270,30 +274,6 @@ function SharedRoutePage({ mode = "feed" }: SharedRoutePageProps) {
       <MdArrowForward aria-hidden="true" className="shrink-0 text-base" />
     </>,
   };
-  const recommendedCoursesAction = (
-    <Link {...recommendedCoursesLink} className={`pointer-events-auto ${EMPTY_ROUTE_ACTION_CLASS}`} />
-  );
-  const emptyRouteCard = (
-    <AppLoadingCard
-      title={
-        isLikedAreaFiltered ? text.sharedRoute.emptyLikedAreaTitle : pageCopy.empty
-      }
-      description={
-        mode === "liked"
-          ? text.sharedRoute.emptyLikedDescription
-          : text.sharedRoute.emptyFeedDescription
-      }
-      footerText={
-        mode === "liked"
-          ? isLikedAreaFiltered ? text.sharedRoute.emptyLikedAreaFooter : text.sharedRoute.emptyLikedFooter
-          : undefined
-      }
-      animation="empty"
-      compact
-      className="shadow-sm"
-    />
-  );
-  const sortOptions = useMemo(() => getSharedRouteSortOptions(text), [text]);
   const routeListQueryKey = getSharedRouteListQueryKey(mode, serviceAreaId);
   const routeListQuery = useInfiniteQuery({
     queryKey: routeListQueryKey,
@@ -486,6 +466,15 @@ function SharedRoutePage({ mode = "feed" }: SharedRoutePageProps) {
         return sharedTimeDifference || right.likeCount - left.likeCount;
       });
   }, [activeFilters, displayRoutes, sortKey, text]);
+  const feedReady = mode === "feed" && filteredRoutes.length > 0;
+  useLayoutEffect(() => {
+    const list = routeListScrollRef.current;
+    if (!feedReady || !list) return;
+    list.scrollTop = lastFeedPosition?.key === feedKey ? lastFeedPosition.top : 0;
+    return () => {
+      lastFeedPosition = { key: feedKey, top: list.scrollTop };
+    };
+  }, [feedKey, feedReady]);
   const canShowEmptyRoutes =
     !routeListQuery.isLoading &&
     !routeListQuery.isError &&
@@ -708,75 +697,31 @@ function SharedRoutePage({ mode = "feed" }: SharedRoutePageProps) {
   };
 
   return (
-    <section className="relative flex h-full min-h-0 flex-col gap-3">
-      {mode === "liked" ? (
-        <header className="flex items-center gap-3">
-          <button
-            type="button"
-            aria-label={text.sharedRoute.likedBackAria}
-            onClick={() => navigate("/me")}
-            className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-brand-200 bg-brand-50 text-xl text-brand-700 shadow-sm transition hover:bg-brand-100 dark:border-brand-400/30 dark:bg-[#0f3431] dark:text-brand-200 dark:shadow-[0_10px_24px_rgba(0,0,0,0.22)] dark:hover:bg-[#13423e]"
-          >
-            <MdArrowBack />
-          </button>
-          <div className="min-w-0 flex-1">
-            <h1 className="break-keep text-lg font-bold leading-snug text-slate-900">
-              {text.sharedRoute.likedTitle}
-            </h1>
-            <p className="mt-1 break-keep text-xs font-medium leading-5 text-slate-500 dark:text-slate-300">
-              {pageCopy.description}
-            </p>
-          </div>
-        </header>
-      ) : null}
-
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <ServiceAreaSelect
-            value={serviceAreaId}
-            onChange={handleSelectServiceArea}
-            onSelectAll={
-              mode === "liked" ? handleShowAllLikedRegions : undefined
-            }
-            className="w-36"
-          />
-          {mode === "feed" && filteredRoutes.length > 0 ? (
-            <Link
-              {...recommendedCoursesLink}
-              className="inline-flex min-h-10 max-w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-brand-200 bg-white px-3 py-2 text-xs font-bold text-brand-700 shadow-sm transition hover:bg-brand-50 dark:border-brand-400/30 dark:bg-[#0b211f] dark:text-brand-100"
+    <section className="relative flex h-full min-h-0 flex-col gap-3 bg-paper dark:bg-transparent">
+      <div className="flex max-h-[40%] shrink-0 flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 empty:hidden">
+          {!GANGWON_ONLY && (
+            <ServiceAreaSelect
+              value={serviceAreaId}
+              onChange={handleSelectServiceArea}
+              onSelectAll={mode === "liked" ? handleShowAllLikedRegions : undefined}
+              className="w-36"
             />
-          ) : null}
+          )}
         </div>
 
-        <div className="flex items-center gap-2">
-          <DropdownSelect
-            ariaLabel={text.sharedRoute.sortAria}
-            valuePrefix={`${text.sharedRoute.sortButtonLabel} · `}
-            options={sortOptions}
-            value={sortKey}
-            onChange={setSortKey}
-            className="w-[8.75rem] shrink-0"
-            buttonClassName="min-h-10 rounded-full px-3 py-2 text-xs"
-            menuClassName="left-0 right-auto"
-          />
-          <button
-            type="button"
-            onClick={openFilterDialog}
-            className={`inline-flex min-h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full border px-3 py-2 text-xs font-black transition ${
-              activeFilterCount > 0
-                ? "border-brand-500 bg-brand-600 text-white"
-                : "border-brand-200 bg-brand-50 text-brand-700 dark:border-brand-400/30 dark:bg-brand-400/10 dark:text-brand-100"
-            }`}
-          >
-            <MdFilterAlt className="shrink-0 text-sm" />
-            <span className="truncate">
-              {text.sharedRoute.filterButton(activeFilterCount)}
-            </span>
-          </button>
-        </div>
+        <SharedRouteToolbar
+          filters={activeFilters}
+          count={activeFilterCount}
+          sort={sortKey}
+          onSort={setSortKey}
+          onDuration={setDuration}
+          onClear={handleClearActiveFilters}
+          onOpen={openFilterDialog}
+        />
 
-        {activeFilterCount > 0 ? (
-          <div className="flex flex-wrap gap-1.5">
+        {activeFilterCount > Number(Boolean(activeFilters.duration)) ? (
+          <div className="flex min-h-0 flex-wrap gap-1.5 overflow-y-auto">
             {activeFilters.tags.map((tag) => (
               <button
                 key={`tag:${tag}`}
@@ -847,18 +792,10 @@ function SharedRoutePage({ mode = "feed" }: SharedRoutePageProps) {
         ) : null}
       </div>
 
-      {canShowEmptyRoutes && routes.length === 0 && mode === "feed" ? (
-        <RoutePageEmptyState
-          className="pointer-events-none absolute inset-0 z-10"
-          action={recommendedCoursesAction}
-        >
-          {emptyRouteCard}
-        </RoutePageEmptyState>
-      ) : null}
-
       <div
         ref={routeListScrollRef}
-        className="scrollbar-hide -mb-4 min-h-0 flex-1 space-y-3 overflow-y-auto px-px pb-4 pt-1"
+        data-shared-feed={mode}
+        className={`scrollbar-hide min-h-0 flex-1 space-y-8 overflow-y-auto px-px pt-1 ${mode === "feed" ? "-mb-4 pb-4" : ""}`}
       >
         {routeListQuery.isError && routes.length === 0 ? (
           <div className="rounded-2xl border border-rose-100 bg-rose-50 p-4 text-sm font-semibold text-rose-700 dark:border-rose-400/30 dark:bg-rose-950/30 dark:text-rose-200">
@@ -878,62 +815,70 @@ function SharedRoutePage({ mode = "feed" }: SharedRoutePageProps) {
           <RouteListSkeleton variant="shared" />
         ) : null}
 
-        {canShowEmptyRoutes && routes.length === 0 && mode === "liked" ? (
-          <RoutePageEmptyState
-            className="min-h-full"
-            action={
-              isLikedAreaFiltered ? (
-                <button
-                  type="button"
-                  onClick={handleShowAllLikedRegions}
-                  className={EMPTY_ROUTE_ACTION_CLASS}
-                >
-                  {text.sharedRoute.viewAllLikedRegions}
-                  <MdArrowForward aria-hidden="true" className="text-lg" />
-                </button>
-              ) : (
-                <Link
-                  to="/shared-route"
-                  className={EMPTY_ROUTE_ACTION_CLASS}
-                >
-                  {text.sharedRoute.browseSharedRoutes}
-                  <MdArrowForward aria-hidden="true" className="text-lg" />
-                </Link>
-              )
-            }
-          >
-            {emptyRouteCard}
-          </RoutePageEmptyState>
-        ) : null}
+        {canShowEmptyRoutes && filteredRoutes.length === 0 && (
+          <div className="flex min-h-full flex-col">
+            {activeFilterCount > 0 ? (
+              <EmptyState
+                icon={LuListFilter}
+                title={text.sharedRoute.noFilteredTitle}
+                description={text.sharedRoute.noFilteredFooter}
+                action={
+                  <button type="button" onClick={handleClearActiveFilters}>
+                    {text.common.resetFilters}
+                  </button>
+                }
+              />
+            ) : mode === "feed" ? (
+              <EmptyState
+                icon={LuRoute}
+                title={pageCopy.empty}
+                description={text.sharedRoute.emptyFeedDescription}
+                action={<Link {...recommendedCoursesLink} />}
+              />
+            ) : isLikedAreaFiltered ? (
+              <EmptyState
+                icon={LuHeart}
+                title={text.sharedRoute.emptyLikedAreaTitle}
+                description={text.sharedRoute.emptyLikedAreaFooter}
+                action={
+                  <button type="button" onClick={handleShowAllLikedRegions}>
+                    {text.sharedRoute.viewAllLikedRegions}
+                  </button>
+                }
+              />
+            ) : (
+              <EmptyState
+                icon={LuHeart}
+                title={pageCopy.empty}
+                description={text.sharedRoute.emptyLikedFooter}
+                action={<Link to="/shared-route">{text.sharedRoute.browseSharedRoutes}</Link>}
+              />
+            )}
+          </div>
+        )}
 
-        {canShowEmptyRoutes && routes.length > 0 && filteredRoutes.length === 0 ? (
-          <RoutePageEmptyState
-            className="min-h-full"
-            action={mode === "feed" ? recommendedCoursesAction : undefined}
-          >
-            <AppLoadingCard
-              title={text.sharedRoute.noFilteredTitle}
-              description={text.sharedRoute.noFilteredDescription}
-              footerText={text.sharedRoute.noFilteredFooter}
-              animation="empty"
-              compact
-              className="shadow-sm"
-            />
-          </RoutePageEmptyState>
-        ) : null}
+        {filteredRoutes.length > 0 && (
+          <div className="shared-route-stories grid items-start gap-x-6 gap-y-6">
+            {filteredRoutes.map((route) => (
+              <SharedRouteCard
+                key={route.id}
+                route={route}
+                isLiked={route.likedByMe}
+                isLikePending={pendingLikeRouteIds.has(route.id)}
+                onToggleLike={handleToggleLike}
+                onOpen={handleOpenRoute}
+                onRequestFilter={openFilterDialogWithCandidate}
+              />
+            ))}
+          </div>
+        )}
 
-        {filteredRoutes.map((route) => (
-          <SharedRouteCard
-            key={route.id}
-            route={route}
-            isLiked={route.likedByMe}
-            isLikePending={pendingLikeRouteIds.has(route.id)}
-            onToggleLike={handleToggleLike}
-            onOpen={handleOpenRoute}
-            onRequestFilter={openFilterDialogWithCandidate}
+        {mode === "feed" && filteredRoutes.length > 0 && !hasNextRoutePage && (
+          <Link
+            {...recommendedCoursesLink}
+            className="flex min-h-11 items-center justify-center gap-1.5 text-sm font-semibold text-brand-800 hover:underline dark:text-brand-100"
           />
-        ))}
-
+        )}
         {hasNextRoutePage ? (
           <div ref={loadMoreTriggerRef} className="h-8" aria-hidden="true" />
         ) : null}
@@ -948,7 +893,6 @@ function SharedRoutePage({ mode = "feed" }: SharedRoutePageProps) {
               }
               animation="running"
               compact
-              className="shadow-sm"
             />
           </div>
         ) : null}
@@ -1024,53 +968,72 @@ function SharedRoutePage({ mode = "feed" }: SharedRoutePageProps) {
             displaySelectedRoute.isMine ? text.sharedRoute.mineBadge : undefined
           }
           headerIdentity={
-            <div className="flex min-w-0 items-center gap-2">
+            <div className="shared-route-identity flex min-w-0 items-center gap-2">
               <SharedRouteAuthor
                 owner={displaySelectedRoute.owner}
                 className="min-w-0 flex-1"
               />
               {isAuthenticated && !displaySelectedRoute.isMine ? (
-                <div className="ml-auto flex shrink-0 items-center gap-1.5">
-                  <button
-                    type="button"
-                    aria-label={text.userBlock.blockAria(
-                      getAccountDisplayName(
-                        displaySelectedRoute.owner,
-                        text.account.fallbackName
-                      )
-                    )}
-                    disabled={blockMutation.isPending}
-                    onClick={() =>
-                      handleRequestBlock(displaySelectedRoute.owner)
-                    }
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-black text-slate-500 transition hover:bg-slate-50 hover:text-rose-600 disabled:cursor-wait disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-                  >
-                    <MdBlock />
-                    {text.userBlock.block}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={text.sharedRouteReport.reportAria(
-                      getAccountDisplayName(
-                        displaySelectedRoute.owner,
-                        text.account.fallbackName
-                      )
-                    )}
-                    disabled={reportMutation.isPending}
-                    onClick={() =>
-                      handleRequestReport(displaySelectedRoute.id)
-                    }
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-rose-200 bg-white px-2.5 py-1.5 text-[11px] font-black text-rose-600 transition hover:bg-rose-50 disabled:cursor-wait disabled:opacity-50 dark:border-rose-400/30 dark:bg-slate-900 dark:text-rose-200 dark:hover:bg-rose-400/10"
-                  >
-                    <MdFlag />
-                    {text.sharedRouteReport.report}
-                  </button>
-                </div>
+                <details className="relative ml-auto shrink-0"
+                  onKeyDown={event => { if (event.key === "Escape") event.currentTarget.open = false; }}
+                  onBlur={event => {
+                    if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+                  }}>
+                  <summary className="grid size-11 cursor-pointer list-none place-items-center text-xl [&::-webkit-details-marker]:hidden"
+                    aria-label={`${text.userBlock.block} · ${text.sharedRouteReport.report}`}>
+                    <LuEllipsis aria-hidden />
+                  </summary>
+                  <div className="absolute right-0 top-full z-10 w-36 rounded-xl bg-white py-1 shadow-lg ring-1 ring-black/5 dark:bg-slate-800">
+                    <button
+                      type="button"
+                      aria-label={text.userBlock.blockAria(
+                        getAccountDisplayName(
+                          displaySelectedRoute.owner,
+                          text.account.fallbackName
+                        )
+                      )}
+                      disabled={blockMutation.isPending}
+                      onClick={event => {
+                        event.currentTarget.closest("details")?.removeAttribute("open");
+                        handleRequestBlock(displaySelectedRoute.owner);
+                      }}
+                      className="flex min-h-11 w-full items-center gap-2 px-4 text-sm font-semibold hover:bg-brand-100/50 disabled:opacity-50"
+                    >
+                      <MdBlock />
+                      {text.userBlock.block}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={text.sharedRouteReport.reportAria(
+                        getAccountDisplayName(
+                          displaySelectedRoute.owner,
+                          text.account.fallbackName
+                        )
+                      )}
+                      disabled={reportMutation.isPending}
+                      onClick={event => {
+                        event.currentTarget.closest("details")?.removeAttribute("open");
+                        handleRequestReport(displaySelectedRoute.id);
+                      }}
+                      className="flex min-h-11 w-full items-center gap-2 px-4 text-sm font-semibold hover:bg-brand-100/50 disabled:opacity-50"
+                    >
+                      <MdFlag />
+                      {text.sharedRouteReport.report}
+                    </button>
+                  </div>
+                </details>
               ) : null}
             </div>
           }
           headerTitle={getSharedRouteTitle(displaySelectedRoute, text)}
-          headerMeta={<SharedRouteDetailMeta route={displaySelectedRoute} />}
+          renderOverview={(controller, openDay) => (
+            <SharedRouteOverview
+              route={displaySelectedRoute}
+              controller={controller}
+              openDay={openDay}
+              onCheckout={handleRequestCheckoutFromSharedRoute}
+            />
+          )}
           enableStartPreview
           enableVerificationPhotoPreview
           onRequestPlaceRouteFilter={handleRequestPlaceRouteFilter}
@@ -1082,7 +1045,7 @@ function SharedRoutePage({ mode = "feed" }: SharedRoutePageProps) {
                   ariaLabel: text.sharedRoute.ownRouteLikeAria(
                     displaySelectedRoute.likeCount
                   ),
-                  icon: <FaHeart className="text-lg" />,
+                  icon: <LuHeart aria-hidden fill="currentColor" size={19} />,
                   isActive: true,
                   disabled: true,
                   onClick: () => undefined,
@@ -1097,9 +1060,9 @@ function SharedRoutePage({ mode = "feed" }: SharedRoutePageProps) {
                       : text.sharedRoute.likeAria(displaySelectedRoute.likeCount),
                   icon:
                     displaySelectedRoute.likedByMe ? (
-                      <FaHeart className="text-lg" />
+                      <LuHeart aria-hidden fill="currentColor" size={19} />
                     ) : (
-                      <FaRegHeart className="text-lg" />
+                      <LuHeart aria-hidden size={19} />
                     ),
                   isActive: displaySelectedRoute.likedByMe,
                   onClick: () => void handleToggleLike(displaySelectedRoute),

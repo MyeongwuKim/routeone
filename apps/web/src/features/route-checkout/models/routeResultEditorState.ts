@@ -1,3 +1,4 @@
+import { calculateDistanceMeters } from "@/lib/gangwonBoundaryUtils";
 import { isSamePlaceDuplicate } from "@/lib/placeDuplicate";
 import type { SavedPlaceItem } from "@/stores/placeCartStore";
 import {
@@ -27,6 +28,8 @@ export type RouteEditSnapshot = {
 
 /** 적용 기준과 아직 적용하지 않은 변경을 각각 보존해 재진입 후에도 적용·취소를 구분한다. */
 export type RouteEditorState = {
+  /** 직전 적용본 한 개만 보관한다. 기존 초안과 실행 취소 직후에는 없다. */
+  previous?: RouteEditSnapshot;
   /** 취소 시 돌아갈 마지막 적용 상태. */
   applied: RouteEditSnapshot;
   /** 화면에서 현재 편집 중인 상태. */
@@ -48,7 +51,9 @@ export type RouteEditorAction =
     }
   | { type: "remove-place-from-empty-plan"; placeId: string }
   | { type: "reorder-route-plan"; routePlanOverride: PlannedRouteDay[] }
+  | { type: "restore-order-draft"; draft: RouteEditSnapshot }
   | { type: "apply-draft" }
+  | { type: "undo-apply" }
   | { type: "cancel-draft" };
 
 function createInitialRouteEditSnapshot(
@@ -144,13 +149,23 @@ export function routeEditorReducer(
           removedPlaceIds: [],
         },
       };
+    // 순서 편집을 취소하면 편집 전에 이미 추가한 추천 장소와 체류 시간 변경은 남긴다.
+    case "restore-order-draft":
+      return { ...state, draft: action.draft };
+    case "undo-apply":
+      return state.previous
+        ? { applied: state.previous, draft: state.previous }
+        : state;
     case "apply-draft":
+      if (state.applied === state.draft) return state;
       return {
+        previous: state.applied,
         applied: state.draft,
         draft: state.draft,
       };
     case "cancel-draft":
       return {
+        ...state,
         applied: state.applied,
         draft: state.applied,
       };
@@ -387,4 +402,54 @@ export function resolveRouteEditorSnapshot(
   });
 
   return routePlanWithInsertions;
+}
+
+/** 체류와 이동을 합산한다. 직선거리는 날짜마다 출발지부터 다시 잰다. */
+function routeTotals(plan: PlannedRouteDay[]) {
+  let minutes = 0;
+  let meters = 0;
+  for (const day of plan) {
+    let from = day.startLocation;
+    for (const item of day.items) {
+      minutes += item.travelMinutesFromPrevious + item.stayMinutes;
+      if (from) meters += calculateDistanceMeters(from, item.place);
+      from = item.place;
+    }
+  }
+  return { minutes, meters };
+}
+
+/** 직전 일정 대비 총 소요 시간과 직선거리의 증감을 분과 미터로 반환한다. */
+export function routeEditDelta(before: PlannedRouteDay[], after: PlannedRouteDay[]) {
+  const baseline = routeTotals(before);
+  const current = routeTotals(after);
+  return {
+    minutes: current.minutes - baseline.minutes,
+    meters: Math.round(current.meters - baseline.meters),
+  };
+}
+
+/** 같은 장소를 여러 날 방문한 일정에서도 출발 일차에 있는 방문 한 건만 옮긴다. */
+export function moveRouteVisit(
+  plan: PlannedRouteDay[],
+  sourceDay: number,
+  placeId: string,
+  targetDay: number,
+  position: "first" | "last"
+) {
+  const source = plan.find(day => day.day === sourceDay);
+  const target = plan.find(day => day.day === targetDay);
+  const movedItem = source?.items.find(item => item.place.id === placeId);
+  if (!source || !target || source === target || !movedItem) return null;
+  if (target.items.some(item => item.place.id === placeId)) return "duplicate";
+
+  const nextRoutePlan = plan.map(day => {
+    if (day === source) {
+      return { ...day, items: day.items.filter(item => item !== movedItem) };
+    }
+    if (day !== target) return day;
+    const items = position === "first" ? [movedItem, ...day.items] : [...day.items, movedItem];
+    return { ...day, items };
+  });
+  return { nextRoutePlan, movedItem };
 }

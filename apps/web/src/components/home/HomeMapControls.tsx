@@ -4,19 +4,20 @@
  */
 import { useEffect, useLayoutEffect, useRef } from "react";
 import {
-  IoBagHandleOutline,
-  IoCafeOutline,
-  IoLocationSharp,
-  IoLogInOutline,
-  IoMapOutline,
-  IoNotificationsOutline,
-  IoRestaurantOutline,
-  IoSearch,
-} from "react-icons/io5";
-import { MdCelebration, MdMyLocation } from "react-icons/md";
+  LuBell,
+  LuCoffee,
+  LuLocateFixed,
+  LuLogIn,
+  LuMap,
+  LuMapPin,
+  LuPartyPopper,
+  LuSearch,
+  LuShoppingBag,
+  LuUtensils,
+} from "react-icons/lu";
 import SelectablePillButton from "@/components/inputs/SelectablePillButton";
 import ServiceAreaSelect from "@/components/inputs/ServiceAreaSelect";
-import type { ServiceAreaId } from "@/data/serviceAreas";
+import { GANGWON_ONLY, type ServiceAreaId } from "@/data/serviceAreas";
 import TabHelpButton from "@/components/help/TabHelpButton";
 import type { SearchFilter } from "@/lib/gangwonAttractionMap";
 import { useUiText } from "@/lib/uiText";
@@ -76,28 +77,16 @@ type HomeMapControlsProps = {
   onSelectFilter: (filter: SearchFilter) => void;
 };
 
+const filterIcons = {
+  all: LuMap,
+  tourist: LuMapPin,
+  food: LuUtensils,
+  cafe: LuCoffee,
+  festival: LuPartyPopper,
+};
+
 const REGION_SKELETON_WIDTHS = ["w-14", "w-20", "w-16", "w-20", "w-16"];
 const FILTER_SKELETON_WIDTHS = ["w-20", "w-24", "w-24", "w-20", "w-20"];
-
-function SearchFilterIcon({ filter }: { filter: SearchFilter }) {
-  if (filter === "all") {
-    return <IoMapOutline className="text-sm" />;
-  }
-
-  if (filter === "tourist") {
-    return <IoLocationSharp className="text-sm" />;
-  }
-
-  if (filter === "food") {
-    return <IoRestaurantOutline className="text-sm" />;
-  }
-
-  if (filter === "cafe") {
-    return <IoCafeOutline className="text-sm" />;
-  }
-
-  return <MdCelebration className="text-sm" />;
-}
 
 function HomeMapControls({
   serviceAreaId,
@@ -186,7 +175,9 @@ function HomeMapControls({
 
     regionScroll.scrollTo({
       left: Math.max(0, centeredScrollLeft),
-      behavior: isFirstRender ? "auto" : "smooth",
+      behavior: isFirstRender || window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "auto"
+        : "smooth",
     });
   }, [regions, selectedSigunguCode]);
 
@@ -204,12 +195,12 @@ function HomeMapControls({
           type="button"
           aria-label={text.home.openSearchAria}
           onClick={onOpenSearch}
-          className="pointer-events-auto flex h-12 min-w-0 flex-1 items-center rounded-full border border-brand-200 bg-white/95 px-3 text-left shadow-md backdrop-blur"
+          className="pointer-events-auto flex h-12 min-w-0 flex-1 items-center rounded-2xl bg-paper dark:bg-[#0b211f] px-3 text-left shadow-sm"
         >
-          <span className="shrink-0 text-base text-brand-500">
-            <IoSearch />
+          <span className="shrink-0 text-lg text-brand-700">
+            <LuSearch aria-hidden />
           </span>
-          <span className="ml-2 w-full truncate text-sm font-semibold text-slate-400">
+          <span className="ml-2 w-full truncate text-sm font-semibold text-slate-600 dark:text-slate-200">
             {text.home.searchPrompt(selectedRegionLabel)}
           </span>
         </button>
@@ -218,11 +209,11 @@ function HomeMapControls({
             type="button"
             aria-label={text.home.notificationsAria}
             onClick={onOpenNotifications}
-            className="pointer-events-auto relative ml-2 inline-flex size-12 shrink-0 items-center justify-center rounded-full border border-brand-200 bg-white/95 text-xl text-brand-700 shadow-md backdrop-blur transition hover:bg-brand-50"
+            className="pointer-events-auto relative ml-2 inline-flex size-12 shrink-0 items-center justify-center rounded-full bg-paper dark:bg-[#0b211f] text-xl text-brand-700 shadow-sm motion-safe:transition hover:bg-brand-50 dark:hover:bg-brand-900"
           >
-            <IoNotificationsOutline />
+            <LuBell />
             {unreadNotificationCount > 0 ? (
-              <span className="absolute -right-1 -top-1 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-black leading-none text-white ring-2 ring-white">
+              <span className="absolute -right-1 -top-1 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-xs font-black leading-none text-white ring-2 ring-white">
                 {unreadNotificationCount > 99
                   ? "99+"
                   : unreadNotificationCount}
@@ -234,30 +225,30 @@ function HomeMapControls({
             type="button"
             aria-label={text.auth.loginAria}
             onClick={onRequestLogin}
-            className="pointer-events-auto ml-2 inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-brand-200 bg-white/95 text-lg text-brand-700 shadow-md backdrop-blur transition hover:bg-brand-50"
+            className="pointer-events-auto ml-2 inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-paper dark:bg-[#0b211f] text-lg text-brand-700 shadow-sm motion-safe:transition hover:bg-brand-50 dark:hover:bg-brand-900"
           >
-            <IoLogInOutline />
+            <LuLogIn />
           </button>
         )}
         <button
           type="button"
-          aria-label={text.home.savedPlacesAria}
+          aria-label={text.home.savedPlacesAria + (isSavedPlaceCountLoading ? "" : " " + savedPlaceCount)}
           onClick={onOpenSavedList}
-          className="pointer-events-auto ml-2 inline-flex h-12 items-center gap-2 rounded-full border border-brand-500 bg-brand-600/95 px-3 text-xs font-semibold text-white shadow"
+          className="pointer-events-auto ml-2 inline-flex min-h-12 shrink-0 items-center gap-1.5 rounded-2xl bg-brand-800 px-3 text-sm font-bold tabular-nums text-white shadow-sm motion-safe:transition-transform motion-safe:active:scale-95"
         >
-          <IoBagHandleOutline className="text-sm" />
+          <LuShoppingBag aria-hidden className="text-lg" />
           <span>{isSavedPlaceCountLoading ? "…" : savedPlaceCount}</span>
         </button>
         <TabHelpButton topic="home" className="pointer-events-auto ml-2" />
       </div>
 
       <div className="pointer-events-auto absolute inset-x-0 top-[calc(max(0.75rem,env(safe-area-inset-top))+3.4rem)] z-30 flex items-start gap-2 pl-3">
-        <ServiceAreaSelect
+        {!GANGWON_ONLY && <ServiceAreaSelect
           value={serviceAreaId}
           onChange={onSelectServiceArea}
           className="max-w-28 shrink-0"
           buttonClassName="h-8 min-h-0! rounded-full py-0! text-xs"
-        />
+        />}
         <div
           ref={regionScrollRef}
           onScroll={(event) => {
@@ -273,6 +264,10 @@ function HomeMapControls({
 
               return (
                 <SelectablePillButton
+                  size="sm"
+                  className="text-[13px]! backdrop-blur-none! motion-reduce:transition-none motion-reduce:active:scale-100"
+                  selectedClassName="border-transparent bg-brand-800 text-white"
+                  idleClassName="border-transparent bg-paper text-brand-900 dark:bg-[#0b211f] dark:text-brand-100"
                   key={region.sigunguCode || "all"}
                   selected={isActive}
                   onClick={() => onSelectRegion(region.sigunguCode)}
@@ -280,13 +275,13 @@ function HomeMapControls({
                   <span>{text.labels.regions[region.label] ?? region.label}</span>
                   {festivalCount > 0 ? (
                     <span
-                      className={`inline-flex h-5 items-center rounded-full px-1.5 text-[10px] font-bold ${
+                      className={`inline-flex h-5 items-center gap-1 rounded-full px-1.5 text-xs font-bold ${
                         isActive
                           ? "bg-white/20 text-white"
-                          : "bg-rose-50 text-rose-700"
+                          : "bg-brand-100 text-brand-800 dark:bg-white/10 dark:text-brand-100"
                       }`}
                     >
-                      🎉 {festivalCount}
+                      <LuPartyPopper aria-hidden /> {festivalCount}
                     </span>
                   ) : null}
                 </SelectablePillButton>
@@ -300,11 +295,15 @@ function HomeMapControls({
         <div className="flex w-max min-w-full gap-2 pr-3">
           {filters.map((filter) => {
             const isActive = selectedFilter === filter.key;
+            const Icon = filterIcons[filter.key];
             return (
               <SelectablePillButton
+                className="backdrop-blur-none! motion-reduce:transition-none motion-reduce:active:scale-100"
+                selectedClassName="border-brand-700 bg-brand-100 text-brand-900 dark:border-brand-300 dark:bg-brand-900 dark:text-brand-100"
+                idleClassName="border-transparent bg-paper text-slate-600 dark:bg-[#0b211f] dark:text-slate-200"
                 key={filter.key}
                 selected={isActive}
-                icon={<SearchFilterIcon filter={filter.key} />}
+                icon={<Icon aria-hidden className="text-sm" />}
                 onClick={() => onSelectFilter(filter.key)}
               >
                 {filter.label}
@@ -319,11 +318,11 @@ function HomeMapControls({
         aria-label={text.home.focusCurrentLocationAria}
         disabled={!isMapReady || isCurrentLocationLookupPending}
         onClick={onFocusCurrentLocation}
-        className="pointer-events-auto absolute bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-30 inline-flex size-12 items-center justify-center rounded-full border border-brand-200 bg-white/95 text-xl text-brand-700 shadow-lg backdrop-blur transition hover:bg-brand-50 active:scale-95 disabled:cursor-wait disabled:text-slate-300"
+        className="pointer-events-auto absolute bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-30 inline-flex size-12 items-center justify-center rounded-full bg-paper dark:bg-[#0b211f] text-xl text-brand-700 shadow-md motion-safe:transition hover:bg-brand-50 dark:hover:bg-brand-900 motion-safe:active:scale-95 disabled:cursor-wait disabled:text-slate-300"
       >
-        <MdMyLocation
+        <LuLocateFixed
           aria-hidden="true"
-          className={isCurrentLocationLookupPending ? "animate-pulse" : ""}
+          className={isCurrentLocationLookupPending ? "motion-safe:animate-pulse" : ""}
         />
       </button>
     </>
@@ -337,9 +336,9 @@ export function HomeMapControlsSkeleton() {
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-20 flex items-center justify-between"
       >
-        <div className="skeleton-shimmer h-12 flex-1 rounded-full border border-white/80 bg-white/95 shadow-md" />
+        <div className="skeleton-shimmer h-12 flex-1 rounded-2xl border border-white/80 bg-white/95 shadow-md" />
         <div className="skeleton-shimmer ml-2 size-12 rounded-full border border-brand-100 bg-white/95 shadow" />
-        <div className="skeleton-shimmer ml-2 h-12 w-16 rounded-full border border-brand-200 bg-brand-100/95 shadow" />
+        <div className="skeleton-shimmer ml-2 h-12 w-16 rounded-2xl border border-brand-200 bg-brand-100/95 shadow" />
       </div>
 
       <div
@@ -350,9 +349,9 @@ export function HomeMapControlsSkeleton() {
           {REGION_SKELETON_WIDTHS.map((widthClassName, index) => (
             <div
               key={`region-skeleton-${index}`}
-              className={`skeleton-shimmer h-8 shrink-0 rounded-full border shadow-sm ${
+              className={`skeleton-shimmer h-9 shrink-0 rounded-full border shadow-sm ${
                 index === 0
-                  ? "w-14 border-brand-500 bg-brand-500/85"
+                  ? "w-14 border-brand-800 bg-brand-800"
                   : `${widthClassName} border-brand-100 bg-white/95`
               }`}
             />
@@ -370,7 +369,7 @@ export function HomeMapControlsSkeleton() {
               key={`filter-skeleton-${index}`}
               className={`skeleton-shimmer h-8 shrink-0 rounded-full border shadow-sm ${
                 index === 0
-                  ? "w-20 border-brand-500 bg-brand-500/85"
+                  ? "w-20 border-brand-700 bg-brand-100"
                   : `${widthClassName} border-brand-100 bg-white/95`
               }`}
             />

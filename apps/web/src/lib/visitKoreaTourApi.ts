@@ -1,10 +1,12 @@
 
+import { GANGWON_ONLY, resolveServiceRegion } from "@/data/serviceAreas";
 import type { AppLanguage } from "@/stores/appLanguageStore";
 import {
   applyTourCategoryEnglishOverrides,
 } from "@/lib/tourCategoryEnglishOverrides";
 import {
   GANGWON_AREA_CODE,
+  GANGWON_REGIONS,
   GANGWON_REGION_LABELS,
   GANGWON_SIGUNGU_CODE_BY_LABEL,
 } from "@/data/gangwonRegions";
@@ -132,7 +134,15 @@ export type GangwonAttraction = {
   tourApiSigunguCode: string;
 };
 
+/** 동반 조건과 편의시설을 분리해 시설 유무가 입장 허용으로 해석되지 않게 한다. */
+export type TourVisitNote = {
+  kind: "pets" | "petRules" | "stroller" | "kidsFacility" | "family" | "companions";
+  value: string;
+};
+
 export type TourPlaceDetail = {
+  introUnavailable: boolean;
+  visitNotes: TourVisitNote[];
   overview: string;
   images: string[];
   operatingHours: string;
@@ -166,6 +176,8 @@ export type RelatedTouristPlace = {
 };
 
 export type NearbyTouristPlace = {
+  areaCode?: string;
+  signguCode?: string;
   id: string;
   title: string;
   address: string;
@@ -493,6 +505,7 @@ function inferGangwonSigunguCode(address?: string) {
 }
 
 function isGangwonTourApiItem(item: TourApiItem) {
+  if (item.lDongRegnCd) return item.lDongRegnCd === "51";
   return (
     item.areacode === GANGWON_AREA_CODE ||
     Boolean(inferGangwonSigunguCode(item.addr1))
@@ -949,7 +962,15 @@ export async function fetchTourAttractions(
     areaCode: options.areaCode || GANGWON_AREA_CODE,
   };
 
-  if (options.sigunguCode) {
+  // 강원은 기존 관광 코드만으로 조회하면 법정동 코드로 등록된 장소가 빠진다.
+  const district = queryBase.areaCode === GANGWON_AREA_CODE
+    ? GANGWON_REGIONS.find(region => region.sigunguCode === options.sigunguCode)
+    : undefined;
+  if (district) {
+    delete queryBase.areaCode;
+    queryBase.lDongRegnCd = district.adminCode.slice(0, 2);
+    queryBase.lDongSignguCd = district.adminCode.slice(2);
+  } else if (options.sigunguCode) {
     queryBase.sigunguCode = options.sigunguCode;
   }
 
@@ -1010,7 +1031,8 @@ export async function fetchTourAttractions(
       return [firstPage, ...remainingPages]
         .flatMap((page) => page.items)
         .map((item, index): GangwonAttraction | null => {
-          return parseGangwonAttraction(item, contentTypeId, index);
+          const place = parseGangwonAttraction(item, contentTypeId, index);
+          return place && district ? { ...place, tourApiSigunguCode: district.sigunguCode } : place;
         })
         .filter((item): item is GangwonAttraction => item !== null);
     })
@@ -1225,6 +1247,91 @@ export async function fetchLclsSystemNameMap(
   return requestPromise;
 }
 
+/** 일정 검토는 이미지와 개요를 받지 않고 영업 정보가 담긴 소개만 조회한다. */
+export async function fetchRouteHours(contentId: string, contentTypeId: string, signal: AbortSignal) {
+  const serviceKey = import.meta.env.VITE_VISITKOREA_SERVICE_KEY;
+  if (!serviceKey || !/^\d+$/.test(contentId)) return null;
+  const query = new URLSearchParams({
+    serviceKey: normalizeServiceKey(serviceKey), MobileOS: "ETC", MobileApp: "RouteOne",
+    _type: "json", contentId, contentTypeId: localizeTourContentTypeId(contentTypeId, "ko"),
+  });
+  const response = await fetch(`${getTourApiUrl("ko", "detailIntro2")}?${query}`, { signal });
+  if (!response.ok) throw new Error("Tour hours unavailable");
+  const data = (await response.json()) as TourApiResponse;
+  const intro = toArray(data.response?.body?.items?.item)[0];
+  return getTourIntroFields(intro as Record<string, unknown> | undefined, contentTypeId);
+}
+
+function visitNote(kind: TourVisitNote["kind"], value: string): TourVisitNote[] {
+  if (!value || /^(?:[-–—.]+|미상|미제공|정보\s*(?:없음|미제공|미등록)|해당\s*없음|미등록|미확인|null|n\/a|\d+)$/i.test(value)) return [];
+  return [{ kind, value }];
+}
+
+function readIntroVisitNotes(item: Record<string, unknown> | undefined) {
+  return [
+    ...visitNote("pets", readIntroText(item, [
+      "chkpet", "chkpetculture", "chkpetleports", "chkpetshopping", "chkpetfood",
+    ])),
+    ...visitNote("stroller", readIntroText(item, [
+      "chkbabycarriage", "chkbabycarriageculture", "chkbabycarriageleports", "chkbabycarriageshopping",
+    ])),
+    ...visitNote("kidsFacility", readIntroText(item, ["kidsfacility"])),
+  ];
+}
+
+// 반복 정보는 항목명과 본문을 함께 보존한다. 일반 시설 설명에서 입장 정책을 추출하지 않는다.
+function readExtraVisitNotes(item: Record<string, unknown>): TourVisitNote[] {
+  const name = readIntroText(item, ["infoname"]);
+  const value = readIntroText(item, ["infotext"]);
+  const subject = [name, value].map(part => part.replace(/\s/g, "")).join(" ");
+  const pets = /반려(?:동물|견|묘)|애완(?:동물|견)|강아지|펫동반/.test(subject);
+  const family = /영유아|유아|아기(?!자기)|영아|(?:아동|어린이)(?:동반|입장|출입)|유모차|수유실|기저귀|노키즈|키즈존/.test(subject);
+  if (!pets && !family) return [];
+  const kind = pets && family ? "companions" : pets ? "pets" : "family";
+  return visitNote(kind, value).map(note => ({
+    ...note, value: name ? `${name} · ${value}` : value,
+  }));
+}
+
+/** 장소별 부가 정보를 조회한다. 조회 실패는 별도 쿼리에서 처리해 기본 상세와 다른 출처를 유지한다. */
+export async function fetchTourVisitNotes(
+  serviceKey: string,
+  contentId: string,
+  contentTypeId: string,
+  operation: "detailPetTour2" | "detailInfo2",
+  signal?: AbortSignal
+): Promise<TourVisitNote[]> {
+  if (!serviceKey || !contentId) return [];
+  const query = new URLSearchParams({
+    serviceKey: normalizeServiceKey(serviceKey),
+    MobileOS: "ETC",
+    MobileApp: "RouteOne",
+    _type: "json",
+    contentId,
+    numOfRows: "100",
+    pageNo: "1",
+  });
+  if (operation === "detailInfo2") {
+    query.set("contentTypeId", localizeTourContentTypeId(contentTypeId, "ko"));
+  }
+  const { items } = await requestTourApiListPage<Record<string, unknown>>(
+    getTourApiUrl("ko", operation), query, "Tour visit notes", signal
+  ).catch(() => {
+    // 외부 응답 본문이나 요청 주소를 쿼리 오류에 남기지 않는다.
+    throw new Error("Tour visit notes unavailable.");
+  });
+  return items.flatMap(item => {
+    if (item.contentid != null && String(item.contentid) !== contentId) return [];
+    if (operation === "detailInfo2") return readExtraVisitNotes(item);
+    return [
+      ...visitNote("pets", readIntroText(item, ["acmpyTypeCd"])),
+      ...visitNote("pets", readIntroText(item, ["acmpyPsblCpam"])),
+      ...visitNote("petRules", readIntroText(item, ["acmpyNeedMtr"])),
+      ...visitNote("petRules", readIntroText(item, ["etcAcmpyInfo"])),
+    ];
+  });
+}
+
 export async function fetchTourPlaceDetail(
   serviceKey: string,
   contentId: string,
@@ -1278,7 +1385,7 @@ export async function fetchTourPlaceDetail(
     ),
     fetch(
       `${getTourApiUrl(language, "detailIntro2")}?${introQuery.toString()}`
-    ),
+    ).catch(() => null),
   ]);
 
   if (!commonResponse.ok) {
@@ -1311,19 +1418,23 @@ export async function fetchTourPlaceDetail(
     }
   }
 
+  let visitNotes: TourVisitNote[] = [];
   let introFields = {
     operatingHours: "",
     restDate: "",
     infoCenter: "",
   };
-  if (introResponse.ok) {
-    const introData = (await introResponse.json()) as TourApiResponse;
-    const introCode = introData.response?.header?.resultCode;
-    if (!introCode || introCode === "0000") {
+  let introUnavailable = true;
+  if (introResponse?.ok) {
+    const introData = (await introResponse.json().catch(() => null)) as TourApiResponse | null;
+    const introCode = introData?.response?.header?.resultCode;
+    if (introData?.response && (!introCode || introCode === "0000")) {
+      introUnavailable = false;
       const introItem = toArray(introData.response?.body?.items?.item)[0] as
         | Record<string, unknown>
         | undefined;
       introFields = getTourIntroFields(introItem, contentTypeId);
+      visitNotes = readIntroVisitNotes(introItem);
     }
   }
 
@@ -1336,6 +1447,8 @@ export async function fetchTourPlaceDetail(
   return {
     overview: stripHtml(commonItem?.overview),
     images,
+    visitNotes,
+    introUnavailable,
     ...introFields,
   } satisfies TourPlaceDetail;
 }
@@ -1460,6 +1573,7 @@ export async function fetchNearbyTouristPlaces(
 
     const items = toArray(data.response?.body?.items?.item);
     items.forEach((item, index) => {
+      if (GANGWON_ONLY && !isGangwonTourApiItem(item)) return;
       const lat = Number(item.mapy);
       const lng = Number(item.mapx);
 
@@ -1472,7 +1586,14 @@ export async function fetchNearbyTouristPlaces(
         "distance",
       ]);
 
+      // 시군 경계를 넘은 후보도 기준 방문지와 별개로 실제 지역을 보존한다.
+      const district = resolveServiceRegion(
+        `${item.areacode || (isGangwonTourApiItem(item) ? GANGWON_AREA_CODE : "")}:${item.sigungucode || inferGangwonSigunguCode(item.addr1)}`,
+        `${item.lDongRegnCd ?? ""}${item.lDongSignguCd ?? ""}`
+      );
       const parsed: NearbyTouristPlace = {
+        areaCode: district?.area.tatsAreaCode ?? "",
+        signguCode: district?.region.adminCode ?? "",
         id: item.contentid ?? `${item.title ?? "spot"}-${contentTypeId}-${index}`,
         title: item.title ?? "이름 없음",
         address: item.addr1 ?? "주소 정보 없음",

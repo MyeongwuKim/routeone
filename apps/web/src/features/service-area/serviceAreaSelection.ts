@@ -1,5 +1,5 @@
 import { notificationApi } from "@/api/notificationApi";
-import { getServiceArea, type ServiceAreaId } from "@/data/serviceAreas";
+import { getServiceArea, isServiceAreaId, type ServiceAreaId } from "@/data/serviceAreas";
 import { getAuthToken } from "@/lib/authToken";
 import { useHomeExploreStore } from "@/stores/homeExploreStore";
 import { useMapSheetStore } from "@/stores/mapSheetStore";
@@ -8,6 +8,7 @@ import { useServiceAreaStore } from "@/stores/serviceAreaStore";
 type RegionSelection = { areaId: ServiceAreaId; regionCode?: string };
 
 function getSelection({ areaId, regionCode }: RegionSelection) {
+  if (!isServiceAreaId(areaId)) throw new Error("지원하지 않는 지역입니다.");
   const area = getServiceArea(areaId);
   const region = regionCode === undefined ? area.defaultRegion
     : area.regions.find(candidate => candidate.sigunguCode === regionCode);
@@ -17,6 +18,7 @@ function getSelection({ areaId, regionCode }: RegionSelection) {
 
 /** 지도·홈 필터·공유 루트의 탐색 지역만 바꾼다. 기본 지역과 축제 알림 설정은 저장하지 않는다. */
 export function selectExploreRegion(areaId: ServiceAreaId, regionCode?: string) {
+  if (!isServiceAreaId(areaId)) return;
   const { area, region } = getSelection({ areaId, regionCode });
   useHomeExploreStore.getState().exploreRegion(area.id, region.sigunguCode);
   useMapSheetStore.getState().resetSheet();

@@ -9,14 +9,16 @@
  */
 import { useEffect, useRef, useState } from "react";
 import {
-  IoBagAdd,
-  IoBagAddOutline,
-  IoArrowBack,
-  IoClose,
-  IoFootstepsOutline,
-  IoInformationCircleOutline,
-  IoSearch,
-} from "react-icons/io5";
+  LuCheck,
+  LuMapPin,
+  LuNavigation,
+  LuShoppingBag,
+  LuArrowLeft,
+  LuX,
+  LuFootprints,
+  LuInfo,
+  LuSearch,
+} from "react-icons/lu";
 import { usePlaceSheetLayout } from "../hooks/usePlaceSheetLayout";
 import { usePlaceDirectionOrigin } from "../hooks/usePlaceDirectionOrigin";
 import { usePlaceSheetData } from "../hooks/usePlaceSheetData";
@@ -30,7 +32,7 @@ import {
 } from "../placeSheetModel";
 import PlaceImageViewer from "./PlaceImageViewer";
 import PlaceDirectionsSection from "./PlaceDirectionsSection";
-import PlaceSheetMediaSection from "./PlaceSheetMediaSection";
+import PlaceSheetMediaSection, { VisitorPhotos } from "./PlaceSheetMediaSection";
 import PlaceSheetOverviewPanel from "./PlaceSheetOverviewPanel";
 import { CompactHoursBadge, SkeletonBar } from "./PlaceSheetPrimitives";
 import { localizePlaceCategoryLabel, useUiText } from "@/lib/uiText";
@@ -40,6 +42,8 @@ import type { NearbyTouristPlace } from "@/lib/visitKoreaTourApi";
 import { useMapSheetStore, type MapSheetMode } from "@/stores/mapSheetStore";
 import { getWalkingRouteText } from "@/features/walking/walkingRouteText";
 import { WALKING_DIRECTIONS_ENABLED } from "@/features/walking/walkingCoverage";
+import { getHomePlaceListText } from "@/features/home/homePlaceListText";
+import { isSamePlaceDuplicate } from "@/lib/placeDuplicate";
 import { useAppLanguageStore } from "@/stores/appLanguageStore";
 import { usePlaceCartStore } from "@/stores/placeCartStore";
 import { useUiThemeStore } from "@/stores/uiThemeStore";
@@ -67,7 +71,8 @@ function PlaceBottomSheet() {
     updateSelectedPlace,
     resetSheet,
   } = useMapSheetStore();
-  const { savedPlaceIds, toggleSavedPlace } = usePlaceCartStore();
+  const cartText = getHomePlaceListText(appLanguage);
+  const { savedPlaces, toggleSavedPlace } = usePlaceCartStore();
   const showToast = useUiToastStore((state) => state.showToast);
   const [isTopRankInfoOpen, setIsTopRankInfoOpen] = useState(false);
   // 상세 길찾기의 선택 기준만 보관한다. 여행 일정 생성·저장의 자동차 기준은 변경하지 않는다.
@@ -81,6 +86,7 @@ function PlaceBottomSheet() {
   const cartAddAnimationTimeoutRef = useRef<number | null>(null);
   const [imageViewerTarget, setImageViewerTarget] =
     useState<PlaceImageViewerTarget | null>(null);
+  const directionsRef = useRef<HTMLDivElement>(null);
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
   const festivalPeriod = selectedPlace
     ? formatFestivalPeriod(
@@ -107,7 +113,7 @@ function PlaceBottomSheet() {
   const isFullPopupMode = sheetMode === "full-popup";
   const isDirectionsPopupMode = sheetMode === "directions-popup";
   const isCurrentPlaceSaved = selectedPlace
-    ? savedPlaceIds.includes(selectedPlace.id)
+    ? savedPlaces.some(({ place }) => isSamePlaceDuplicate(place, selectedPlace))
     : false;
   const isCartAddAnimating =
     selectedPlace?.id === cartAddAnimationPlaceId;
@@ -265,7 +271,7 @@ function PlaceBottomSheet() {
     requestAnimationFrame(() => {
       contentScrollRef.current?.scrollTo({
         top: 0,
-        behavior: "smooth",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
       });
     });
   };
@@ -291,6 +297,40 @@ function PlaceBottomSheet() {
     return null;
   }
 
+  const handleToggleCart = () => {
+    const willAddToCart = !isCurrentPlaceSaved;
+    toggleSavedPlace(
+      selectedPlace,
+      activeImageList[0] ?? "",
+      appLanguage
+    );
+    if (willAddToCart) {
+      if (cartAddAnimationTimeoutRef.current !== null) {
+        window.clearTimeout(
+          cartAddAnimationTimeoutRef.current
+        );
+      }
+      setCartAddAnimationPlaceId(selectedPlace.id);
+      cartAddAnimationTimeoutRef.current = window.setTimeout(
+        () => {
+          setCartAddAnimationPlaceId(null);
+          cartAddAnimationTimeoutRef.current = null;
+        },
+        420
+      );
+      showToast(text.placeSheet.addToCartToast);
+    } else {
+      if (cartAddAnimationTimeoutRef.current !== null) {
+        window.clearTimeout(
+          cartAddAnimationTimeoutRef.current
+        );
+        cartAddAnimationTimeoutRef.current = null;
+      }
+      setCartAddAnimationPlaceId(null);
+    }
+  };
+  const actionClass = "inline-flex min-h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-2xl bg-brand-800 px-3 py-3 text-[15px] font-bold text-white disabled:opacity-60 motion-safe:transition-colors dark:bg-brand-700";
+
   if (isDirectionsPopupMode) {
     return (
       <>
@@ -309,9 +349,9 @@ function PlaceBottomSheet() {
           <div className="flex shrink-0 items-start justify-between gap-3 border-b border-brand-100 bg-white px-5 pb-4 pt-5 dark:border-brand-400/20 dark:bg-[#0b211f]">
             <div className="min-w-0">
               <button type="button" onClick={() => setSheetMode(previousInfoModeRef.current)} className="inline-flex min-h-11 items-center gap-1.5 text-xs font-bold text-brand-700 dark:text-brand-200">
-                <IoArrowBack aria-hidden="true" />{walkingText.backToDetails}
+                <LuArrowLeft aria-hidden="true" />{walkingText.backToDetails}
               </button>
-              <p className="mt-1 truncate text-lg font-black text-slate-900 dark:text-white">
+              <p className="mt-1 truncate text-lg font-bold text-slate-900 dark:text-white">
                 {selectedPlace.title}
               </p>
               {selectedPlace.address ? (
@@ -324,9 +364,9 @@ function PlaceBottomSheet() {
               type="button"
               aria-label={text.placeSheet.sheetCloseAria}
               onClick={resetSheet}
-              className="flex size-10 shrink-0 items-center justify-center rounded-full border border-brand-200 bg-brand-50 text-xl text-brand-700 transition active:scale-95 dark:border-brand-400/30 dark:bg-brand-400/10 dark:text-brand-100"
+              className="flex size-10 shrink-0 items-center justify-center rounded-full border border-brand-200 bg-brand-50 text-xl text-brand-700 motion-safe:transition motion-safe:active:scale-95 dark:border-brand-400/30 dark:bg-brand-400/10 dark:text-brand-100"
             >
-              <IoClose />
+              <LuX />
             </button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
@@ -376,24 +416,22 @@ function PlaceBottomSheet() {
       <section
         className={
           isFullPopupMode
-            ? `fixed inset-0 ${UI_LAYER_CLASS.placeDetail} w-full bg-white`
-            : `fixed bottom-0 ${UI_LAYER_CLASS.bottomSheet} w-full bg-white ${
+            ? `fixed inset-0 ${UI_LAYER_CLASS.placeDetail} w-full bg-paper dark:bg-[#071718]`
+            : `fixed bottom-0 ${UI_LAYER_CLASS.bottomSheet} w-full bg-paper dark:bg-[#071718] ${
                 isSheetExpanded
                   ? "inset-x-0 rounded-none border-0 shadow-none"
                   : "inset-x-0 mx-auto max-w-md rounded-t-3xl border border-brand-200 shadow-[0_-10px_32px_rgba(15,23,42,0.25)]"
               } ${
                 isDraggingSheet
                   ? "transition-none"
-                  : "transition-[top] duration-300"
+                  : "motion-safe:transition-[top] motion-safe:duration-300"
               }`
         }
         style={isFullPopupMode ? undefined : { top: `${sheetTop}px` }}
       >
-        <div className="flex h-full flex-col">
+        <div className="mx-auto flex h-full w-full max-w-2xl flex-col">
           <div
-            role="button"
-            tabIndex={0}
-            className={`${isFullPopupMode ? "" : "touch-none"} ${
+            className={`shrink-0 ${isFullPopupMode ? "" : "touch-none"} ${
               isSheetExpanded || isFullPopupMode
                 ? "rounded-none"
                 : "rounded-t-3xl"
@@ -411,15 +449,28 @@ function PlaceBottomSheet() {
                   : "h-full justify-center"
               }`}
             >
+              {shouldShowOverviewPanel && shouldShowExpandedSection && (
+                <button type="button" onPointerDown={event => event.stopPropagation()}
+                  onClick={() => {
+                    directionsRef.current?.focus({ preventScroll: true });
+                    directionsRef.current?.scrollIntoView({
+                      block: "start",
+                      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+                    });
+                  }}
+                  className="mr-auto inline-flex min-h-11 items-center gap-1.5 px-1 text-sm font-bold text-brand-700 dark:text-brand-200">
+                  <LuNavigation aria-hidden />{text.placeSheet.directions}
+                </button>
+              )}
               {isSheetExpanded || isFullPopupMode ? (
                 <button
                   type="button"
                   aria-label={text.placeSheet.sheetCloseAria}
                   onPointerDown={(event) => event.stopPropagation()}
                   onClick={resetSheet}
-                  className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-brand-200 bg-brand-50 text-xl text-brand-700 shadow-sm transition hover:bg-brand-100 dark:border-brand-400/30 dark:bg-[#0f3431] dark:text-brand-200 dark:shadow-[0_10px_24px_rgba(0,0,0,0.22)] dark:hover:bg-[#13423e]"
+                  className="grid size-12 place-items-center rounded-full text-xl text-brand-800 hover:bg-brand-100 dark:text-brand-100 dark:hover:bg-[#13423e]"
                 >
-                  <IoClose />
+                  <LuX />
                 </button>
               ) : (
                 <div className="flex cursor-grab justify-center active:cursor-grabbing">
@@ -438,117 +489,81 @@ function PlaceBottomSheet() {
             }`}
           >
             <div
-              className="px-5 pt-4"
+              className={`px-5 pt-1 ${shouldShowOverviewPanel
+                ? "[--cover-height:12rem] sm:[--cover-height:16rem]"
+                : "[--cover-height:8rem]"
+              }`}
               style={{ minHeight: `${SHEET_HEADLINE_MIN_HEIGHT_PX}px` }}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="font-trip text-[30px] leading-[1.15] text-slate-900">
+                  <h2 className="break-words text-2xl font-bold leading-tight tracking-tight text-brand-900 dark:text-brand-100">
                     {selectedPlace.title}
-                  </p>
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <p className="text-sm font-semibold text-brand-700">
-                      {selectedPlace.icon} {selectedPlaceContentTypeLabel}
+                  </h2>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <p className="text-[13px] font-semibold text-brand-700 dark:text-brand-200">
+                      {selectedPlaceContentTypeLabel}
                     </p>
-                    {isSelectedPlaceDetailReady ? (
+                    {!shouldShowOverviewPanel && (isSelectedPlaceDetailReady ? (
                       <CompactHoursBadge value={detailHoursBadgeValue} />
                     ) : (
                       <SkeletonBar className="h-7 w-28" />
-                    )}
+                    ))}
                   </div>
                   {shouldShowCategoryName ? (
-                    <p className="mt-1 text-sm text-slate-600">
+                    <p className="mt-1 text-[13px] text-slate-600 dark:text-slate-300">
                       {selectedPlaceCategoryName}
                     </p>
                   ) : null}
                   {festivalPeriod ? (
-                    <p className="mt-2 inline-flex rounded-full bg-brand-50 px-2.5 py-1 text-xs font-black text-brand-700 dark:bg-brand-400/15 dark:text-brand-100">
+                    <p className="mt-2 inline-flex rounded-full bg-brand-50 px-2.5 py-1 text-xs font-bold text-brand-700 dark:bg-brand-400/15 dark:text-brand-100">
                       {festivalPeriod}
                     </p>
                   ) : null}
                 </div>
-                <div className="mt-1 flex shrink-0 items-center gap-2">
+                <div className="shrink-0 empty:hidden">
                   {topRankBadge ? (
                     <button
                       type="button"
                       onClick={() => setIsTopRankInfoOpen(true)}
-                      className={`inline-flex h-10 items-center gap-1 rounded-full border px-3 text-xs font-bold ${topRankBadge.className}`}
+                      className={`inline-flex min-h-11 items-center gap-1 rounded-full border px-3 text-xs font-bold ${topRankBadge.className}`}
                     >
                       {topRankButtonLabel}
-                      <IoInformationCircleOutline className="text-sm" />
+                      <LuInfo className="text-sm" />
                     </button>
                   ) : null}
-                  <button
-                    type="button"
-                    aria-label={text.placeSheet.addToRouteAria}
-                    aria-pressed={isCurrentPlaceSaved}
-                    onClick={() => {
-                      if (selectedPlace) {
-                        const willAddToCart = !isCurrentPlaceSaved;
-                        toggleSavedPlace(
-                          selectedPlace,
-                          activeImageList[0] ?? "",
-                          appLanguage
-                        );
-                        if (willAddToCart) {
-                          if (cartAddAnimationTimeoutRef.current !== null) {
-                            window.clearTimeout(
-                              cartAddAnimationTimeoutRef.current
-                            );
-                          }
-                          setCartAddAnimationPlaceId(selectedPlace.id);
-                          cartAddAnimationTimeoutRef.current = window.setTimeout(
-                            () => {
-                              setCartAddAnimationPlaceId(null);
-                              cartAddAnimationTimeoutRef.current = null;
-                            },
-                            420
-                          );
-                          showToast(text.placeSheet.addToCartToast);
-                        } else {
-                          if (cartAddAnimationTimeoutRef.current !== null) {
-                            window.clearTimeout(
-                              cartAddAnimationTimeoutRef.current
-                            );
-                            cartAddAnimationTimeoutRef.current = null;
-                          }
-                          setCartAddAnimationPlaceId(null);
-                        }
-                      }
-                    }}
-                    className={`rounded-full border border-brand-200 bg-brand-50 p-2 text-brand-700 transition active:scale-90 ${
-                      isCartAddAnimating ? "place-cart-add-button" : ""
-                    }`}
-                  >
-                    <span className="place-cart-add-icon block">
-                      {isCurrentPlaceSaved ? <IoBagAdd /> : <IoBagAddOutline />}
-                    </span>
-                  </button>
                 </div>
               </div>
-
-              <p className={`${festivalPeriod ? "mt-3" : "mt-4"} text-sm leading-6 text-slate-600`}>
-                {selectedPlace.address}
-              </p>
-              <p className="mt-1 text-[11px] font-semibold text-slate-400 dark:text-slate-400">
-                {text.placeSheet.dataSourceAttribution}
-              </p>
-
+              {selectedPlace.address && (
+                <p className="mt-2 flex items-start gap-1.5 break-words text-sm leading-6 text-slate-600 dark:text-slate-300">
+                  <LuMapPin aria-hidden className="mt-1 shrink-0 text-base text-brand-700 dark:text-brand-200" />
+                  <span className="min-w-0">{selectedPlace.address}</span>
+                </p>
+              )}
               <PlaceSheetMediaSection
                 activeImageList={activeImageList}
-                isPlacePhotosLoading={isPlacePhotosLoading}
                 isSelectedPlaceDetailReady={isSelectedPlaceDetailReady}
                 onOpenGoogleImageSearch={handleOpenGoogleImageSearch}
                 onOpenImageViewer={openImageViewer}
                 placeStaySummaryLabel={placeStaySummaryLabel}
                 selectedPlace={selectedPlace}
                 text={text}
-                userPlacePhotos={userPlacePhotos}
-                userPlacePhotoViewerUrls={userPlacePhotoViewerUrls}
               />
             </div>
 
             <PlaceSheetOverviewPanel
+              visitorPhotos={
+                <VisitorPhotos
+                  key={selectedPlace.id}
+                  isPlacePhotosLoading={isPlacePhotosLoading}
+                  userPlacePhotos={userPlacePhotos}
+                  userPlacePhotoViewerUrls={userPlacePhotoViewerUrls}
+                  onOpenImageViewer={openImageViewer}
+                  selectedPlace={selectedPlace}
+                  text={text}
+                />
+              }
+              directionsRef={directionsRef}
               appLanguage={appLanguage}
               courseStopDescription={courseStopDescription}
               routeMode={routeMode}
@@ -566,24 +581,41 @@ function PlaceBottomSheet() {
               text={text}
             />
           </div>
-          {contextAction ? (
-            <div className="shrink-0 border-t border-brand-100 bg-white px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 dark:border-brand-400/20 dark:bg-[#071718]">
+          <div className="flex shrink-0 gap-2 border-t border-brand-100 bg-paper px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 dark:border-brand-400/20 dark:bg-[#071718]">
+            {!contextAction?.isInItinerary && (
               <button
                 type="button"
-                onClick={() => contextAction.onSelect(selectedPlace)}
-                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand-600 px-4 py-3 text-sm font-black text-white shadow-sm transition hover:bg-brand-700 active:scale-[0.99]"
+                aria-label={text.placeSheet.addToRouteAria}
+                aria-pressed={isCurrentPlaceSaved}
+                onClick={handleToggleCart}
+                className={`${contextAction
+                  ? "inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-brand-200 px-3 text-sm font-bold text-brand-800 dark:border-brand-400/40 dark:text-brand-100"
+                  : actionClass
+                } aria-pressed:bg-brand-100 aria-pressed:text-brand-900 dark:aria-pressed:bg-brand-900 dark:aria-pressed:text-brand-100 ${isCartAddAnimating ? "place-cart-add-button" : ""}`}
               >
-                <IoSearch className="text-lg" />
-                {contextAction.label}
+                <span className="place-cart-add-icon block text-lg" aria-hidden="true">
+                  {isCurrentPlaceSaved ? <LuCheck /> : <LuShoppingBag />}
+                </span>
+                {isCurrentPlaceSaved ? cartText.added : cartText.add}
               </button>
-            </div>
-          ) : WALKING_DIRECTIONS_ENABLED ? (
-            <div className="shrink-0 border-t border-brand-100 bg-white px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 dark:border-brand-400/20 dark:bg-[#071718]">
-              <button type="button" onClick={handleOpenWalkingDirections} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand-600 px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-brand-700 active:scale-[0.99]">
-                <IoFootstepsOutline aria-hidden="true" className="text-lg" />{walkingText.title}
+            )}
+            {contextAction ? (
+              <button
+                type="button"
+                disabled={contextAction.isInItinerary?.(selectedPlace)}
+                onClick={() => contextAction.onSelect(selectedPlace)}
+                className={actionClass}
+              >
+                {!contextAction.isInItinerary && <LuSearch aria-hidden className="shrink-0 text-lg" />}
+                {contextAction.isInItinerary?.(selectedPlace) ? cartText.added : contextAction.label}
               </button>
-            </div>
-          ) : null}
+            ) : WALKING_DIRECTIONS_ENABLED ? (
+              <button type="button" onClick={handleOpenWalkingDirections} className={actionClass}>
+                <LuFootprints aria-hidden className="shrink-0 text-lg" />
+                {walkingText.title}
+              </button>
+            ) : null}
+          </div>
         </div>
       </section>
 
@@ -597,10 +629,10 @@ function PlaceBottomSheet() {
             onClick={() => setIsTopRankInfoOpen(false)}
             className="absolute inset-0"
           />
-          <section className="relative w-full max-w-md rounded-3xl border border-brand-200 bg-white px-5 py-5 shadow-[0_20px_60px_rgba(15,23,42,0.25)]">
+          <section className="relative w-full max-w-md rounded-3xl bg-paper px-5 py-5 dark:bg-slate-950 shadow-[0_20px_60px_rgba(15,23,42,0.25)]">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="font-trip text-sm text-brand-700">
+                <p className="font-medium text-sm text-brand-700">
                   {text.placeSheet.topRankInfoTitle}
                 </p>
                 <p className="mt-1 text-xl font-semibold text-slate-900">
@@ -613,7 +645,7 @@ function PlaceBottomSheet() {
                 onClick={() => setIsTopRankInfoOpen(false)}
                 className="rounded-full border border-slate-200 bg-white p-2 text-slate-600"
               >
-                <IoClose />
+                <LuX />
               </button>
             </div>
             <p className="mt-4 text-sm leading-6 text-slate-600">

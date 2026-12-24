@@ -91,6 +91,17 @@ after(async () => {
   if (fixtureRoot) await rm(fixtureRoot, { recursive: true, force: true });
 });
 
+test("진입 HTML에 연결되지 않은 화면별 CSS가 있으면 네이티브 번들 생성을 중단한다", async () => {
+  const assets = path.join(fixtureRoot, "web/dist/assets");
+  await mkdir(assets, { recursive: true });
+  await writeFile(path.join(assets, "lazy-page.css"), ".course-stack-pages{display:grid}");
+  const script = path.join(fixtureRoot, "native/scripts/sync-web-build.mjs");
+  assert.throws(
+    () => execFileSync(process.execPath, [script, "--skip-build"], { stdio: "pipe" }),
+    /Unlinked native stylesheets: assets\/lazy-page\.css/
+  );
+});
+
 test("data: 모듈로 패키징한 도보 기능이 외부 요청 없이 실제 강릉 경로를 계산한다", async () => {
   const result = await fetchWalkingRoute({ start, goal });
   assert.equal(result.mode, "walking");

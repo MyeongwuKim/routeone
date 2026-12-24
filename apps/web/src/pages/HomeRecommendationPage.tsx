@@ -1,12 +1,16 @@
+import AppStatusIcon from "@/components/feedback/AppStatusIcon";
+import MasilSymbol from "@/components/feedback/MasilSymbol";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { MdArrowForward, MdArrowUpward, MdErrorOutline, MdLanguage, MdMap, MdRefresh } from "react-icons/md";
 import HomeRecommendationForm from "@/features/home/recommendations/HomeRecommendationForm";
+import HomeCourseStack from "@/features/home/recommendations/HomeCourseStack";
 import HomeRecommendedCourseCard from "@/features/home/recommendations/HomeRecommendedCourseCard";
-import HomeMapEntry from "@/features/home/recommendations/HomeMapEntry";
+import HomeCourseDetailsDialog from "@/features/home/recommendations/HomeCourseDetailsDialog";
+import { GANGWON_ONLY } from "@/data/serviceAreas";
 import RouteCheckoutResumeCard from "@/features/route-checkout/components/RouteCheckoutResumeCard";
 import { getHomeRecommendationText, type HomeRecommendationText } from "@/features/home/recommendations/homeRecommendationText";
-import { useHomeRecommendations } from "@/features/home/recommendations/useHomeRecommendations";
+import { useHomeCoursePreview, useHomeRecommendations } from "@/features/home/recommendations/useHomeRecommendations";
 import { HOME_RECOMMENDATIONS_ANCHOR, type HomeTourCourse } from "@/features/home/recommendations/homeRecommendations";
 import { useAuthSession } from "@/hooks/useAuthSession";
 import { useLoginRequest } from "@/hooks/useLoginRequest";
@@ -15,17 +19,23 @@ import type { AppLanguage } from "@/stores/appLanguageStore";
 import type { MapSheetCourseStopDescription } from "@/stores/mapSheetStore";
 import type { MapSheetPlace } from "@/types/place";
 
-const courseGridClassName = "grid gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2";
-const courseSpinnerClassName = "size-3.5 shrink-0 rounded-full border-2 border-brand-200 border-t-brand-600 motion-safe:animate-spin dark:border-brand-800 dark:border-t-brand-300";
-
+const courseGridClassName = "grid grid-cols-2 gap-x-4 gap-y-7 px-5 sm:grid-cols-3 sm:px-8";
 type CourseListProps = {
   courses: HomeTourCourse[];
+  clearTheme: () => void;
   language: AppLanguage;
   text: HomeRecommendationText;
   hasMore: boolean;
   isLoadingMore: boolean;
   loadMoreFailed: boolean;
   onLoadMore: () => void;
+  onBackToTop: () => void;
+};
+
+type CoursePageProps = {
+  course: HomeTourCourse;
+  language: AppLanguage;
+  text: HomeRecommendationText;
   onPlaceSelect: (place: MapSheetPlace, courseStopDescription: MapSheetCourseStopDescription) => void;
   onStartCourse: (places: MapSheetPlace[]) => void;
 };
@@ -34,22 +44,64 @@ type HomeRecommendationPageProps = {
   onReady: () => void;
 };
 
-/** 기존 카드를 유지한 채 다음 페이지를 붙이고, 이동하는 버튼 영역은 스크롤 기준에서 제외한다. */
-function HomeRecommendationCourseList({
-  courses, language, text, hasMore, isLoadingMore, loadMoreFailed, onLoadMore, onPlaceSelect, onStartCourse,
-}: CourseListProps) {
+/** 목록의 스크롤을 보존하면서 URL의 코스 ID에 맞춰 상세 페이지를 연다. */
+function CoursePage({ course, language, text, onPlaceSelect, onStartCourse }: CoursePageProps) {
+  const preview = useHomeCoursePreview(course, language, true);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const close = () => {
+    if (location.state?.fromMagazine) navigate(-1);
+    else {
+      const params = new URLSearchParams(location.search);
+      params.delete("course");
+      params.delete("coursePage");
+      navigate({ search: params.toString() }, { replace: true });
+    }
+  };
+  return <HomeCourseDetailsDialog courseId={course.id} language={language} text={text} preview={preview} onClose={close} onPlaceSelect={onPlaceSelect} onStartCourse={onStartCourse} />;
+}
+
+/** 표지 하나와 남은 코스 목록을 분리하고, 다음 페이지를 붙일 때 선택한 표지를 유지한다. */
+function HomeRecommendationCourseList(props: CourseListProps) {
+  const { courses, language, text, hasMore, isLoadingMore, loadMoreFailed, onLoadMore } = props;
+  const [params, setParams] = useSearchParams();
+  const [coverId, setCoverId] = useState<string>();
+  const coverRef = useRef<HTMLDivElement>(null);
+  const [showBackToTop, setShowBackToTop] = useState(false);
+
+  // 표지의 좌우 버튼을 가리지 않도록 카드 전체가 위로 벗어난 뒤에만 표시한다.
+  useEffect(() => {
+    const cover = coverRef.current;
+    if (!cover) return;
+    const observer = new IntersectionObserver(entries => {
+      const entry = entries.at(-1);
+      if (entry) setShowBackToTop(!entry.isIntersecting && entry.boundingClientRect.bottom <= (entry.rootBounds?.top ?? 0));
+    });
+    observer.observe(cover);
+    return () => observer.disconnect();
+  }, []);
+
+  const current = Math.max(0, courses.findIndex(course => course.id === coverId));
+  const change = (step: number) => setCoverId(courses[(current + step + courses.length) % courses.length].id);
+  const onOpen = (id: string) => {
+    const next = new URLSearchParams(params);
+    next.set("course", id);
+    next.set("coursePage", String(courses.find(course => course.id === id)?.sourcePage ?? 1));
+    setParams(next, { state: { fromMagazine: true } });
+  };
+  const common = { language, text, onOpen };
   return <>
+    <div ref={coverRef}>
+      {courses.length ? <HomeCourseStack {...common} courses={courses} current={current} change={change} />
+        : <div className="p-8 text-center"><p>{text.noTheme}</p><button type="button" className="min-h-11 underline" onClick={props.clearTheme}>{text.clearTheme}</button></div>}
+    </div>
+    {courses.length > 1 && <div className="flex items-baseline justify-between gap-3 px-5 pb-4 pt-7 sm:px-8">
+      <h2 className="text-xl font-bold">{text.moreIdeas}</h2>
+      <span className="text-xs">{text.courseCount(courses.length, hasMore)}</span>
+    </div>}
     <div id="home-recommended-courses" className={courseGridClassName}>
-      {courses.map((course, index) => (
-        <HomeRecommendedCourseCard
-          key={course.id}
-          course={course}
-          index={index}
-          language={language}
-          text={text}
-          onPlaceSelect={onPlaceSelect}
-          onStartCourse={onStartCourse}
-        />
+      {courses.filter((_, index) => index !== current).map((course, index) => (
+        <HomeRecommendedCourseCard key={course.id} {...common} course={course} index={index} />
       ))}
     </div>
     {hasMore ? <div className="mt-4 space-y-2 [overflow-anchor:none]">
@@ -60,31 +112,37 @@ function HomeRecommendationCourseList({
         onClick={onLoadMore}
         className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-brand-200 bg-white px-4 text-sm font-bold text-brand-800 enabled:hover:bg-brand-50 disabled:cursor-wait dark:border-brand-400/25 dark:bg-brand-900/40 dark:text-brand-100 dark:enabled:hover:bg-brand-900/60"
       >
-        {isLoadingMore ? <span aria-hidden="true" className={courseSpinnerClassName} /> : null}
+        {isLoadingMore ? <AppStatusIcon compact /> : null}
         {isLoadingMore ? text.moreLoading : loadMoreFailed ? text.moreRetry : text.moreCourses}
       </button>
       {loadMoreFailed && !isLoadingMore ? <p role="status" className="text-center text-sm text-slate-500 dark:text-slate-400">{text.moreError}</p> : null}
     </div> : null}
+    {showBackToTop ? (
+      <button
+        type="button"
+        aria-label={text.backToTop}
+        title={text.backToTop}
+        onClick={props.onBackToTop}
+        className="fixed right-4 bottom-[calc(var(--bottom-tab-offset)+1rem)] z-30 inline-flex size-12 items-center justify-center rounded-full border border-brand-200 bg-white text-xl text-brand-800 shadow-md transition hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 sm:right-6 dark:border-brand-400/30 dark:bg-[#0f3431] dark:text-brand-100 dark:hover:bg-brand-900"
+      >
+        <MdArrowUpward aria-hidden="true" />
+      </button>
+    ) : null}
   </>;
 }
 
 /** 홈의 로그인 진입점과 누구나 볼 수 있는 지역별 공식 여행 코스를 표시한다. */
 function HomeRecommendationContent({ onReady }: HomeRecommendationPageProps) {
-  const { selection, area, selectedRegions, language, resultScope, query, courses, mapHref, actions } = useHomeRecommendations();
+  const { selection, area, language, resultScope, query, courses, selectedCourse, mapHref, actions } = useHomeRecommendations();
   const text = getHomeRecommendationText(language);
   const ui = useUiText();
   const { isAuthenticated } = useAuthSession();
   const requestLogin = useLoginRequest();
-  const areaLabel = ui.labels.regions[area.label] ?? area.label;
-  const regionNames = selectedRegions.map(({ label }) => ui.labels.regions[label] ?? label);
-  const regionLabel = regionNames.length > 2
-    ? `${areaLabel} · ${text.selectedDistrictCount(regionNames.length)}`
-    : regionNames.join(", ") || areaLabel;
+  const [theme, setTheme] = useState(0);
+  const filtered = theme ? courses.filter(course => course.scenery?.includes(theme)) : courses;
   const isLoading = query.isPending || (query.isFetching && !query.data);
   const isError = query.isError && !query.data;
-  const [showBackToTop, setShowBackToTop] = useState(false);
   const homeRef = useRef<HTMLElement>(null);
-  const formRef = useRef<HTMLDivElement>(null);
   const recommendationsRef = useRef<HTMLElement>(null);
   const { hash, search } = useLocation();
 
@@ -99,20 +157,6 @@ function HomeRecommendationContent({ onReady }: HomeRecommendationPageProps) {
     recommendations?.scrollIntoView({ block: "start" });
   }, [hash]);
 
-  // 처음부터 선택 영역이 화면 아래에 있는 경우는 제외하고, 위로 벗어났을 때만 버튼을 표시한다.
-  useEffect(() => {
-    const form = formRef.current;
-    if (!form) return;
-
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry) {
-        setShowBackToTop(!entry.isIntersecting && entry.boundingClientRect.bottom <= (entry.rootBounds?.top ?? 0));
-      }
-    });
-    observer.observe(form);
-    return () => observer.disconnect();
-  }, []);
-
   const handleBackToTop = () => {
     const home = homeRef.current;
     if (!home) return;
@@ -123,10 +167,16 @@ function HomeRecommendationContent({ onReady }: HomeRecommendationPageProps) {
   };
 
   return (
-    <section ref={homeRef} tabIndex={-1} aria-label={ui.nav.home} className="min-h-full bg-[#f7faf9] text-slate-900 focus:outline-none dark:bg-[#071718] dark:text-slate-100">
-      <div className="mx-auto max-w-5xl px-5 pb-8 pt-[calc(env(safe-area-inset-top)+1rem)] sm:px-8 sm:pt-[calc(env(safe-area-inset-top)+1.5rem)]">
-        <header className="flex min-h-11 items-center justify-between gap-3">
-          <span className="flex items-center gap-2 text-brand-800 dark:text-brand-200"><img src={`${import.meta.env.BASE_URL}masil-icon.png`} alt="" className="size-6 rounded-md" /><span className="font-trip text-2xl">{text.brand}</span></span>
+    <section ref={homeRef} tabIndex={-1} aria-label={ui.nav.home} className="min-h-full bg-brand-50 text-brand-800 focus:outline-none dark:bg-[#071718] dark:text-slate-100">
+      {selectedCourse && <CoursePage key={selectedCourse.id} course={selectedCourse} language={language} text={text}
+        onPlaceSelect={actions.openPlace} onStartCourse={actions.startCourse} />}
+      <div className="mx-auto max-w-4xl pb-8 pt-[calc(env(safe-area-inset-top)+0.5rem)]">
+        <header className="flex min-h-11 items-center justify-between gap-3 px-5 sm:px-8">
+          <h1 className="flex items-center gap-2 text-[26px] font-bold">
+            <svg width="38" height="34" viewBox="8 13 95 82" aria-hidden="true">
+              <MasilSymbol />
+            </svg>{text.brand}
+          </h1>
           <div className="flex shrink-0 items-center gap-1">
             {!isAuthenticated ? (
               <button
@@ -140,20 +190,29 @@ function HomeRecommendationContent({ onReady }: HomeRecommendationPageProps) {
             <Link
               to={{ pathname: "/home/language", search }}
               aria-label={ui.routeShell.languageTitle}
-              className="inline-flex size-11 items-center justify-center rounded-full border border-brand-200 bg-white text-xl text-brand-800 transition hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:border-brand-400/25 dark:bg-brand-900/40 dark:text-brand-200 dark:hover:bg-brand-900/60"
+              className="inline-flex size-11 items-center justify-center rounded-full text-xl text-brand-800 transition hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:border-brand-400/25 dark:bg-brand-900/40 dark:text-brand-200 dark:hover:bg-brand-900/60"
             >
               <MdLanguage aria-hidden="true" />
             </Link>
           </div>
         </header>
-        <div className="mb-6 mt-7 sm:mb-8 sm:mt-10">
-          <h1 className="text-[29px] font-bold leading-tight tracking-tight sm:text-4xl">{text.title}</h1>
-          <p className="mt-3 text-sm leading-6 text-slate-500 dark:text-slate-400">{text.description}</p>
-        </div>
-        <RouteCheckoutResumeCard />
-        <HomeMapEntry href={mapHref} onOpen={actions.prepareMap} text={text} />
-        <div className="grid items-start gap-7 lg:grid-cols-[340px_minmax(0,1fr)] lg:gap-9">
-          <div ref={formRef}><HomeRecommendationForm selection={selection} area={area} text={text} onAreaChange={actions.selectArea} onRegionsChange={actions.selectRegions} /></div>
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-x-2 px-4 pb-1 pt-2 sm:px-7">
+            <HomeRecommendationForm selection={selection} area={area} text={text}
+              onAreaChange={id => { if (id !== area.id) setTheme(0); actions.selectArea(id); }}
+              onRegionsChange={codes => {
+                if (codes.length !== selection.regionCodes.length || codes.some(code => !selection.regionCodes.includes(code))) {
+                  setTheme(0);
+                  actions.selectRegions(codes);
+                }
+              }} />
+            <div className="flex gap-3">
+              {text.filters.map((label, i) => <button type="button" key={label} aria-pressed={theme === i}
+                className="min-h-11 border-b-2 border-transparent text-sm aria-pressed:border-current aria-pressed:font-bold"
+                onClick={() => setTheme(i)}>{label}</button>)}
+            </div>
+          </div>
+          <div className="px-5"><RouteCheckoutResumeCard /></div>
           <section
             id={HOME_RECOMMENDATIONS_ANCHOR}
             ref={recommendationsRef}
@@ -162,55 +221,37 @@ function HomeRecommendationContent({ onReady }: HomeRecommendationPageProps) {
             aria-live="polite"
             className="min-w-0 scroll-mt-[calc(env(safe-area-inset-top)+1rem)] focus:outline-none"
           >
-            <div className="mb-4">
-              <div className="flex min-w-0 items-center justify-between gap-3">
-                <h2 className="shrink-0 text-xl font-bold">{text.results}</h2>
-                <p className="min-w-0 truncate text-xs font-semibold text-brand-700 dark:text-brand-300" title={regionLabel}>
-                  {regionLabel}{query.data ? ` · ${text.courseCount(courses.length, query.hasNextPage)}` : ""}
-                </p>
-              </div>
-              <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">{text.resultDescription}</p>
-            </div>
-            <div className="mb-4 flex min-h-4 items-center justify-between gap-2">
-              <p className="text-xs text-slate-500 dark:text-slate-400">{text.source}</p>
-              <span role="status" className="inline-flex shrink-0">
-                {isLoading ? <>
-                  <span className="sr-only">{text.loading}</span>
-                  <span aria-hidden="true" className={courseSpinnerClassName} />
-                </> : null}
-              </span>
-            </div>
             <div aria-busy={isLoading}>
               {isLoading ? (
-                <div className={courseGridClassName} aria-hidden="true">
-                  {[0, 1].map((index) => (
-                    <div key={index} className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-[#0b211f]">
-                      <div className="relative h-40 bg-gradient-to-br from-brand-50 to-sky-50 sm:h-44 dark:from-brand-900/60 dark:to-slate-800">
-                        <div className="absolute left-4 top-4 h-6 w-20 rounded-full bg-white/70 dark:bg-white/10" />
-                      </div>
-                      <div className="p-4 sm:p-5">
-                        <div className="flex h-7 items-center">
-                          <div className="h-4 w-2/3 rounded-full bg-slate-100 dark:bg-white/10" />
-                        </div>
-                        <div className="mt-4 h-11 rounded-xl bg-brand-50/70 dark:bg-brand-900/40" />
-                      </div>
-                    </div>
-                  ))}
+                <div role="status" className="px-5 pt-8 sm:px-8">
+                  <span className="sr-only">{text.loading}</span>
+                  <div aria-hidden="true" className="skeleton-shimmer h-[clamp(20rem,44dvh,30rem)] rounded-[20px] bg-brand-100 dark:bg-brand-900" />
+                  <div aria-hidden="true" className="mt-7 grid grid-cols-2 gap-4 sm:grid-cols-3">
+                    {[0, 1, 2].map(index => (
+                      <div key={index} className="skeleton-shimmer aspect-[1.6] rounded-md bg-brand-100 last:hidden sm:last:block dark:bg-brand-900" />
+                    ))}
+                  </div>
                 </div>
               ) : courses.length > 0 ? <>
+                {query.isRefetchError && (
+                  <div role="status" className="mx-5 flex items-center justify-between gap-2 text-xs">
+                    <span>{text.cached}</span>
+                    <button type="button" disabled={query.isFetching} onClick={() => void query.refetch()} className="min-h-11 shrink-0 font-semibold underline">{text.retry}</button>
+                  </div>
+                )}
                 <HomeRecommendationCourseList
-                  key={resultScope}
-                  courses={courses}
+                  key={`${resultScope}:${theme}`}
+                  courses={filtered}
+                  onBackToTop={handleBackToTop}
+                  clearTheme={() => setTheme(0)}
                   language={language}
                   text={text}
                   hasMore={query.hasNextPage}
                   isLoadingMore={query.isFetchingNextPage}
                   loadMoreFailed={query.isFetchNextPageError}
                   onLoadMore={() => void query.fetchNextPage({ cancelRefetch: false })}
-                  onPlaceSelect={actions.openPlace}
-                  onStartCourse={actions.startCourse}
                 />
-                <Link to={mapHref} onClick={actions.prepareMap} className="mt-4 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-brand-700 [overflow-anchor:none] dark:text-brand-200">{text.mapRegion}<MdArrowForward aria-hidden="true" /></Link>
+                <Link to={mapHref} onClick={actions.prepareMap} className="mx-5 mt-4 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-brand-700 [overflow-anchor:none] dark:text-brand-200">{text.mapRegion}<MdArrowForward aria-hidden="true" /></Link>
               </> : <div className="flex min-h-56 flex-col items-center justify-center rounded-2xl border border-dashed border-brand-200 px-5 py-8 text-center sm:min-h-72 dark:border-brand-400/25">
                 {isError ? (
                   <span className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-brand-100/70 text-3xl text-brand-700 dark:bg-brand-900/50 dark:text-brand-200">
@@ -219,24 +260,14 @@ function HomeRecommendationContent({ onReady }: HomeRecommendationPageProps) {
                 ) : null}
                 <h2 className="text-base font-bold">{isError ? text.error : text.empty}</h2>
                 <p className="mt-2 max-w-xs text-sm leading-6 text-slate-500 dark:text-slate-400">{isError ? text.errorDescription : text.emptyDescription}</p>
-                {isError ? <button type="button" onClick={() => void query.refetch()} className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-full border border-brand-200 px-4 text-sm font-semibold text-brand-800 dark:text-brand-100"><MdRefresh aria-hidden="true" />{text.retry}</button> : null}
+                {isError ? <button type="button" onClick={() => void query.refetch()} className="mx-5 mt-4 inline-flex min-h-11 items-center gap-2 rounded-full border border-brand-200 px-4 text-sm font-semibold text-brand-800 dark:text-brand-100"><MdRefresh aria-hidden="true" />{text.retry}</button> : null}
                 <Link to={mapHref} onClick={actions.prepareMap} className="mt-3 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-brand-700 dark:text-brand-200"><MdMap aria-hidden="true" />{text.map}</Link>
               </div>}
             </div>
           </section>
+          <p className="px-5 pt-4 text-xs text-slate-500 dark:text-slate-400">{text.source}</p>
         </div>
       </div>
-      {showBackToTop ? (
-        <button
-          type="button"
-          aria-label={text.backToTop}
-          title={text.backToTop}
-          onClick={handleBackToTop}
-          className="fixed right-4 bottom-[calc(var(--bottom-tab-offset)+1rem)] z-30 inline-flex size-12 items-center justify-center rounded-full border border-brand-200 bg-white text-xl text-brand-800 shadow-md transition hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 sm:right-6 dark:border-brand-400/30 dark:bg-[#0f3431] dark:text-brand-100 dark:hover:bg-brand-900"
-        >
-          <MdArrowUpward aria-hidden="true" />
-        </button>
-      ) : null}
     </section>
   );
 }
@@ -247,6 +278,14 @@ function HomeRecommendationContent({ onReady }: HomeRecommendationPageProps) {
  */
 export default function HomeRecommendationPage({ onReady }: HomeRecommendationPageProps) {
   const [params] = useSearchParams();
+  if (GANGWON_ONLY && params.has("area") && params.get("area") !== "gangwon") {
+    const next = new URLSearchParams(params);
+    next.set("area", "gangwon");
+    next.delete("region");
+    next.delete("course");
+    next.delete("coursePage");
+    return <Navigate to={`/home?${next}`} replace />;
+  }
   if (params.has("festivalRegion")) return <Navigate to={`/home/map?${params}`} replace />;
   // 이전 홈의 도보·대중교통 선택 URL도 지역은 유지하되 지원하지 않는 이동수단 조건을 제거한다.
   if (params.has("transport")) {

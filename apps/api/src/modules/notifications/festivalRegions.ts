@@ -1,3 +1,4 @@
+import { GANGWON_ONLY } from "../../serviceScope.js";
 /** 축제 조회·알림 설정·여행 일정의 지역 코드를 연결한다. 코드는 전국에서 고유한 5자리 행정 코드를 사용한다. */
 
 type FestivalArea = { areaCode: string; label: string; englishLabel: string; regions: readonly (readonly [adminCode: string, tourCode: string, label: string, englishLabel: string])[] };
@@ -305,4 +306,18 @@ export function getFestivalRegionLabel(regionCode: string, language: "ko" | "en"
 export function isFestivalRegionSelected(regionCode: string, selectedCodes: string[]) {
   const code = normalizeFestivalRegionCode(regionCode);
   return code !== null && selectedCodes.some(selected => normalizeFestivalRegionCode(selected) === code);
+}
+
+/** 저장된 지역의 조회·표시는 유지하고 알림 등록과 발송 대상만 제한한다. */
+export function isFestivalAlertRegion(code: string | null): code is string {
+  return code !== null && (!GANGWON_ONLY || FESTIVAL_REGION_BY_CODE[code]?.areaCode === "32");
+}
+
+/** 여러 지역을 묶은 알림은 일부 지역만 분리할 수 없어 전체 지역을 확인한다. */
+export function isFestivalAlertInScope(regionCode: string | null, codes: string[] = []) {
+  if (!GANGWON_ONLY) return true;
+  const regions = regionCode === "MULTIPLE" ? codes : [regionCode, ...codes];
+  return regions.length > 0 && regions.every(code =>
+    !!code && isFestivalAlertRegion(normalizeFestivalRegionCode(code))
+  );
 }

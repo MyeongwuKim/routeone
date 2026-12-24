@@ -130,7 +130,9 @@ export function isRouteCheckoutDraft(value: unknown): value is RouteCheckoutDraf
     Array.isArray(value.savedPlaces) && value.savedPlaces.every(isSavedPlace) &&
     (value.initialRoutePlan === null || isRoutePlan(value.initialRoutePlan)) &&
     isText(value.initialStep) && steps.has(value.initialStep) && isForm(value.form) &&
-    (value.editor === null || (isRecord(value.editor) && isEditorSnapshot(value.editor.applied) && isEditorSnapshot(value.editor.draft))) &&
+    (value.editor === null || (isRecord(value.editor) &&
+      isEditorSnapshot(value.editor.applied) && isEditorSnapshot(value.editor.draft) &&
+      (value.editor.previous === undefined || isEditorSnapshot(value.editor.previous)))) &&
     (value.createAttempt === null || (isRecord(value.createAttempt) && isId(value.createAttempt.inputKey) && isId(value.createAttempt.requestId))) &&
     isNonNegative(value.updatedAt);
 }

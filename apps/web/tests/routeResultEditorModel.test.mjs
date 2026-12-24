@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 
 let server;
+let moveRouteVisit;
 let createRouteEditorState;
 let routeEditorReducer;
 let resolveRouteEditorSnapshot;
@@ -29,7 +30,7 @@ before(async () => {
     server: { middlewareMode: true, hmr: false, ws: false },
     optimizeDeps: { noDiscovery: true, include: [] },
   });
-  ({ createRouteEditorState, routeEditorReducer, resolveRouteEditorSnapshot } =
+  ({ moveRouteVisit, createRouteEditorState, routeEditorReducer, resolveRouteEditorSnapshot } =
     await server.ssrLoadModule("/src/features/route-checkout/models/routeResultEditorState.ts"));
 });
 
@@ -222,4 +223,36 @@ test("미완성 일정은 빈 결과이고 빈 수동 배치는 담은 장소의
   assert.deepEqual(resolveRouteEditorSnapshot(snapshot, { ...options, isScheduleValid: false }), []);
   const result = resolveRouteEditorSnapshot(snapshot, { ...options, savedPlaces: [{ place: place("ignored") }], tripDays: 2 });
   assert.deepEqual(result.map((entry) => entry.items), [[], []]);
+});
+
+test("순서 편집만 취소하면 앞서 추가한 장소와 체류 시간 변경은 적용 전 초안에 남는다", () => {
+  const initial = createRouteEditorState(null);
+  const withStay = routeEditorReducer(initial, { type: "change-stay-minutes", placeId: "one", minutes: 45 });
+  const before = routeEditorReducer(withStay, {
+    type: "insert-place", placeId: "lunch", routePlanOverride: [day(1, [place("one"), place("lunch")])],
+  });
+  const edited = routeEditorReducer(before, {
+    type: "reorder-route-plan", routePlanOverride: [day(1, [place("lunch"), place("one")])],
+  });
+  const restored = routeEditorReducer(edited, {type:"restore-order-draft", draft:before.draft});
+  assert.deepEqual(restored, before);
+  assert.notDeepEqual(edited, before);
+  assert.equal(restored.applied, initial.applied);
+  assert.deepEqual(routeEditorReducer(restored, { type: "cancel-draft" }), initial);
+});
+
+test("같은 장소를 여러 날 방문해도 선택한 날짜의 방문만 옮긴다", () => {
+  const visit = { place: place("A"), stayMinutes: 30 };
+  const second = { ...visit, stayMinutes: 80 };
+  const other = { place: place("B"), stayMinutes: 60 };
+  const plan = [
+    { day: 1, items: [visit] },
+    { day: 2, items: [second] },
+    { day: 3, items: [other] },
+  ];
+  assert.equal(moveRouteVisit(plan, 2, "A", 1, "last"), "duplicate");
+  assert.equal(moveRouteVisit(plan, 2, "A", 4, "last"), null);
+  const result = moveRouteVisit(plan, 2, "A", 3, "first");
+  assert.deepEqual(result.nextRoutePlan.map(day => day.items), [[visit], [], [second, other]]);
+  assert.deepEqual(plan[1].items, [second]);
 });

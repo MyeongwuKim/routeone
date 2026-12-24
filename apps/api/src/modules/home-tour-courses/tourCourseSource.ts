@@ -35,11 +35,9 @@ type TourCourseSourceResponse = {
   };
 };
 
-const TOUR_COURSE_SOURCE_URL = "https://apis.data.go.kr/B551011/KorService2/areaBasedList2";
+const TOUR_COURSE_SOURCE_URL = "https://apis.data.go.kr/B551011/KorService2/locationBasedList2";
 const TOUR_COURSE_SOURCE_PAGE_SIZE = 50;
-const TOUR_COURSE_SOURCE_MAX_ROWS = 20_000;
-const TOUR_COURSE_SOURCE_CONCURRENT_PAGES = 8;
-const TOUR_COURSE_CATALOG_TIMEOUT_MS = 10_000;
+const TOUR_COURSE_PAGE_DEADLINE_MS = 10_000;
 const TOUR_COURSE_SOURCE_TIMEOUT_MS = 4_000;
 const TOUR_COURSE_SOURCE_MAX_ATTEMPTS = 3;
 const TOUR_COURSE_SOURCE_RETRY_DELAY_MS = 200;
@@ -91,7 +89,7 @@ function readText(value: unknown) {
   return typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
 }
 
-/** 일시적인 연결 실패만 최대 3회 시도하고, 전체 목록의 제한 시간이 끝나면 재시도를 중단한다. */
+/** 일시적인 연결 실패만 최대 3회 시도하고, 페이지 조회의 제한 시간이 끝나면 재시도를 중단한다. */
 async function fetchTourCourseSourceResponse(url: URL, pageNo: number, signal: AbortSignal) {
   for (let attempt = 1; ; attempt += 1) {
     try {
@@ -105,7 +103,7 @@ async function fetchTourCourseSourceResponse(url: URL, pageNo: number, signal: A
       const canRetry = attempt < TOUR_COURSE_SOURCE_MAX_ATTEMPTS && !signal.aborted && codes.length > 0 &&
         codes.every((code) => RETRYABLE_NETWORK_ERROR_CODES.has(code));
       if (canRetry) {
-        // 대기 중에도 전체 목록의 기한을 지키고, 중단 이유는 다음 시도에서 키가 없는 오류로 바꾼다.
+        // 대기 중에도 페이지 조회의 기한을 지키고, 중단 이유는 다음 시도에서 키가 없는 오류로 바꾼다.
         await delay(TOUR_COURSE_SOURCE_RETRY_DELAY_MS * attempt, undefined, { signal }).catch(() => undefined);
         continue;
       }
@@ -115,8 +113,8 @@ async function fetchTourCourseSourceResponse(url: URL, pageNo: number, signal: A
   }
 }
 
-/** 지역 코드가 비어 있는 코스도 인덱싱할 수 있도록 지역 조건 없이 공식 목록 한 페이지를 읽는다. */
-async function fetchTourCourseSourcePage(serviceKey: string, pageNo: number, signal: AbortSignal) {
+/** 선택 지역을 감싸는 원 안의 공식 코스 한 페이지를 읽는다. */
+async function fetchTourCourseSourcePage(serviceKey: string, circle: { lng: number; lat: number; radius: number }, pageNo: number, signal: AbortSignal) {
   const url = new URL(TOUR_COURSE_SOURCE_URL);
   url.search = new URLSearchParams({
     serviceKey,
@@ -124,7 +122,10 @@ async function fetchTourCourseSourcePage(serviceKey: string, pageNo: number, sig
     MobileApp: "RouteOne",
     _type: "json",
     contentTypeId: "25",
-    arrange: "C",
+    arrange: "E",
+    mapX: String(circle.lng),
+    mapY: String(circle.lat),
+    radius: String(circle.radius),
     pageNo: String(pageNo),
     numOfRows: String(TOUR_COURSE_SOURCE_PAGE_SIZE),
   }).toString();
@@ -144,54 +145,39 @@ async function fetchTourCourseSourcePage(serviceKey: string, pageNo: number, sig
 
   const item = body?.items?.item;
   const items = Array.isArray(item) ? item : item ? [item] : [];
-  if (totalCount > 0 && items.length === 0) {
+  if ((pageNo - 1) * TOUR_COURSE_SOURCE_PAGE_SIZE < totalCount && items.length === 0) {
     throw new Error(`Tour course source returned an empty page (page ${pageNo})`);
   }
   return { items, totalCount };
 }
 
-/** 국문 코스를 50개씩 조회하고, 10초 안에 읽은 전체 목록에서 같은 ID의 첫 항목만 지역 인덱스에 전달한다. */
-export async function fetchOfficialTourCourses(): Promise<OfficialTourCourse[]> {
+/** 선택 지역의 요청 페이지 50개만 관광공사에서 조회한다. */
+export async function fetchOfficialTourCourses(circle: { lng: number; lat: number; radius: number }, pageNo: number): Promise<{ courses: OfficialTourCourse[]; totalCount: number }> {
   const configuredKey = process.env.VISITKOREA_SERVICE_KEY?.trim() || process.env.TOUR_API_SERVICE_KEY?.trim();
   if (!configuredKey) throw new Error("Tour course source service key is missing");
 
   const serviceKey = normalizeServiceKey(configuredKey);
-  // 웹의 12초 요청 제한 안에 오류를 반환하도록 모든 원본 페이지가 같은 마감 시간을 사용한다.
-  const signal = AbortSignal.timeout(TOUR_COURSE_CATALOG_TIMEOUT_MS);
-  const firstPage = await fetchTourCourseSourcePage(serviceKey, 1, signal);
-  const totalRows = Math.min(TOUR_COURSE_SOURCE_MAX_ROWS, firstPage.totalCount);
-  const totalPages = Math.ceil(totalRows / TOUR_COURSE_SOURCE_PAGE_SIZE);
-  const pages = [firstPage];
-
-  // 첫 페이지에서 전체 개수를 확인한 뒤 남은 요청을 최대 8건씩 보내고 페이지 순서대로 모은다.
-  for (let firstPageNo = 2; firstPageNo <= totalPages; firstPageNo += TOUR_COURSE_SOURCE_CONCURRENT_PAGES) {
-    const pageCount = Math.min(TOUR_COURSE_SOURCE_CONCURRENT_PAGES, totalPages - firstPageNo + 1);
-    const batch = await Promise.all(Array.from(
-      { length: pageCount },
-      (_, index) => fetchTourCourseSourcePage(serviceKey, firstPageNo + index, signal),
-    ));
-    pages.push(...batch);
-  }
+  // 웹 요청 제한 안에서 한 지역 페이지의 재시도를 마친다.
+  const signal = AbortSignal.timeout(TOUR_COURSE_PAGE_DEADLINE_MS);
+  const page = await fetchTourCourseSourcePage(serviceKey, circle, pageNo, signal);
 
   const courses = new Map<string, OfficialTourCourse>();
-  for (const { items } of pages) {
-    for (const item of items) {
-      const id = readText(item?.contentid);
-      const title = readText(item?.title).replaceAll(/<[^>]*>/g, " ").replaceAll(/\s+/g, " ").trim();
-      if (!id || !title || courses.has(id)) continue;
+  for (const item of page.items) {
+    const id = readText(item?.contentid);
+    const title = readText(item?.title).replaceAll(/<[^>]*>/g, " ").replaceAll(/\s+/g, " ").trim();
+    if (!id || !title || courses.has(id)) continue;
 
-      const lat = Number(item.mapy);
-      const lng = Number(item.mapx);
-      courses.set(id, {
-        id,
-        title,
-        image: readText(item.firstimage) || readText(item.firstimage2),
-        areaCode: readText(item.areacode),
-        sigunguCode: readText(item.sigungucode),
-        adminCode: `${item.lDongRegnCd ?? ""}${item.lDongSignguCd ?? ""}`,
-        location: lat >= 32 && lat <= 40 && lng >= 123 && lng <= 133 ? { lat, lng } : null,
-      });
-    }
+    const lat = Number(item.mapy);
+    const lng = Number(item.mapx);
+    courses.set(id, {
+      id,
+      title,
+      image: readText(item.firstimage) || readText(item.firstimage2),
+      areaCode: readText(item.areacode),
+      sigunguCode: readText(item.sigungucode),
+      adminCode: `${item.lDongRegnCd ?? ""}${item.lDongSignguCd ?? ""}`,
+      location: lat >= 32 && lat <= 40 && lng >= 123 && lng <= 133 ? { lat, lng } : null,
+    });
   }
-  return [...courses.values()];
+  return { courses: [...courses.values()], totalCount: page.totalCount };
 }

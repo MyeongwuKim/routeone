@@ -55,10 +55,11 @@ export type DayRoutePopupProps = {
     onClick: () => void;
   };
 
-  readOnlyPosterAction?: {
+  /** 현재 선택한 일차에 만들 수 있는 카드가 없으면 버튼을 표시하지 않는다. */
+  getReadOnlyPosterAction?: (dayIndex: number) => {
     label: string;
     ariaLabel?: string;
     disabled?: boolean;
     onClick: () => void;
-  };
+  } | undefined;
 };

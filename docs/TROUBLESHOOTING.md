@@ -1,0 +1,257 @@
+# 트러블슈팅
+
+각 사례의 검증 결과는 문제를 조사하고 수정할 당시의 기록이다. 성능 수치와 조회 건수는 각 사례에 명시한 환경에서 측정한 값이다.
+
+## 추천 코스 목록을 받은 뒤에도 방문지 검증 때문에 카드 표시가 지연된 문제
+
+### 문제
+
+사용자가 홈에서 ‘코스 더 보기’를 누른 뒤 오래 기다려야 한다고 제보했다. 강원 전체를 선택한 로컬 Chrome에서 목록 응답은 60ms 만에 도착했지만 다음 카드가 나타나기까지는 약 6초가 걸렸다.
+
+### 원인
+
+코스를 일정에 담으려면 모든 방문지를 지도에 연결할 수 있어야 한다. 기존에는 목록 API가 한 페이지로 보낸 코스를 4개씩 묶어 검증했다. 각 묶음 안에서는 동시에 처리했지만, 페이지의 마지막 묶음이 끝나야 앞에서 통과한 코스까지 화면에 표시했다.
+
+### 해결
+
+동시에 검증하는 코스는 최대 4개로 유지하고, 화면에 결과를 내보내는 단위를 후보 8개로 줄였다. 원본 페이지 번호와 페이지 안에서 다음에 확인할 위치를 함께 저장해 통과한 코스가 하나도 없어도 남은 후보부터 이어서 확인한다.
+
+카드를 표시한 뒤에는 다음 한 묶음만 미리 조회한다. 준비 중에 사용자가 버튼을 누르면 진행 중인 요청을 공유해 중복 조회를 막는다.
+
+### 개선 결과
+
+같은 지역에서 첫 목록이 뜨자마자 버튼을 누르면 약 0.8~0.9초, 다음 묶음이 준비된 뒤에는 약 25ms 후에 카드가 나타났다. 한 번에 표시하는 후보 수가 달라졌으므로 이 수치는 버튼을 누른 뒤 다음 카드가 보이기까지의 시간에 한정된다.
+
+### 검증
+
+당시 Playwright로 로컬 Chrome의 390×844 화면에서 카드 위치 유지와 중복 요청 여부를 확인했다. 회귀 테스트에서는 첫 묶음 전체가 제외돼도 같은 페이지의 다음 후보로 이어지고 원본 순서가 유지됐다. 운영 기기의 응답 시간은 측정하지 않았다.
+
+### 관련 코드
+
+- [`apps/web/src/features/home/recommendations/homeRecommendations.ts`](../apps/web/src/features/home/recommendations/homeRecommendations.ts)
+- [`apps/web/src/features/home/recommendations/useHomeRecommendations.ts`](../apps/web/src/features/home/recommendations/useHomeRecommendations.ts)
+- [`apps/web/tests/homeRecommendations.test.mjs`](../apps/web/tests/homeRecommendations.test.mjs)
+- 관련 커밋 `4f77fb8`
+
+## 자동 일정에서 식당이 연달아 배치되고 이동시간 반영 후 식사 시간이 어긋난 문제
+
+### 문제
+
+오전 9시부터 오후 6시까지 관광지 3곳과 식당 2곳을 넣은 테스트 일정에서 두 식당이 12시 24분과 13시 42분에 연달아 배치됐다. 차량 이동시간을 반영하면 점심시간을 놓치는 경우도 있었다.
+
+### 원인
+
+각 식당의 도착 시각을 따로 평가해 직전 식사와 같은 시간대에 또 식사하는지 판단하지 못했다. 차량 경로를 조회한 뒤에도 기존 순서대로 도착 시각만 갱신했다.
+
+### 해결
+
+자동 배치에서 이미 사용한 식사 시간대와 남은 방문지를 함께 고려했다. 차량 이동시간을 반영한 뒤에는 식당 방문이 식사 시간대를 벗어나거나, 같은 끼니에 두 번 배치되거나, 다른 식당에 바로 이어지는 경우를 식사 충돌로 센다.
+
+충돌이 있으면 식당 한 곳의 위치를 바꿔 가며 이동시간을 추정한다. 종료 시각 초과와 영업시간 위반을 늘리지 않으면서 충돌을 줄이는 후보 중 충돌이 가장 적은 순서를 고른다. 동률이면 더 일찍 끝나는 순서를 택한다. 이 후보 하나만 차량 경로 API로 확인한다. 외부 요청을 줄이기 위해 출발지와 도착지가 각각 같은 구간의 이동시간은 재사용한다. 식사 충돌이 줄고 종료 시각 초과와 영업시간 위반이 늘지 않을 때만 순서를 바꾼다.
+
+### 개선 결과
+
+같은 테스트에서 두 식당 사이에 관광지가 들어가 두 번째 식사 시각이 15시 20분으로 바뀌었다. 저녁까지 대기 시간을 강제로 넣지 않으므로 이 경우에는 여전히 시간 조정 안내가 표시된다.
+
+### 검증
+
+일정 생성 테스트로 식당만 남았을 때도 장소가 누락되지 않는지 확인했다. 모의 차량 경로를 사용한 테스트에서는 대안 조회가 실패하거나 종료 시각을 1분 초과하면 원래 순서를 유지했다. 사용자가 직접 되돌린 순서도 보존했다. 실제 도로의 이동시간 오차는 검증 범위에 포함하지 않았다.
+
+### 관련 코드
+
+- [`apps/web/src/features/route-checkout/utils/routePlanBuilder.ts`](../apps/web/src/features/route-checkout/utils/routePlanBuilder.ts)
+- [`apps/web/src/features/route-checkout/utils/routeDrivingReview.ts`](../apps/web/src/features/route-checkout/utils/routeDrivingReview.ts)
+- [`apps/web/src/features/route-checkout/hooks/useRoutePlanDrivingTimes.ts`](../apps/web/src/features/route-checkout/hooks/useRoutePlanDrivingTimes.ts)
+- [`apps/web/tests/routePlanBuilder.test.mjs`](../apps/web/tests/routePlanBuilder.test.mjs)
+- [`apps/web/tests/routeResultEditor.test.mjs`](../apps/web/tests/routeResultEditor.test.mjs)
+- 관련 커밋 `553b241`
+
+## 저장 응답 유실 후 일정이 중복 생성될 위험과 요청 멱등성
+
+### 문제
+
+서버가 일정을 저장한 직후 응답이 유실되는 상황을 테스트했다. 기기에는 작성 중인 일정을 임시 보관한 초안이 남아 있어 재시도를 새 저장으로 처리하면 같은 일정이 중복되거나 날짜 충돌이 발생할 수 있다.
+
+### 원인
+
+클라이언트는 응답만으로 저장 전 실패와 저장 후 응답 유실을 구분할 수 없다. 요청 ID를 재사용하더라도 화면 재진입 시 이동시간이 자동 갱신되면 전송 본문이 달라져 서버가 다른 입력으로 판단한다.
+
+### 해결
+
+웹은 최초 요청 ID와 본문을 초안에 함께 보관한다. 이동시간만 자동 갱신됐다면 최초 본문을 다시 보내고 사용자가 날짜·장소·순서·체류시간을 수정하면 새 ID를 발급한다. 재시도에서는 웹의 날짜 중복 검사를 건너뛴다. 첫 요청으로 저장된 일정이 자기 자신과 충돌해 서버에 결과를 확인할 기회가 사라질 수 있기 때문이다.
+
+서버는 일정과 요청 이력을 한 트랜잭션에 저장한다. 계정과 요청 ID의 조합에 고유 제약을 걸어 동시 요청도 같은 이력을 두 번 저장할 수 없게 했다. 이력이 있으면 입력을 일정한 형식으로 정리해 계산한 해시로 내용이 같은지 확인한다. 입력이 다르면 요청을 거부한다. 입력이 일치하고 원래 일정이 남아 있으면 그 일정을 반환한다. 이렇게 같은 요청을 반복해도 일정이 추가로 생기지 않는 성질을 멱등성이라고 한다.
+
+### 개선 결과
+
+테스트에서 같은 요청을 두 번 보내도 저장된 일정은 하나였고 반환된 일정 ID도 같았다. 재시도까지 실패하면 초안과 담은 장소가 남고 성공을 확인한 뒤에만 정리됐다.
+
+### 검증
+
+웹 테스트에서 응답 유실 후 화면 재진입과 직접 편집을 구분했다. API는 메모리 DB에서 일차별 출발지 배열의 입력 순서만 바꾸면 같은 일정으로 처리하고 실제 출발지를 바꾸면 거부하는지 확인했다. 일차별 출발지가 없는 과거 요청의 해시도 호환됐다.
+
+### 관련 코드
+
+- [`apps/web/src/features/route-checkout/hooks/useRouteCheckoutSave.ts`](../apps/web/src/features/route-checkout/hooks/useRouteCheckoutSave.ts)
+- [`apps/web/src/api/routeCheckoutApi.ts`](../apps/web/src/api/routeCheckoutApi.ts)
+- [`apps/api/src/modules/routes/routeCommand.service.ts`](../apps/api/src/modules/routes/routeCommand.service.ts)
+- [`apps/api/prisma/schema.prisma`](../apps/api/prisma/schema.prisma)
+- [`apps/web/tests/routeCheckoutDraftLifecycle.test.mjs`](../apps/web/tests/routeCheckoutDraftLifecycle.test.mjs)
+- [`apps/web/tests/routeCheckoutApi.test.mjs`](../apps/web/tests/routeCheckoutApi.test.mjs)
+- [`apps/api/tests/routeDayStartLocation.test.mjs`](../apps/api/tests/routeDayStartLocation.test.mjs)
+- 관련 커밋 `73cd712`, `466a654`, `20267ac`
+
+## 전국 코스 수집 실패가 개별 지역 추천까지 중단시킨 문제
+
+### 문제
+
+사용자가 제공한 Cloud Run 로그에서 한국관광공사 여행 코스 API의 첫 페이지 요청이 약 10초 뒤 시간 초과로 종료됐다. 같은 시점에 지역 추천도 열리지 않았지만 로컬에서는 원본을 조회할 수 있었다.
+
+### 원인
+
+서버 인스턴스마다 전국 코스를 끝까지 수집해야 지역별 목록을 만들 수 있었다. 새 인스턴스에는 이전 결과가 없어 첫 페이지 실패가 모든 지역에 영향을 줬다. 최초 네트워크 시간 초과의 원인은 확정하지 못했다.
+
+### 해결
+
+선택한 지역의 요청 페이지만 최대 50건씩 조회한다. 서버 인스턴스마다 지역과 페이지 번호를 키로 사용해 진행 중인 조회와 성공한 결과를 구분해 보관한다. 같은 키로 들어온 요청은 진행 중인 조회가 끝날 때까지 그 결과를 함께 기다린다. 성공한 결과는 1시간 동안 재사용한다.
+
+일시적인 연결 오류에만 재시도하며, 한 번에 최대 4초, 페이지 전체에 최대 10초를 허용한다. 최초 요청을 포함해 최대 3회 시도한다. 갱신에 실패하면 기존 캐시를 1분 연장해 연속 재요청을 줄인다.
+
+### 개선 결과
+
+모의 API에서 다음 페이지 조회가 실패해도 이미 받은 페이지를 다시 요청하지 않았다. 캐시가 남아 있는 지역은 갱신 실패 중에도 이전 목록을 반환했다. 최초 조회에 실패한 지역에는 대체할 캐시가 없다.
+
+### 검증
+
+네트워크 응답을 모의해 동시 요청의 재시도 공유, 갱신 실패와 시간 제한을 확인했다. 변경 후 Cloud Run에서 같은 장애가 얼마나 줄었는지는 측정하지 않았다.
+
+### 관련 코드
+
+- [`apps/api/src/modules/home-tour-courses/tourCourseSource.ts`](../apps/api/src/modules/home-tour-courses/tourCourseSource.ts)
+- [`apps/api/src/modules/home-tour-courses/tourCourseIndex.service.ts`](../apps/api/src/modules/home-tour-courses/tourCourseIndex.service.ts)
+- [`apps/api/tests/homeTourCourseRecovery.test.mjs`](../apps/api/tests/homeTourCourseRecovery.test.mjs)
+- [`apps/api/tests/tourCourseSource.test.mjs`](../apps/api/tests/tourCourseSource.test.mjs)
+- 관련 커밋 `21733d7`, `3c2fb5f`
+
+## 지역 코드로 조회하면 행정 경계 안의 추천 코스가 누락되는 문제
+
+### 문제
+
+당시 로컬에서 관광공사 API에 강릉 지역 코드를 지정하면 추천 코스가 한 건도 나오지 않았다. 강원 전체를 조회해도 8건만 반환됐다.
+
+### 원인
+
+코드 검색에서 빠진 코스는 대표 좌표가 지역 안에 있어도 서버의 후속 필터에 도달하지 못했다. 개별 코스가 원본 검색에서 제외된 이유까지는 확인되지 않았다.
+
+### 해결
+
+선택한 행정구역을 감싸는 원을 계산해 위치 기반 검색으로 후보를 확보했다. 원 안에는 인접 시군도 포함되므로 대표 좌표가 선택한 행정 경계 안에 있는지 다시 검사한다. 다음 페이지가 있는지는 원 안에서 검색된 전체 건수로 판단한다. 현재 페이지가 인접 시군의 코스로만 채워져도 이후 페이지에 선택한 지역의 코스가 남아 있을 수 있기 때문이다.
+
+### 개선 결과
+
+당시 관광공사 응답을 사용한 로컬 비교에서 강릉은 0건에서 14건으로, 강원 전체는 8건에서 50건으로 늘었다. 위치 기반 조회 수치는 첫 페이지에서 행정 경계를 통과한 결과이며 앱에서 방문지 검증까지 마친 카드 수와는 다르다.
+
+### 검증
+
+API 테스트에서는 모의 응답으로 인접 지역 제외, 빈 페이지 이후 탐색, 여러 지역 선택 시 캐시 재사용을 확인했다. 외부 API의 현재 코스 수는 다시 측정하지 않았다.
+
+### 관련 코드
+
+- [`apps/api/src/modules/home-tour-courses/tourCourseRegions.ts`](../apps/api/src/modules/home-tour-courses/tourCourseRegions.ts)
+- [`apps/api/src/modules/home-tour-courses/tourCourseSource.ts`](../apps/api/src/modules/home-tour-courses/tourCourseSource.ts)
+- [`apps/api/src/modules/home-tour-courses/tourCourseIndex.service.ts`](../apps/api/src/modules/home-tour-courses/tourCourseIndex.service.ts)
+- [`apps/api/tests/homeTourCourseIndex.test.mjs`](../apps/api/tests/homeTourCourseIndex.test.mjs)
+- 관련 커밋 `21733d7`
+
+## 계정 전환 후 이전 방문 요청의 지연 응답이 새 세션에 반영될 위험
+
+### 문제
+
+방문지에 다녀왔음을 사진으로 인증하는 도중 계정을 바꾸는 상황을 테스트했다. 이전 요청이 뒤늦게 완료되면 새 계정의 캐시와 입력창을 바꾸거나 진행 중인 작업의 잠금을 풀 수 있었다.
+
+### 원인
+
+위치 확인, 사진 선택, 업로드가 차례로 끝나는 사이에 로그인 상태가 바뀔 수 있다. 요청 시작과 종료 시점의 토큰만 비교하면 같은 토큰으로 다시 로그인한 경우를 구분할 수 없다.
+
+### 해결
+
+요청을 시작할 때 로그인 세션을 식별할 토큰과 세션 변경 횟수를 함께 기록한다. 같은 토큰으로 다시 로그인해도 변경 횟수가 달라진다. 후속 요청을 보내거나 성공 결과를 반영하거나 실패한 변경을 되돌리기 전에 두 값이 모두 일치하는지 확인한다.
+
+방문 저장 중에는 별도의 알림 동기화가 중간 상태를 덮어쓰지 않도록 잠금을 건다. 계정 전환으로 잠금이 초기화될 때마다 번호를 바꾼다. 요청이 끝나면 시작할 때와 번호가 같은 경우에만 잠금을 해제한다. 이 때문에 이전 요청이 늦게 끝나도 새 세션의 잠금은 유지된다.
+
+### 개선 결과
+
+테스트에서 계정 전환 후 이전 업로드 결과로 재전송이 시작되지 않았고 새 세션의 진행 상태도 유지됐다. 서버에 이미 접수된 작업을 취소하는 기능까지 제공하지는 않는다.
+
+### 검증
+
+웹 테스트에서 위치·사진·업로드 응답을 지연시킨 뒤 계정을 바꿨다. 늦은 성공과 실패, 같은 토큰으로 재로그인한 경우, 네이티브와 브라우저 저장소에서 세션 변경을 알린 경우를 확인했다.
+
+### 관련 코드
+
+- [`apps/web/src/lib/authToken.ts`](../apps/web/src/lib/authToken.ts)
+- [`apps/web/src/features/my-route/hooks/useRouteStopVisitMutation.ts`](../apps/web/src/features/my-route/hooks/useRouteStopVisitMutation.ts)
+- [`apps/web/src/features/my-route/services/routeVisitArrivalTransition.ts`](../apps/web/src/features/my-route/services/routeVisitArrivalTransition.ts)
+- [`apps/web/src/features/my-route/services/routeArrivalTransitionLock.ts`](../apps/web/src/features/my-route/services/routeArrivalTransitionLock.ts)
+- [`apps/web/tests/routeStopVisitMutation.test.mjs`](../apps/web/tests/routeStopVisitMutation.test.mjs)
+- 관련 커밋 `20267ac`
+
+## 방문 취소 시 루트와 사진의 공개 범위가 부분 저장될 위험
+
+### 문제
+
+마실에서는 방문지를 순서대로 묶은 여행 일정을 루트라고 한다. 완료 후 공개한 루트에서 방문을 취소해 여행이 다시 진행 중이 되면 루트가 비공개로 바뀐다. 이때 사진의 공개 범위가 그대로 남거나, 여행 완료 후 회고를 권하는 알림이 남을 위험을 테스트에서 점검했다.
+
+### 원인
+
+방문 상태, 루트 공개 범위, 사진이 상속한 공개 범위와 회고 알림은 서로 다른 데이터에 저장된다. 앞선 쓰기가 확정된 뒤 후속 작업이 실패하면 일부만 바뀐다. 재시도할 때 공개에서 비공개로 바뀌는 순간만 검사하면 이미 비공개인 기록은 복구되지 않는다.
+
+### 해결
+
+방문 변경과 연관 데이터 정리를 한 트랜잭션에 묶어 어느 단계에서 실패해도 앞선 변경까지 되돌린다. 고유 제약 위반이나 쓰기 충돌·교착 상태가 발생하면 트랜잭션 전체를 처음부터 다시 실행한다. 최초 실행을 포함해 최대 4회 시도한다.
+
+재처리할 때는 현재 상태를 기준으로 정리한다. 루트가 비공개이면 사진에 복사해 둔 루트 공개 범위를 맞추되, 사용자가 사진별로 선택한 공개 동의는 변경하지 않는다. 비공개 여행도 완료될 수 있으므로 회고 알림은 여행이 미완료일 때만 지운다.
+
+### 개선 결과
+
+테스트에서 정리 단계가 실패하면 방문 상태까지 함께 롤백됐다. 부분 저장된 기록을 재처리해도 사진별 명시적 공개 동의와 완료한 비공개 여행의 유효한 회고 알림은 그대로 남았다.
+
+### 검증
+
+메모리 DB에서 사진 갱신 실패, 알림 삭제 실패, 쓰기 충돌을 각각 모의했다. 재시도 후 다른 사용자의 사진 조회 결과도 검사했다. 실제 MongoDB의 동시 부하 상황은 검증 범위에서 제외했다.
+
+### 관련 코드
+
+- [`apps/api/src/modules/routes/route.shared.ts`](../apps/api/src/modules/routes/route.shared.ts)
+- [`apps/api/src/modules/routes/routeVisit.service.ts`](../apps/api/src/modules/routes/routeVisit.service.ts)
+- [`apps/api/src/lib/transaction.ts`](../apps/api/src/lib/transaction.ts)
+- [`apps/api/tests/routeProgressPrivacy.test.mjs`](../apps/api/tests/routeProgressPrivacy.test.mjs)
+- [`apps/api/tests/helpers/routeMemoryDatabase.mjs`](../apps/api/tests/helpers/routeMemoryDatabase.mjs)
+- 관련 커밋 `20267ac`
+
+## iOS Debug 빌드에 Release 바이너리가 섞여 링크와 앱 실행이 실패한 문제
+
+### 문제
+
+로컬 iOS 실행 중 Xcode가 종료 코드 65를 반환했다. iPhone 16 Pro 시뮬레이터를 선택하는 단계는 통과했지만 앱 설치 전 링크 단계에서 `RCTPackagerConnection`과 `Sealable` 등 arm64 심볼을 찾지 못했다. React Core만 복구한 뒤 빌드는 성공했지만 Expo가 네이티브 뷰를 등록할 때 앱이 종료됐다.
+
+### 원인
+
+로컬 iOS 의존성 폴더(`Pods`)에 기록된 빌드 구성과 실제 바이너리의 구성이 달랐다. React Native와 Expo의 빌드 스크립트는 이 기록을 보고 개발용(Debug)과 배포용(Release) 바이너리의 교체 여부를 결정한다. React Native 0.85.3은 구성 기록이 없으면 Debug로 간주하고, Expo는 기록에 Debug라고 적혀 있어 교체를 건너뛰었다. 실제로는 React Core와 의존성, Expo 모듈 6개가 Release용이었다. 기록과 파일이 처음 어긋난 경위는 확인되지 않았다.
+
+### 해결
+
+시뮬레이터용 React 바이너리를 Release 아카이브와 대조한 뒤 로컬 Pods의 구성 기록을 실제 상태에 맞췄다. React Core를 교체한 뒤에도 실행 중 충돌이 남아 React Native 의존성과 Expo 모듈까지 공식 스크립트로 Debug 구성에 맞췄다.
+
+### 개선 결과
+
+시뮬레이터와 기존 앱 데이터를 초기화하지 않고 새 빌드로 홈 화면에 진입할 수 있었다.
+
+### 검증
+
+Codex가 기존 빌드 실패 당시와 동일한 워크스페이스, 스킴, 시뮬레이터로 `xcodebuild`를 실행해 라이브러리 교체와 `BUILD SUCCEEDED`를 확인했다. 기존 앱에 덮어 설치한 뒤 재실행해 홈 진입을 확인했다. 검증 범위는 해당 시뮬레이터와 로컬 Pods 구성에 한정된다.
+
+### 관련 코드
+
+- [`apps/native/scripts/run-ios-local.mjs`](../apps/native/scripts/run-ios-local.mjs)
+- React Native 0.85.3 설치본의 `apps/native/node_modules/react-native/scripts/replace-rncore-version.js`에서 Debug 구성 교체 조건을 확인할 수 있다.

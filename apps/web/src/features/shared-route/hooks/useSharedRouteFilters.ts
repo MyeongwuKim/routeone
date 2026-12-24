@@ -29,6 +29,8 @@ export function useSharedRouteFilters(
   );
   const [draft, setDraft] = useState<FilterDraft | null>(null);
   const areaId = useStore(selectionStore, (state) => state.areaId);
+  const sortKey = useStore(selectionStore, state => state.sortKey);
+  const setSortKey = useStore(selectionStore, state => state.setSortKey);
   const applied = useStore(selectionStore, (state) => state.applied);
   const activeFilters = applied?.language === language ? applied.filters : EMPTY_SHARED_ROUTE_FILTERS;
   const currentDraft = draft?.language === language ? draft : null;
@@ -73,6 +75,10 @@ export function useSharedRouteFilters(
     updateActiveFilters((filters) => removeFilterCandidate(filters, filter));
   }, [updateActiveFilters]);
 
+  const setDuration = useCallback((duration: SharedRouteFilters["duration"]) => {
+    updateActiveFilters(filters => ({ ...filters, duration }));
+  }, [updateActiveFilters]);
+
   const clearActiveFilters = useCallback(() => {
     updateActiveFilters(() => EMPTY_SHARED_ROUTE_FILTERS);
   }, [updateActiveFilters]);
@@ -90,10 +96,13 @@ export function useSharedRouteFilters(
   return {
     areaId,
     selectArea,
+    sortKey,
+    setSortKey,
     activeFilters,
     draftFilters: currentDraft?.filters ?? EMPTY_SHARED_ROUTE_FILTERS,
     isFilterDialogOpen: currentDraft !== null,
     applyFilters,
+    setDuration,
     clearActiveFilters,
     clearDraftFilters,
     closeFilterDialog,

@@ -1,87 +1,59 @@
 @import "tailwindcss";
+@import "./components/feedback/progress.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 @font-face {
-  font-family: "Roboto";
-  src: url("/fonts/roboto-latin-400-normal.woff2") format("woff2");
-  font-style: normal;
+  font-family: "Pretendard";
+  src: url("/fonts/Pretendard-Regular.subset.woff2") format("woff2");
   font-weight: 400;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "Roboto";
-  src: url("/fonts/roboto-latin-500-normal.woff2") format("woff2");
-  font-style: normal;
+  font-family: "Pretendard";
+  src: url("/fonts/Pretendard-Medium.subset.woff2") format("woff2");
   font-weight: 500;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "Roboto";
-  src: url("/fonts/roboto-latin-700-normal.woff2") format("woff2");
-  font-style: normal;
+  font-family: "Pretendard";
+  src: url("/fonts/Pretendard-SemiBold.subset.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Pretendard";
+  src: url("/fonts/Pretendard-Bold.subset.woff2") format("woff2");
   font-weight: 700;
   font-display: swap;
 }
 
-@font-face {
-  font-family: "Roboto";
-  src: url("/fonts/roboto-latin-900-normal.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 900;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Jua";
-  src: url("/fonts/jua-korean-400-normal.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  unicode-range:
-    U+1100-11FF,
-    U+3130-318F,
-    U+AC00-D7AF;
-}
-
-@font-face {
-  font-family: "Jua";
-  src: url("/fonts/jua-latin-400-normal.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  unicode-range:
-    U+0000-00FF,
-    U+0100-024F,
-    U+1E00-1EFF;
-}
-
 @theme {
-  --color-brand-50: #f0fdfa;
-  --color-brand-100: #ccfbf1;
-  --color-brand-200: #99f6e4;
-  --color-brand-300: #5eead4;
-  --color-brand-400: #2dd4bf;
-  --color-brand-500: #14b8a6;
-  --color-brand-600: #0b8278;
-  --color-brand-700: #0f766e;
-  --color-brand-800: #115e59;
-  --color-brand-900: #134e4a;
+  --color-paper: #fffefa;
+  --font-sans: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --font-weight-extrabold: 700;
+  --font-weight-black: 700;
+  --color-brand-50: #f1f5ef;
+  --color-brand-100: #e6ecdf;
+  --color-brand-200: #c8d9c9;
+  --color-brand-300: #a0c7ad;
+  --color-brand-400: #74ab8e;
+  --color-brand-500: #448265;
+  --color-brand-600: #27634d;
+  --color-brand-700: #174d3b;
+  --color-brand-800: #123f34;
+  --color-brand-900: #10352d;
 }
 
 :root {
-  color: #0f172a;
-  background: #f8fafc;
+  color: #14382e;
+  background: var(--color-paper);
   --app-safe-area-top: env(safe-area-inset-top, 0px);
   --app-safe-area-bottom: env(safe-area-inset-bottom, 0px);
-  font-family:
-    "Roboto",
-    "Noto Sans KR",
-    "Apple SD Gothic Neo",
-    "Segoe UI",
-    sans-serif;
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -90,17 +62,6 @@
   color: #e2e8f0;
   background: #071718;
   color-scheme: dark;
-}
-
-.font-trip {
-  font-family:
-    "Jua",
-    "Roboto",
-    "Noto Sans KR",
-    "Apple SD Gothic Neo",
-    "Segoe UI",
-    sans-serif;
-  letter-spacing: 0.01em;
 }
 
 html,
@@ -142,9 +103,46 @@ a {
 body {
   margin: 0;
   min-height: 100dvh;
-  background: #f8fafc;
+  background: var(--color-paper);
   overflow-x: hidden;
   overscroll-behavior: none;
+}
+
+/* 버튼의 선택 상태는 배경과 글자색으로 표시한다. 입력 필드와 키보드 포커스는 유지한다. */
+:is(button, [role="button"], a[class*="rounded"]) {
+  -webkit-tap-highlight-color: transparent;
+  border-color: transparent;
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-inset-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+}
+
+/* 클릭으로 남은 포커스는 숨기고 키보드 탐색과 입력 필드의 표시는 유지한다. */
+:where(button, a, [role="button"]):focus:not(:focus-visible),
+html[data-pointer-focus] :is(button, a, [role="button"], [tabindex]):focus:not(input, textarea, select, [contenteditable]) {
+  outline: none;
+}
+
+@layer base {
+  @media (prefers-reduced-motion: no-preference) {
+    /* 기존 개별 눌림 효과와 드래그 좌표가 우선한다. */
+    :where(button:enabled:not([aria-disabled="true"], [draggable="true"], .cursor-grab, [data-dragging], [role="switch"])) {
+      transition: scale 140ms ease-out;
+    }
+
+    :where(button:enabled:not([aria-disabled="true"], [draggable="true"], .cursor-grab, [data-dragging], [role="switch"])):active {
+      scale: 0.97;
+    }
+
+    [data-card-check] {
+      animation: card-check-in 160ms ease-out;
+    }
+  }
+}
+
+@keyframes card-check-in {
+  from { opacity: 0; transform: scale(.8); }
+  to { opacity: 1; transform: scale(1); }
 }
 
 :where(button, a, input, textarea, select, [role="button"]):focus-visible {
@@ -254,7 +252,7 @@ textarea {
 .dark .text-brand-800,
 .dark .text-brand-700,
 .dark .text-brand-600 {
-  color: #5eead4;
+  color: var(--color-brand-200);
 }
 
 .dark .text-rose-500,
@@ -581,17 +579,6 @@ textarea {
   animation: placeSearchResultEnter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.route-order-drag-handle {
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  cursor: grab;
-}
-
-.route-order-drag-handle:active {
-  cursor: grabbing;
-}
-
 .route-skip-journey[data-direction="backward"] {
   transform: scaleX(-1);
 }
@@ -639,5 +626,111 @@ textarea {
   .place-search-result-enter,
   .home-course-card-enter {
     animation: none;
+  }
+}
+
+/* 접힌 날짜 버튼과 달력은 같은 영역에서 펼쳐진다. */
+.trip-calendar {
+  width: min(100%, 17rem);
+  margin-inline: auto;
+}
+.trip-calendar[data-open="true"] { width: 100%; }
+.trip-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  min-height: 3.5rem;
+  opacity: 0;
+}
+.trip-calendar[data-open="true"] .trip-panel {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.trip-calendar[data-open="true"] .trip-toggle {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+.trip-badge {
+  transform-origin: bottom center;
+  transform: scale(.55, 0);
+  opacity: 0;
+}
+.trip-badge[data-visible="true"] {
+  transform: scale(1);
+  opacity: 1;
+}
+.trip-calendar [data-trip-date] { -webkit-touch-callout: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .trip-calendar { transition: width 320ms cubic-bezier(.22,.85,.29,1); }
+  .trip-panel { transition: grid-template-rows 340ms cubic-bezier(.22,.85,.29,1), opacity 180ms; }
+  .trip-toggle { transition: opacity 140ms 135ms, transform 300ms cubic-bezier(.2,1.2,.4,1); }
+  .trip-calendar[data-open="true"] .trip-toggle { transform: scale(.94); transition: opacity 90ms, visibility 90ms; }
+  .trip-badge { transition: transform 320ms cubic-bezier(.2,1.5,.42,1), opacity 130ms; }
+  .trip-duration { animation: trip-duration-rise 180ms ease-out; }
+  .trip-band {
+    transform-origin: left;
+    animation: trip-extend 180ms ease-out backwards;
+    transition: width 230ms cubic-bezier(.22,.84,.27,1), margin-left 210ms;
+  }
+  .trip-band[data-first-band="true"] {
+    animation-name: trip-press;
+    transform-origin: center;
+  }
+  .trip-calendar[data-dragging="true"] .trip-band {
+    transition-duration: 80ms;
+  }
+  @keyframes trip-duration-rise {
+    from { opacity: .5; transform: translateY(5px); }
+  }
+  @keyframes trip-extend {
+    from { transform: scaleX(.1); opacity: .4; }
+  }
+  @keyframes trip-press {
+    from { transform: scale(.64); }
+    65% { transform: scale(1.08); }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .masil-tabs [aria-current="page"] svg {
+    animation: masil-tab-select 380ms ease-out;
+  }
+}
+@keyframes masil-tab-select {
+  0% { transform: scale(.88); }
+  55% { transform: translateY(-2px) scale(1.1); }
+  100% { transform: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .history-album-entry:nth-child(-n+2), .empty-state { animation: empty-state-enter 250ms ease-out; }
+  @keyframes empty-state-enter {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes photo-appear {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  .photo-loaded {
+    animation: photo-appear 180ms ease-out;
+  }
+
+  .segment-indicator {
+    transition: transform 290ms cubic-bezier(.22, 1.18, .42, 1);
+  }
+
+  .like-action svg {
+    transition: transform 290ms cubic-bezier(.25, 1.9, .5, 1);
+  }
+
+  .like-action:active svg {
+    transform: scale(.76);
+    transition: transform 70ms ease-out;
   }
 }

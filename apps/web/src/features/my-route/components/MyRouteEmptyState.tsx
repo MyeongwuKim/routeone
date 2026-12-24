@@ -1,37 +1,16 @@
-/** 저장한 경로가 없을 때 빈 상태를 표시하고 홈 지도로 이동해 장소를 담도록 안내한다. */
 import { Link } from "react-router-dom";
-import { MdArrowForward, MdMap } from "react-icons/md";
-import { AppLoadingCard } from "@/components/feedback/AppLoadingOverlay";
-import RoutePageEmptyState from "@/components/feedback/RoutePageEmptyState";
+import { LuRoute } from "react-icons/lu";
+import EmptyState from "@/components/feedback/EmptyState";
 import { useUiText } from "@/lib/uiText";
 
-function MyRouteEmptyState() {
+export default function MyRouteEmptyState() {
   const text = useUiText();
-
   return (
-    <RoutePageEmptyState
-      className="flex-1"
-      action={
-        <Link
-          to="/home/map"
-          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-brand-600 px-4 py-3 text-sm font-bold text-white shadow-sm"
-        >
-          <MdMap className="text-lg" />
-          {text.myRoute.createFromMap}
-          <MdArrowForward className="text-lg" />
-        </Link>
-      }
-    >
-      <AppLoadingCard
-        title={text.myRoute.emptyTitle}
-        description={text.myRoute.emptyDescription}
-        footerText={text.myRoute.emptyFooter}
-        animation="empty"
-        compact
-        className="shadow-sm"
-      />
-    </RoutePageEmptyState>
+    <EmptyState
+      icon={LuRoute}
+      title={text.myRoute.emptyTitle}
+      description={text.myRoute.emptyDescription}
+      action={<Link to="/home/map">{text.myRoute.createFromMap}</Link>}
+    />
   );
 }
-
-export default MyRouteEmptyState;

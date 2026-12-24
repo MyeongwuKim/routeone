@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { before, after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
+import { serviceScope } from "./helpers/serviceScope.mjs";
 
 let server, resolveRegion, normalizeCodes, toAttraction, serviceAreas, serverRegions;
 before(async () => {
   server = await createServer({
+    plugins: [serviceScope("all")],
     configFile: false, root: fileURLToPath(new URL("..", import.meta.url)),
     envDir: fileURLToPath(new URL(".", import.meta.url)),
     resolve: { alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) } },

@@ -39,8 +39,10 @@ test("웹의 로그인 요청은 네이티브 로그인 모달로 연결된다",
   assert.match(appSource, /<Modal[\s\S]*visible=\{isNativeLoginVisible\}/);
 });
 
-test("로그인 화면은 화면 버튼과 기기 뒤로가기로 닫힌다", () => {
+test("화면 버튼과 기기 뒤로가기는 같은 단계로 이동하고 입력 화면을 떠나면 비밀번호를 지운다", () => {
   assert.match(appSource, /BackHandler\.addEventListener/);
-  assert.match(appSource, /onRequestClose=\{\(\) => setIsNativeLoginVisible\(false\)\}/);
-  assert.match(appSource, /onBack=\{\(\) => setIsNativeLoginVisible\(false\)\}/);
+  assert.match(appSource, /onRequestClose=\{goBackFromLogin\}/);
+  assert.match(appSource, /onBack=\{goBackFromLogin\}/);
+  assert.match(appSource, /if \(!nativeLogin.activeProvider\) setLoginScreen\(previousLoginScreen\)/);
+  assert.match(appSource, /if \(loginScreen !== "password"\) setPassword\(""\)/);
 });

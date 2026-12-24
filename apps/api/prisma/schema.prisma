@@ -22,7 +22,7 @@ model User {
   avatarUrl    String?
   locale       String?
   role         UserRole @default(USER)
-  /// 마지막으로 로그인한 세션만 인증한다. 자동 토큰 갱신에서는 이 값을 바꾸지 않는다.
+  /// 일반 계정은 마지막 로그인만 인증한다. 지정된 동시 로그인 계정은 전체 세션 폐기 기준으로 공유한다.
   activeSessionId String?
 
   accounts            AuthAccount[]

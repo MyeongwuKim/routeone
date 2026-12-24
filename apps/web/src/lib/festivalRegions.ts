@@ -1,6 +1,6 @@
 import { SERVICE_REGION_LIST, SERVICE_AREAS } from "@/data/serviceAreas";
 
-/** 전국 행정 코드 또는 예전에 저장한 강원 단축 코드로 축제의 권역·시군구를 찾는다. */
+/** 현재 지원하는 행정 코드 또는 예전에 저장한 강원 단축 코드로 축제의 권역·시군구를 찾는다. */
 export function resolveFestivalRegion(code: string) {
   const value = code.trim();
   const selection = SERVICE_REGION_LIST.find(({ region }) => region.adminCode === value);

@@ -1,5 +1,5 @@
 /** 여행 기록 카드의 테마, 사진과 방문 목록, 페이지 구성을 정의한다. */
-export const ROUTE_POSTER_THEMES = ["journal", "polaroid", "blocks", "pixel", "fantasy"] as const;
+export const ROUTE_POSTER_THEMES = ["journal", "polaroid", "blocks", "pixel", "fantasy", "magazine", "film", "postcard"] as const;
 
 export type RoutePosterThemeId = (typeof ROUTE_POSTER_THEMES)[number];
 
@@ -21,6 +21,7 @@ export type RoutePosterPage = {
 };
 
 export type RoutePosterThemeInput = RoutePosterPage & {
+  language?: "ko" | "en";
   themeId: RoutePosterThemeId;
   backgroundId: string;
   backgroundImageDataUrl?: string | null;

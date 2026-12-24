@@ -6,6 +6,7 @@ query HomeTourCourses($areaCode: String!, $sigunguCode: String, $page: Int!) {
       image
     }
     totalCount
+    hasNextPage
   }
 }
 
@@ -17,5 +18,6 @@ query HomeTourCoursesByDistricts($areaCode: String!, $sigunguCodes: [String!]!, 
       image
     }
     totalCount
+    hasNextPage
   }
 }

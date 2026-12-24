@@ -8,8 +8,7 @@
  * 사진 슬라이더, 이동·닫기 버튼, 사용자 사진 신고 동작으로 구성되어 있다.
  */
 import { useRef, useState, type PointerEvent } from "react";
-import { IoClose } from "react-icons/io5";
-import { MdFlag } from "react-icons/md";
+import { LuChevronLeft, LuChevronRight, LuFlag, LuX } from "react-icons/lu";
 import type { PlacePhotosQuery } from "@/generated/graphql";
 import PhotoReportDialog from "@/features/photo-report/components/PhotoReportDialog";
 import { usePlacePhotoReport } from "@/features/photo-report/hooks/usePlacePhotoReport";
@@ -105,7 +104,7 @@ function PlaceImageViewer({
       >
         <div className="relative w-full overflow-hidden rounded-3xl">
           <div
-            className="flex transition-transform duration-300 ease-out"
+            className="flex motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out"
             style={{
               transform: `translateX(-${target.index * 100}%)`,
             }}
@@ -132,8 +131,8 @@ function PlaceImageViewer({
           </div>
           {isReportedByMe ? (
             <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
-              <span className="flex items-center gap-2 rounded-full bg-slate-900/65 px-4 py-2.5 text-sm font-black text-white shadow-lg backdrop-blur">
-                <MdFlag />
+              <span className="flex items-center gap-2 rounded-full bg-slate-900/65 px-4 py-2.5 text-sm font-bold text-white shadow-lg backdrop-blur">
+                <LuFlag aria-hidden />
                 {text.photoReport.reportedPhoto}
               </span>
             </div>
@@ -149,7 +148,7 @@ function PlaceImageViewer({
                 type="button"
                 disabled={isUpdating}
                 onClick={() => cancelReport(activeUserPhoto.id)}
-                className="rounded-full bg-white/90 px-4 py-2 text-xs font-black text-slate-700 shadow-sm backdrop-blur disabled:opacity-50 dark:bg-slate-900/80 dark:text-white"
+                className="rounded-full bg-white/90 px-4 py-2 text-xs font-bold text-slate-700 shadow-sm backdrop-blur disabled:opacity-50 dark:bg-slate-900/80 dark:text-white"
               >
                 {text.photoReport.cancelReport}
               </button>
@@ -159,9 +158,9 @@ function PlaceImageViewer({
               type="button"
               onClick={() => setReportPhotoId(activeUserPhoto.id)}
               disabled={isUpdating}
-              className="relative z-20 mt-3 flex items-center gap-1.5 rounded-full bg-slate-900/60 px-4 py-2 text-xs font-black text-white shadow-sm backdrop-blur disabled:opacity-50"
+              className="relative z-20 mt-3 flex items-center gap-1.5 rounded-full bg-slate-900/60 px-4 py-2 text-xs font-bold text-white shadow-sm backdrop-blur disabled:opacity-50"
             >
-              <MdFlag />
+              <LuFlag aria-hidden />
               {text.photoReport.report}
             </button>
           )
@@ -172,25 +171,25 @@ function PlaceImageViewer({
         type="button"
         aria-label={text.placeSheet.previousImageAria}
         onClick={showPreviousImage}
-        className="absolute left-3 top-1/2 z-20 flex size-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/70 text-2xl text-slate-700 shadow-sm backdrop-blur transition hover:bg-white/80 dark:bg-slate-900/80 dark:text-white dark:hover:bg-slate-800/90"
+        className="absolute left-3 top-1/2 z-20 flex size-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/70 text-2xl text-slate-700 shadow-sm backdrop-blur motion-safe:transition hover:bg-white/80 dark:bg-slate-900/80 dark:text-white dark:hover:bg-slate-800/90"
       >
-        ‹
+        <LuChevronLeft aria-hidden />
       </button>
       <button
         type="button"
         aria-label={text.placeSheet.nextImageAria}
         onClick={showNextImage}
-        className="absolute right-3 top-1/2 z-20 flex size-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/70 text-2xl text-slate-700 shadow-sm backdrop-blur transition hover:bg-white/80 dark:bg-slate-900/80 dark:text-white dark:hover:bg-slate-800/90"
+        className="absolute right-3 top-1/2 z-20 flex size-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/70 text-2xl text-slate-700 shadow-sm backdrop-blur motion-safe:transition hover:bg-white/80 dark:bg-slate-900/80 dark:text-white dark:hover:bg-slate-800/90"
       >
-        ›
+        <LuChevronRight aria-hidden />
       </button>
       <button
         type="button"
         aria-label={text.placeSheet.imageViewerCloseAria}
         onClick={onClose}
-        className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-20 flex size-10 items-center justify-center rounded-full bg-white/70 text-xl text-slate-700 shadow-sm backdrop-blur transition hover:bg-white/80 dark:bg-slate-900/80 dark:text-white dark:hover:bg-slate-800/90"
+        className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-20 flex size-11 items-center justify-center rounded-full bg-white/70 text-xl text-slate-700 shadow-sm backdrop-blur motion-safe:transition hover:bg-white/80 dark:bg-slate-900/80 dark:text-white dark:hover:bg-slate-800/90"
       >
-        <IoClose />
+        <LuX />
       </button>
       <PhotoReportDialog
         key={reportPhotoId ?? "closed"}

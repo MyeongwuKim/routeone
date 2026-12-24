@@ -198,6 +198,8 @@ export type NativeAuthSessionEndReason = "logout" | "expired";
 export type NativeArrivalNotificationProgress = "queued" | "registering" | "locating";
 
 export type NativeBridgeApi = {
+  /** MP4 청크를 순서대로 기록하고 시스템 공유 시트를 열 수 있는 앱에서만 true다. */
+  videoChunksV1?: boolean;
   getAppInfo?: () => Promise<NativeAppInfo>;
   getCurrentPosition?: (options?: {
     useRealPosition?: boolean;

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
+import { serviceScope } from "./helpers/serviceScope.mjs";
 import { loadEnglishUiText } from "./helpers/englishUiText.mjs";
 
 let server;
@@ -12,6 +13,7 @@ let serviceArea;
 
 before(async () => {
   server = await createServer({
+    plugins: [serviceScope("all")],
     configFile: false,
     root: fileURLToPath(new URL("..", import.meta.url)),
     envDir: fileURLToPath(new URL(".", import.meta.url)),
@@ -148,11 +150,14 @@ test("공개 공유 루트는 재시작 시 시도만 복원하고 좋아요 목
     feed.getState().selectArea("busan");
     feed.getState().updateFilters("busan", "ko", () => ({ tags: [], regions: ["해운대구"], places: [] }));
     assert.deepEqual(feed.getState().applied?.filters.regions, ["해운대구"]);
+    feed.getState().setSortKey("likes-desc");
     const saved = storage.get(storageKey);
     assert.deepEqual(JSON.parse(saved).state, { areaId: "busan" });
 
     const liked = createSharedRouteSelectionStore();
     liked.getState().selectArea("seoul");
+    assert.equal(liked.getState().sortKey, "shared-desc");
+    assert.equal(feed.getState().sortKey, "likes-desc");
     assert.equal(storage.get(storageKey), saved);
 
     feed.setState({ areaId: null, applied: null });
@@ -164,4 +169,14 @@ test("공개 공유 루트는 재시작 시 시도만 복원하고 좋아요 목
     if (previousWindow) Object.defineProperty(globalThis, "window", previousWindow);
     else delete globalThis.window;
   }
+});
+
+test("기간은 태그와 무관하게 실제 일수를 사용하고 지역 조건과 함께 적용한다", () => {
+  const route = createRoute(["강릉"], ["당일치기"]);
+  const selected = { ...filters.EMPTY_SHARED_ROUTE_FILTERS, duration: 2, regions: ["강릉"] };
+  assert.equal(filters.getActiveFilterCount(selected), 2);
+  assert.ok(filters.routeMatchesFilters(route, selected, getUiText("ko")));
+  assert.ok(!filters.routeMatchesFilters(route, { ...selected, duration: 1 }, getUiText("ko")));
+  assert.ok(!filters.routeMatchesFilters(route, { ...selected, regions: ["삼척"] }, getUiText("ko")));
+  assert.ok(filters.routeMatchesFilters({ ...route, tripDays: 6 }, { ...selected, duration: 4 }, englishText));
 });

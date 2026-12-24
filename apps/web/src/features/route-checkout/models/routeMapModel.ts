@@ -48,6 +48,12 @@ export type RouteMapDayOption = {
   comparisonDay?: PlannedRouteDay | null;
 };
 
+/** 지도에는 원래 동선을 그대로 두고, 공개 여행을 가져올 때만 방문한 장소를 추린다. */
+export function getVisitedMapDay(option: Pick<RouteMapDayOption, "day" | "completedItemIds">) {
+  const visited = new Set(option.completedItemIds);
+  return { ...option.day, items: option.day.items.filter(item => visited.has(item.id)) };
+}
+
 export type RouteDisplayVariant = "current" | "comparison";
 
 export type RouteMapViewMode = "all" | "comparison" | "current";
@@ -505,7 +511,7 @@ export function createRoutePointBubbleMarkerIconHtml({
         pointer-events:auto;
         user-select:none;
         cursor:${isStart ? "grab" : "pointer"};
-        font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+        font-family:Pretendard,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
       ">
         <div style="
           position:absolute; top:0; left:4px; z-index:2;
@@ -546,7 +552,7 @@ export function createRoutePointBubbleMarkerIconHtml({
       pointer-events:auto;
       user-select:none;
       cursor:${isStart ? "grab" : "pointer"};
-      font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+      font-family:Pretendard,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
     ">
       ${
         isStart

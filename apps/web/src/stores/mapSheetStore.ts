@@ -28,6 +28,8 @@ export type MapSheetDirectionOrigin = {
 };
 
 export type MapSheetContextAction = {
+  /** 일정 구간에 넣는 동안 일반 카트 대신 편집 중인 일정 기준으로 중복을 판정한다. */
+  isInItinerary?: (place: MapSheetPlace) => boolean;
   /** 장소 상세 하단의 추가 액션 버튼 문구 */
   label: string;
   /** 버튼을 누른 장소를 호출 화면의 담기·삽입 처리로 전달한다. */

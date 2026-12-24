@@ -43,6 +43,8 @@ export default defineConfig(({ mode }) => {
       },
     },
     build: {
+      // WebView는 진입 HTML에 연결된 CSS만 내장하므로 지연 로딩 화면의 스타일도 함께 추출한다.
+      cssCodeSplit: !isNativeWebBundle,
       modulePreload: isNativeWebBundle ? false : undefined,
       rolldownOptions: {
         output: {

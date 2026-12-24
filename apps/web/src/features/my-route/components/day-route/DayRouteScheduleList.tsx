@@ -1,10 +1,12 @@
-/** DAY 일정 팝업에서 날짜별 출발지와 장소를 아코디언으로 표시하고 controller의 순서·방문·시간 편집 동작을 각 행에 연결한다. */
+/** DAY 일정 팝업에서 선택한 날짜의 동선을 보여주고 편집 중에는 여러 날짜를 펼쳐 controller의 순서·방문·시간 편집 동작을 각 행에 연결한다. */
 import { useEffect, useRef } from "react";
-import { MdDirectionsWalk } from "react-icons/md";
+import { LuFootprints } from "react-icons/lu";
 import { useUiText } from "@/lib/uiText";
+import { RouteInlineMap } from "@/features/route-checkout/components/cart-steps/RouteInlineMap";
+import { getLocalizedDayDateLabel } from "../../utils/dayRouteFormatting";
 import DayRouteAccordionItem from "./DayRouteAccordionItem";
 import type { DayRoutePopupController } from "../../hooks/useDayRoutePopupController";
-import { getRouteDateKey, getTodayDateKey } from "../../routeDisplay";
+import { getRouteDateKey, getTodayDateKey, isSkippedStop } from "../../routeDisplay";
 import { getDayRouteStartLocation } from "../../utils/dayRouteStartLocation";
 
 type DayRouteScheduleListProps = {
@@ -22,6 +24,9 @@ function DayRouteScheduleList({
   const todayKey = getTodayDateKey();
   const {
     sortedDays,
+    activeDay,
+    routeMapDayOptions,
+    handleOpenMapForDay,
     focusedStopId,
     expandedDayIds,
     stopsByDayId,
@@ -67,6 +72,15 @@ function DayRouteScheduleList({
     setVerificationPhotoPreviewTarget,
   } = controller;
 
+  const selectedRef = useRef<HTMLButtonElement>(null);
+  const mapDay = routeMapDayOptions.find(option => option.id === activeDay.id)?.day;
+  const selectedStops = stopsByDayId[activeDay.id] ?? [];
+
+  // 긴 일정의 뒤쪽 날짜로 진입해도 선택 버튼이 보이게 한다.
+  useEffect(() => {
+    selectedRef.current?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [activeDay.id, isOrderEditing]);
+
   // 펼침 애니메이션이 끝나기 전에는 뒤쪽 장소가 잘릴 수 있어 이동을 기다린다.
   useEffect(() => {
     if (!openAtCurrentDestination) {
@@ -98,151 +112,191 @@ function DayRouteScheduleList({
   }, [openAtCurrentDestination]);
 
   return (
-    <div ref={scheduleRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-      <div className="space-y-3">
-        {isGpsTestEnabled && indoorTestTarget ? (
-          <section className="rounded-2xl border border-violet-200 bg-gradient-to-br from-violet-50 to-white p-4 shadow-sm dark:border-violet-400/30 dark:from-violet-400/10 dark:to-slate-950">
-            <div className="flex items-start gap-3">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-violet-600 text-xl text-white">
-                <MdDirectionsWalk />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-black text-violet-800 dark:text-violet-100">
-                  {text.dayRoute.indoorTestTitle}
-                </p>
-                <p className="mt-1 text-xs font-semibold leading-5 text-slate-600 dark:text-slate-300">
-                  {text.dayRoute.indoorTestDescription(
-                    indoorTestTarget.stop.place.title
-                  )}
-                </p>
+    <>
+      {!isOrderEditing && (
+        <div className="scrollbar-hide flex shrink-0 gap-1 bg-paper dark:bg-[#061b19] overflow-x-auto px-4 pb-2">
+          {sortedDays.map(day => {
+            const selected = day.id === activeDay.id;
+            return (
+              <button
+                key={day.id}
+                ref={selected ? selectedRef : undefined}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => {
+                  if (selected) scheduleRef.current?.scrollTo({ top: 0 });
+                  else handleSelectDay(day);
+                }}
+                className={`flex min-h-11 shrink-0 items-center gap-2 rounded-full px-3.5 text-sm font-bold tabular-nums motion-safe:transition-colors ${selected
+                  ? "bg-brand-800 text-white"
+                  : "text-slate-600 hover:bg-brand-100/50 dark:text-slate-300 dark:hover:bg-white/10"}`}
+              >
+                DAY {day.dayIndex}
+                <span className="text-[13px] font-medium">{getLocalizedDayDateLabel(day, text)}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <div key={isOrderEditing ? "edit" : activeDay.id} ref={scheduleRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-paper px-4 py-2 dark:bg-[#061b19]">
+        <div className={isOrderEditing ? "divide-y divide-brand-900/10 dark:divide-white/15" : "space-y-4 motion-safe:animate-[routeCheckoutStepEnter_180ms_ease-out]"}>
+          {isGpsTestEnabled && indoorTestTarget ? (
+            <section className="py-2">
+              <div className="flex items-start gap-3">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-800 text-xl text-white">
+                  <LuFootprints />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-brand-800 dark:text-brand-100">
+                    {text.dayRoute.indoorTestTitle}
+                  </p>
+                  <p className="mt-1 text-[13px] font-medium leading-5 text-slate-600 dark:text-slate-300">
+                    {text.dayRoute.indoorTestDescription(
+                      indoorTestTarget.stop.place.title
+                    )}
+                  </p>
+                </div>
               </div>
-            </div>
-            <button
-              type="button"
-              onClick={openIndoorTest}
-              className="mt-3 w-full rounded-xl bg-violet-600 px-3 py-3 text-sm font-black text-white transition active:scale-[0.99]"
-            >
-              {text.dayRoute.indoorTestAction}
-            </button>
-          </section>
-        ) : null}
-        {sortedDays.map((routeDay, dayPosition) => {
-          const routeDayStops = stopsByDayId[routeDay.id] ?? [];
-          const previousDay = sortedDays[dayPosition - 1] ?? null;
-          const nextDay = sortedDays[dayPosition + 1] ?? null;
-
-          return (
-            <DayRouteAccordionItem
-              key={routeDay.id}
-              routeDay={routeDay}
-              isExpanded={expandedDayIds.has(routeDay.id)}
-              orderedStops={routeDayStops}
-              startLocation={getDayRouteStartLocation(routeDay, routeStartLocation)}
-              dailyStartMinutes={dailyStartMinutes}
-              isOrderEditing={isOrderEditing}
-              activeDropIndex={
-                activeDropTarget?.dayId === routeDay.id
-                  ? activeDropTarget.index
-                  : null
-              }
-              draggedStopId={draggedStopId}
-              visitSavingStopId={visitSavingStopId}
-              staySavingStopId={staySavingStopId}
-              isReadOnly={isReadOnly}
-              canEditVisitTimes={canEditVisitTimes}
-              canEditDayStartTime={canEditDayStartTime}
-              canEditStartLocation={canEditStartLocation}
-              canRecordDayStart={
-                canEditDayStartTime &&
-                !routeDay.startedAt &&
-                (isRetrospectiveCompletion ||
-                  (getRouteDateKey(routeDay.date) ?? todayKey) < todayKey)
-              }
-              canEditVerificationPhoto={canEditVerificationPhoto}
-              canToggleVisited={
-                canToggleVisitStatus &&
-                (isRetrospectiveCompletion ||
-                  isVerificationBypassEnabled ||
-                  Boolean(routeDay.startedAt))
-              }
-              canToggleSkipStatus={canToggleSkipStatus}
-              isVisitDateAllowed={visitEnabledDayIds.has(routeDay.id)}
-              showActiveDestination={
-                !isReadOnly &&
-                !isRetrospectiveCompletion &&
-                Boolean(routeDay.startedAt) &&
-                visitEnabledDayIds.has(routeDay.id)
-              }
-              enableVerificationPhotoPreview={
-                enableVerificationPhotoPreview
-              }
-              isGpsTestEnabled={isGpsTestEnabled}
-              gpsTestLocationStopId={gpsTestLocationStopId}
-              focusedStopId={focusedStopId}
-              travelSegmentByKey={travelSegmentByKey}
-              canDeleteDay={isOrderEditing && sortedDays.length > 1}
-              previousDay={previousDay}
-              nextDay={nextDay}
-              onSelect={handleSelectDay}
-              onRequestDeleteDay={handleRequestDeleteDay}
-              onRequestPlannedStartEdit={(selectedDay) =>
-                setDayStartTimeTarget({
-                  routeDay: selectedDay,
-                  mode: "planned",
-                })
-              }
-              onRequestActualStartEdit={(selectedDay) =>
-                setDayStartTimeTarget({
-                  routeDay: selectedDay,
-                  mode: "actual",
-                })
-              }
-              onRequestStartLocationEdit={openStartLocationPicker}
-              onRegisterDropZone={(index, node) =>
-                registerDropZone(routeDay.id, index, node)
-              }
-              onStartDrag={(stop, fromIndex, event) => {
-                startDragStop({
-                  dayId: routeDay.id,
-                  stop,
-                  fromIndex,
-                  event,
-                });
+              <button
+                type="button"
+                onClick={openIndoorTest}
+                className="mt-3 min-h-12 w-full rounded-2xl bg-brand-800 px-3 py-3 text-sm font-bold text-white motion-safe:transition motion-safe:active:scale-[0.99]"
+              >
+                {text.dayRoute.indoorTestAction}
+              </button>
+            </section>
+          ) : null}
+          {/* 건너뛴 경유지를 잇는 직선은 실제 이동과 달라 전체 지도만 제공한다. */}
+          {!isOrderEditing && mapDay && !selectedStops.some(isSkippedStop) && (
+            <RouteInlineMap
+              day={mapDay}
+              comparison={false}
+              onExpand={() => handleOpenMapForDay(activeDay)}
+              onSelect={item => {
+                const stop = selectedStops.find(candidate => candidate.id === item.id);
+                if (stop) handleOpenPlaceDetail(stop);
               }}
-              onMoveStopToDay={(stopId, targetDayId) =>
-                handleMoveStopToDay(stopId, routeDay.id, targetDayId)
-              }
-              onRemoveStop={(stopId) =>
-                handleRemoveStopFromLayout(routeDay.id, stopId)
-              }
-              onRequestStayMinutesEdit={(stop) => {
-                if (!isReadOnly) {
-                  setStayMinutesEditTarget({ routeDay, stop });
-                }
-              }}
-              onRequestVisitTimesEdit={(stop) => {
-                setVisitTimesEditTarget({ routeDay, stop });
-              }}
-              onToggleVisited={(stop) =>
-                handleToggleStopVisited(routeDay, stop)
-              }
-              onToggleSkipped={(stop) => handleToggleStopSkipped(routeDay, stop)}
-              onOpenPlace={handleOpenPlaceDetail}
-              onOpenDirections={(stop) =>
-                handleOpenStopDirections(routeDay, stop)
-              }
-              onEditVerificationPhoto={(stop) =>
-                handleReplaceVerificationPhoto({ routeDay, stop })
-              }
-              onOpenGpsTest={(stop) =>
-                setGpsTestTarget({ routeDay, stop })
-              }
-              onOpenVerificationPhoto={setVerificationPhotoPreviewTarget}
             />
-          );
-        })}
+          )}
+          {sortedDays.map((routeDay, dayPosition) => {
+            if (!isOrderEditing && routeDay.id !== activeDay.id) return null;
+            const routeDayStops = stopsByDayId[routeDay.id] ?? [];
+            const previousDay = sortedDays[dayPosition - 1] ?? null;
+            const nextDay = sortedDays[dayPosition + 1] ?? null;
+
+            return (
+              <DayRouteAccordionItem
+                key={routeDay.id}
+                routeDay={routeDay}
+                isExpanded={!isOrderEditing || expandedDayIds.has(routeDay.id)}
+                orderedStops={routeDayStops}
+                startLocation={getDayRouteStartLocation(routeDay, routeStartLocation)}
+                dailyStartMinutes={dailyStartMinutes}
+                isOrderEditing={isOrderEditing}
+                activeDropIndex={
+                  activeDropTarget?.dayId === routeDay.id
+                    ? activeDropTarget.index
+                    : null
+                }
+                draggedStopId={draggedStopId}
+                visitSavingStopId={visitSavingStopId}
+                staySavingStopId={staySavingStopId}
+                isReadOnly={isReadOnly}
+                canEditVisitTimes={canEditVisitTimes}
+                canEditDayStartTime={canEditDayStartTime}
+                canEditStartLocation={canEditStartLocation}
+                canRecordDayStart={
+                  canEditDayStartTime &&
+                  !routeDay.startedAt &&
+                  (isRetrospectiveCompletion ||
+                    (getRouteDateKey(routeDay.date) ?? todayKey) < todayKey)
+                }
+                canEditVerificationPhoto={canEditVerificationPhoto}
+                canToggleVisited={
+                  canToggleVisitStatus &&
+                  (isRetrospectiveCompletion ||
+                    isVerificationBypassEnabled ||
+                    Boolean(routeDay.startedAt))
+                }
+                canToggleSkipStatus={canToggleSkipStatus}
+                isVisitDateAllowed={visitEnabledDayIds.has(routeDay.id)}
+                showActiveDestination={
+                  !isReadOnly &&
+                  !isRetrospectiveCompletion &&
+                  Boolean(routeDay.startedAt) &&
+                  visitEnabledDayIds.has(routeDay.id)
+                }
+                enableVerificationPhotoPreview={
+                  enableVerificationPhotoPreview
+                }
+                isGpsTestEnabled={isGpsTestEnabled}
+                gpsTestLocationStopId={gpsTestLocationStopId}
+                focusedStopId={focusedStopId}
+                travelSegmentByKey={travelSegmentByKey}
+                canDeleteDay={isOrderEditing && sortedDays.length > 1}
+                previousDay={previousDay}
+                nextDay={nextDay}
+                onSelect={handleSelectDay}
+                onRequestDeleteDay={handleRequestDeleteDay}
+                onRequestPlannedStartEdit={(selectedDay) =>
+                  setDayStartTimeTarget({
+                    routeDay: selectedDay,
+                    mode: "planned",
+                  })
+                }
+                onRequestActualStartEdit={(selectedDay) =>
+                  setDayStartTimeTarget({
+                    routeDay: selectedDay,
+                    mode: "actual",
+                  })
+                }
+                onRequestStartLocationEdit={openStartLocationPicker}
+                onRegisterDropZone={(index, node) =>
+                  registerDropZone(routeDay.id, index, node)
+                }
+                onStartDrag={(stop, fromIndex, event) => {
+                  startDragStop({
+                    dayId: routeDay.id,
+                    stop,
+                    fromIndex,
+                    event,
+                  });
+                }}
+                onMoveStopToDay={(stopId, targetDayId) =>
+                  handleMoveStopToDay(stopId, routeDay.id, targetDayId)
+                }
+                onRemoveStop={(stopId) =>
+                  handleRemoveStopFromLayout(routeDay.id, stopId)
+                }
+                onRequestStayMinutesEdit={(stop) => {
+                  if (!isReadOnly) {
+                    setStayMinutesEditTarget({ routeDay, stop });
+                  }
+                }}
+                onRequestVisitTimesEdit={(stop) => {
+                  setVisitTimesEditTarget({ routeDay, stop });
+                }}
+                onToggleVisited={(stop) =>
+                  handleToggleStopVisited(routeDay, stop)
+                }
+                onToggleSkipped={(stop) => handleToggleStopSkipped(routeDay, stop)}
+                onOpenPlace={handleOpenPlaceDetail}
+                onOpenDirections={(stop) =>
+                  handleOpenStopDirections(routeDay, stop)
+                }
+                onEditVerificationPhoto={(stop) =>
+                  handleReplaceVerificationPhoto({ routeDay, stop })
+                }
+                onOpenGpsTest={(stop) =>
+                  setGpsTestTarget({ routeDay, stop })
+                }
+                onOpenVerificationPhoto={setVerificationPhotoPreviewTarget}
+              />
+            );
+          })}
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 

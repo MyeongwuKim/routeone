@@ -13,23 +13,24 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
-  MdAccessTime,
-  MdArrowBack,
-  MdArrowForward,
-  MdCheck,
-  MdCheckCircle,
-  MdDirectionsCar,
-  MdDragIndicator,
-  MdDeleteOutline,
-  MdEdit,
-  MdFlag,
-  MdImage,
-  MdMyLocation,
-  MdOutlinePlace,
-  MdSkipNext,
-  MdUndo,
-} from "react-icons/md";
+  LuClock3,
+  LuArrowLeft,
+  LuArrowRight,
+  LuCheck,
+  LuCircleCheck,
+  LuCar,
+  LuGripVertical,
+  LuTrash2,
+  LuPencil,
+  LuFlag,
+  LuImage,
+  LuLocateFixed,
+  LuMapPin,
+  LuSkipForward,
+  LuUndo2,
+} from "react-icons/lu";
 import {
+  getUiText,
   localizePlaceCategoryLabel,
   useUiText,
   type UiText,
@@ -52,8 +53,7 @@ function getRouteStopVerificationBadge(stop: MyRouteStop, text: UiText) {
       kind: "gps-photo" as const,
       label: text.dayRoute.gpsVerification,
       previewLabel: text.dayRoute.gpsVerificationPhoto,
-      className:
-        "bg-emerald-50 text-emerald-700 ring-emerald-100 dark:bg-emerald-400/10 dark:text-emerald-100 dark:ring-emerald-400/25",
+      className: "text-emerald-700 dark:text-emerald-100",
     };
   }
 
@@ -62,8 +62,7 @@ function getRouteStopVerificationBadge(stop: MyRouteStop, text: UiText) {
       kind: "gps" as const,
       label: text.dayRoute.gpsVerification,
       previewLabel: text.dayRoute.gpsVerification,
-      className:
-        "bg-sky-50 text-sky-700 ring-sky-100 dark:bg-sky-400/10 dark:text-sky-100 dark:ring-sky-400/25",
+      className: "text-sky-700 dark:text-sky-100",
     };
   }
 
@@ -72,8 +71,7 @@ function getRouteStopVerificationBadge(stop: MyRouteStop, text: UiText) {
       kind: "photo-record" as const,
       label: text.dayRoute.photoRecord,
       previewLabel: text.dayRoute.photoRecord,
-      className:
-        "bg-amber-50 text-amber-700 ring-amber-100 dark:bg-amber-400/10 dark:text-amber-100 dark:ring-amber-400/25",
+      className: "text-amber-800 dark:text-amber-100",
     };
   }
 
@@ -82,8 +80,7 @@ function getRouteStopVerificationBadge(stop: MyRouteStop, text: UiText) {
       kind: "manual" as const,
       label: text.dayRoute.manualCompletion,
       previewLabel: text.dayRoute.manualCompletion,
-      className:
-        "bg-slate-100 text-slate-600 ring-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-700",
+      className: "text-slate-600 dark:text-slate-200",
     };
   }
 
@@ -200,6 +197,7 @@ function RouteStopNode({
   onOpenVerificationPhoto,
 }: RouteStopNodeProps) {
   const text = useUiText();
+  const isKorean = text === getUiText("ko");
   const cardRef = useRef<HTMLDivElement>(null);
   const isVisited = isVisitedStop(stop);
   const isSkipped = isSkippedStop(stop);
@@ -260,7 +258,7 @@ function RouteStopNode({
         }
       : null;
   const stayTimeClass =
-    "inline-flex items-center justify-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-brand-700 ring-1 ring-brand-100 disabled:opacity-45 dark:bg-slate-950 dark:text-brand-100 dark:ring-brand-400/25";
+    "inline-flex max-w-full items-center gap-1 py-1 text-sm font-medium tabular-nums text-brand-700 disabled:opacity-45 dark:text-brand-100";
 
   useEffect(() => {
     if (!isNotificationFocused) {
@@ -277,7 +275,7 @@ function RouteStopNode({
       scrollToCard("auto");
     });
     const timerId = window.setTimeout(() => {
-      scrollToCard("smooth");
+      scrollToCard(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
       cardRef.current?.focus({ preventScroll: true });
     }, NOTIFICATION_FOCUS_SCROLL_DELAY_MS);
 
@@ -288,10 +286,10 @@ function RouteStopNode({
   }, [isNotificationFocused]);
 
   return (
-    <div className={`relative flex gap-3 ${isDragging ? "opacity-35" : ""}`}>
+    <div className={`relative flex gap-2 ${isDragging ? "opacity-35" : ""}`}>
       {!isLast ? (
         <div
-          className={`absolute left-[19px] top-10 h-[calc(100%-1.75rem)] w-0.5 rounded-full ${
+          className={`absolute left-4 top-8 h-full w-px rounded-full ${
             isVisited || isCheckedIn
               ? "bg-brand-500"
               : "bg-slate-200 dark:bg-slate-700"
@@ -299,20 +297,20 @@ function RouteStopNode({
         />
       ) : null}
       <div
-        className={`relative z-10 flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-white text-xs font-black shadow-sm ${
+        className={`relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
           isVisited
-            ? "bg-brand-600 text-white shadow-brand-200"
+            ? "bg-brand-800 text-white"
             : isCheckedIn
               ? "bg-brand-100 text-brand-700 ring-2 ring-brand-400 dark:bg-brand-400/15 dark:text-brand-100"
               : isActiveDestination
-                ? "bg-brand-600 text-white ring-4 ring-brand-200 shadow-lg shadow-brand-200/70 dark:ring-brand-400/30 dark:shadow-none"
-            : "bg-white text-slate-400 ring-2 ring-slate-200 dark:bg-slate-950 dark:text-slate-300 dark:ring-slate-700"
+                ? "bg-brand-800 text-white ring-4 ring-brand-100 dark:ring-brand-400/30"
+                : "bg-brand-100 text-brand-800 dark:bg-[#123530] dark:text-slate-300"
         }`}
       >
         {isVisited ? (
-          <MdCheckCircle className="text-lg" />
+          <LuCircleCheck className="text-lg" />
         ) : isCheckedIn ? (
-          <MdMyLocation className="text-lg" />
+          <LuLocateFixed className="text-lg" />
         ) : (
           index + 1
         )}
@@ -339,18 +337,10 @@ function RouteStopNode({
             event.preventDefault();
             onOpenPlace(stop);
           }}
-          className={`scroll-m-24 rounded-2xl border-2 px-4 py-3 transition ${
-            isOrderEditing
-              ? "border-brand-200 bg-white shadow-sm dark:border-brand-400/30 dark:bg-slate-950"
-              : isVisited
-                ? "cursor-pointer border-brand-500 bg-brand-50 shadow-sm active:scale-[0.99] dark:border-brand-400/40 dark:bg-brand-400/10"
-                : isSkipped
-                  ? "cursor-pointer border-slate-200 bg-slate-50 active:scale-[0.99] dark:border-slate-700 dark:bg-slate-900/70"
-                : isCheckedIn
-                  ? "cursor-pointer border-brand-400 bg-brand-50/60 shadow-sm active:scale-[0.99] dark:border-brand-400/40 dark:bg-brand-400/10"
-                  : isActiveDestination
-                    ? "cursor-pointer border-brand-400 bg-brand-50 shadow-[0_12px_30px_rgba(20,184,166,0.16)] ring-2 ring-brand-200 active:scale-[0.99] dark:border-brand-300 dark:bg-brand-400/10 dark:ring-brand-400/25"
-                : "cursor-pointer border-slate-200 bg-white active:scale-[0.99] dark:border-slate-700 dark:bg-slate-950"
+          className={`scroll-m-24 rounded-2xl px-2 py-2 motion-safe:transition-colors ${isOrderEditing ? "" : "cursor-pointer active:bg-brand-100/50 dark:active:bg-white/10"} ${
+            isActiveDestination || isCheckedIn
+              ? "bg-brand-100/50 dark:bg-brand-400/10"
+              : ""
           } ${
             isNotificationFocused
               ? "outline-4 outline-offset-2 outline-sky-300 dark:outline-sky-400"
@@ -360,11 +350,7 @@ function RouteStopNode({
         >
           <div className="flex items-start gap-3">
             <div
-              className={`relative size-12 shrink-0 overflow-hidden rounded-xl ${
-                isVisited || isCheckedIn || isActiveDestination
-                  ? "ring-2 ring-brand-400"
-                  : "bg-slate-50 dark:bg-slate-900"
-              }`}
+              className="relative size-14 shrink-0 overflow-hidden rounded-2xl bg-brand-100 dark:bg-brand-400/15"
             >
               {stop.place.imageUrl ? (
                 <img
@@ -377,16 +363,16 @@ function RouteStopNode({
                 />
               ) : (
                 <div className="flex h-full w-full items-center justify-center text-brand-600">
-                  <MdOutlinePlace />
+                  <LuMapPin />
                 </div>
               )}
               {isVisited ? (
-                <span className="absolute right-1 top-1 flex size-5 items-center justify-center rounded-full bg-brand-600 text-xs text-white shadow-sm">
-                  <MdCheck />
+                <span className="absolute right-1 top-1 flex size-5 items-center justify-center rounded-full bg-brand-700 text-xs text-white shadow-sm">
+                  <LuCheck />
                 </span>
               ) : isCheckedIn ? (
                 <span className="absolute right-1 top-1 flex size-5 items-center justify-center rounded-full bg-white text-xs text-brand-700 shadow-sm">
-                  <MdMyLocation />
+                  <LuLocateFixed />
                 </span>
               ) : null}
             </div>
@@ -394,12 +380,12 @@ function RouteStopNode({
               <div className="flex items-center gap-2">
                 <div className="min-w-0 flex-1">
                   {isActiveDestination ? (
-                    <span className="mb-1 inline-flex max-w-full items-center gap-1 rounded-full bg-brand-600 px-2 py-0.5 text-[10px] font-black text-white shadow-sm">
-                      <MdFlag className="shrink-0 text-xs" />
+                    <span className="mb-1 inline-flex max-w-full items-center gap-1 text-xs font-bold text-brand-800 dark:text-brand-100">
+                      <LuFlag className="shrink-0 text-xs" />
                       {text.dayRoute.currentDestination}
                     </span>
                   ) : null}
-                  <p className={`truncate text-sm font-black ${isSkipped ? "text-slate-500 dark:text-slate-400" : "text-slate-900 dark:text-white"}`}>
+                  <p className={`[overflow-wrap:anywhere] text-base leading-snug font-bold ${isSkipped ? "line-through text-slate-500 dark:text-slate-400" : "text-slate-900 dark:text-white"}`}>
                     {stop.place.title}
                   </p>
                 </div>
@@ -407,14 +393,14 @@ function RouteStopNode({
                   <div className="ml-auto flex shrink-0 items-center gap-1">
                     <button
                       type="button"
-                      aria-label={`${stop.place.title} 삭제`}
+                      aria-label={`${stop.place.title} ${text.myRoute.delete}`}
                       onClick={(event) => {
                         event.stopPropagation();
                         onRemoveFromRoute();
                       }}
-                      className="flex size-8 shrink-0 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-600"
+                      className="flex size-10 shrink-0 items-center justify-center rounded-full text-lg text-rose-700 dark:text-rose-300"
                     >
-                      <MdDeleteOutline />
+                      <LuTrash2 />
                     </button>
                     <button
                       type="button"
@@ -424,9 +410,9 @@ function RouteStopNode({
                         onStartDrag(event);
                       }}
                       onClick={(event) => event.stopPropagation()}
-                      className="flex size-9 shrink-0 touch-none items-center justify-center rounded-full border border-brand-200 bg-brand-50 text-brand-700 active:cursor-grabbing"
+                      className="flex size-10 shrink-0 touch-none items-center justify-center rounded-full text-xl text-brand-700 active:cursor-grabbing"
                     >
-                      <MdDragIndicator />
+                      <LuGripVertical />
                     </button>
                   </div>
                 ) : canToggleVisited && !isSkipped ? (
@@ -451,42 +437,42 @@ function RouteStopNode({
                           ? text.dayRoute.finishVisitTitle
                           : text.dayRoute.checkInTitle
                     }
-                    className={`flex size-8 shrink-0 items-center justify-center rounded-full border text-base transition active:scale-95 disabled:opacity-40 ${
+                    className={`flex size-11 shrink-0 items-center justify-center rounded-full border text-lg motion-safe:transition motion-safe:active:scale-95 disabled:opacity-40 ${
                       isVisited
                         ? "border-slate-200 bg-white text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
                         : isCheckedIn
-                          ? "border-brand-500 bg-brand-600 text-white"
+                          ? "border-brand-800 bg-brand-800 text-white"
                           : "border-brand-300 bg-brand-50 text-brand-700"
                     }`}
                   >
                     {isVisitSaving ? (
-                      <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                      <span className="size-3.5 motion-safe:animate-spin rounded-full border-2 border-current border-t-transparent" />
                     ) : isVisited ? (
-                      <MdUndo />
+                      <LuUndo2 />
                     ) : isCheckedIn ? (
-                      <MdCheck />
+                      <LuCheck />
                     ) : (
-                      <MdMyLocation />
+                      <LuLocateFixed />
                     )}
                   </button>
                 ) : null}
               </div>
-              <div className="mt-1 flex min-h-6 flex-wrap items-center gap-1.5">
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-black ${
+                  className={`inline-flex items-center gap-1 text-[13px] font-semibold ${
                     isVisited
-                      ? "bg-brand-600 text-white"
+                      ? "text-brand-800 dark:text-brand-100"
                       : isCheckedIn
-                        ? "bg-brand-100 text-brand-700 ring-1 ring-brand-300 dark:bg-brand-400/15 dark:text-brand-100 dark:ring-brand-400/30"
-                      : "bg-slate-100 text-slate-500 ring-1 ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700"
+                        ? "text-brand-700 dark:text-brand-200"
+                        : "text-slate-600 dark:text-slate-300"
                   }`}
                 >
                   {isVisited ? (
-                    <MdCheckCircle className="text-sm" />
+                    <LuCircleCheck className="text-sm" />
                   ) : isSkipped ? (
-                    <MdSkipNext className="text-sm" />
+                    <LuSkipForward className="text-sm" />
                   ) : isCheckedIn ? (
-                    <MdMyLocation className="text-sm" />
+                    <LuLocateFixed className="text-sm" />
                   ) : (
                     <span className="size-1.5 rounded-full bg-slate-400" />
                   )}
@@ -494,139 +480,133 @@ function RouteStopNode({
                 </span>
                 {verificationBadge ? (
                   <span
-                    className={`inline-flex min-h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-black ring-1 ${verificationBadge.className}`}
+                    className={`inline-flex items-center gap-1 text-xs font-semibold ${verificationBadge.className}`}
                   >
                     {verificationBadge.kind === "manual" ? (
-                      <MdCheckCircle className="text-sm" />
+                      <LuCircleCheck className="text-sm" />
                     ) : verificationBadge.kind === "photo-record" ? (
-                      <MdImage className="text-sm" />
+                      <LuImage className="text-sm" />
                     ) : (
-                      <MdMyLocation className="text-sm" />
+                      <LuLocateFixed className="text-sm" />
                     )}
                     {verificationBadge.label}
                   </span>
                 ) : null}
               </div>
-              <p className="mt-1 truncate text-xs font-semibold text-slate-500 dark:text-slate-300">
+              <p className="mt-1 truncate text-[13px] font-medium text-slate-600 dark:text-slate-300">
                 {localizePlaceCategoryLabel(
                   stop.place.categoryLabel ?? stop.place.categoryName,
                   text
                 )}
               </p>
-              {!isSkipped ? <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                {scheduleLabel ? (
-                  canEditVisitTimes && (stop.checkedInAt || isVisited) ? (
-                    <>
-                      <button
-                        type="button"
-                        aria-label={text.dayRoute.editVisitTimesAria(
-                          stop.place.title
-                        )}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          onRequestVisitTimesEdit(stop);
-                        }}
-                        disabled={isVisitSaving}
-                        className={stayTimeClass}
-                      >
-                        {isVisitSaving ? (
-                          <span className="size-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                        ) : (
-                          <MdEdit className="text-sm" />
-                        )}
-                        <span className="whitespace-nowrap">
-                          {scheduleLabel}
-                        </span>
-                      </button>
-                      {stop.visitTimeEditedAt ? (
-                        <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-brand-100 px-2 py-1 text-[9px] font-black text-brand-700 dark:bg-brand-400/20 dark:text-brand-100">
-                          {text.dayRoute.visitTimeEdited}
-                        </span>
-                      ) : null}
-                    </>
-                  ) : (
-                    <>
-                      <span className={stayTimeClass}>
-                        <MdAccessTime className="text-sm" />
-                        <span className="whitespace-nowrap">
-                          {scheduleLabel}
-                        </span>
-                      </span>
-                      {stop.visitTimeEditedAt ? (
-                        <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-brand-100 px-2 py-1 text-[9px] font-black text-brand-700 dark:bg-brand-400/20 dark:text-brand-100">
-                          {text.dayRoute.visitTimeEdited}
-                        </span>
-                      ) : null}
-                    </>
-                  )
-                ) : null}
-                {isReadOnly || isVisited ? (
-                  <span className={stayTimeClass}>
-                    <MdAccessTime className="text-sm" />
-                    <span className="whitespace-nowrap">
-                      {stayDurationLabel}
-                    </span>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onRequestStayMinutesEdit(stop);
-                    }}
-                    disabled={isStaySaving}
-                    className={stayTimeClass}
-                  >
-                    {isStaySaving ? (
-                      <span className="size-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                    ) : (
-                      <MdAccessTime className="text-sm" />
-                    )}
-                    <span className="whitespace-nowrap">
-                      {stayDurationLabel}
-                    </span>
-                  </button>
-                )}
-              </div> : null}
-              <p
-                className={`mt-1 min-h-8 line-clamp-2 text-[11px] leading-4 ${
-                  isVisited
-                    ? "text-slate-500 dark:text-slate-300"
-                    : "text-slate-400 dark:text-slate-500"
-                }`}
-              >
-                {stop.place.address}
-              </p>
-              {isOrderEditing ? (
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onMoveToPreviousDay?.();
-                    }}
-                    disabled={!onMoveToPreviousDay}
-                    className="inline-flex items-center justify-center gap-1 rounded-xl border border-brand-200 bg-brand-50 px-2 py-2 text-[11px] font-black text-brand-700 disabled:opacity-35"
-                  >
-                    <MdArrowBack />
-                    {previousDayIndex ? `DAY ${previousDayIndex}` : "이전 DAY"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onMoveToNextDay?.();
-                    }}
-                    disabled={!onMoveToNextDay}
-                    className="inline-flex items-center justify-center gap-1 rounded-xl border border-brand-200 bg-brand-50 px-2 py-2 text-[11px] font-black text-brand-700 disabled:opacity-35"
-                  >
-                    {nextDayIndex ? `DAY ${nextDayIndex}` : "다음 DAY"}
-                    <MdArrowForward />
-                  </button>
-                </div>
-              ) : null}
             </div>
           </div>
+          {!isSkipped ? <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 [&_button]:min-h-10">
+            {scheduleLabel ? (
+              canEditVisitTimes && (stop.checkedInAt || isVisited) ? (
+                <>
+                  <button
+                    type="button"
+                    aria-label={text.dayRoute.editVisitTimesAria(
+                      stop.place.title
+                    )}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onRequestVisitTimesEdit(stop);
+                    }}
+                    disabled={isVisitSaving}
+                    className={stayTimeClass}
+                  >
+                    {isVisitSaving ? (
+                      <span className="size-3 motion-safe:animate-spin rounded-full border-2 border-current border-t-transparent" />
+                    ) : (
+                      <LuPencil className="text-sm" />
+                    )}
+                    <span className="break-words">
+                      {scheduleLabel}
+                    </span>
+                  </button>
+                  {stop.visitTimeEditedAt ? (
+                    <span className="inline-flex shrink-0 items-center py-1 text-xs font-semibold text-brand-700 dark:text-brand-100">
+                      {text.dayRoute.visitTimeEdited}
+                    </span>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  <span className={stayTimeClass}>
+                    <LuClock3 className="text-sm" />
+                    <span className="break-words">
+                      {scheduleLabel}
+                    </span>
+                  </span>
+                  {stop.visitTimeEditedAt ? (
+                    <span className="inline-flex shrink-0 items-center py-1 text-xs font-semibold text-brand-700 dark:text-brand-100">
+                      {text.dayRoute.visitTimeEdited}
+                    </span>
+                  ) : null}
+                </>
+              )
+            ) : null}
+            {isReadOnly || isVisited ? (
+              <span className={stayTimeClass}>
+                <LuClock3 className="text-sm" />
+                <span className="break-words">
+                  {stayDurationLabel}
+                </span>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onRequestStayMinutesEdit(stop);
+                }}
+                disabled={isStaySaving}
+                className={stayTimeClass}
+              >
+                {isStaySaving ? (
+                  <span className="size-3 motion-safe:animate-spin rounded-full border-2 border-current border-t-transparent" />
+                ) : (
+                  <LuClock3 className="text-sm" />
+                )}
+                <span className="break-words">
+                  {stayDurationLabel}
+                </span>
+              </button>
+            )}
+          </div> : null}
+          <p className="mt-1 line-clamp-2 text-[13px] leading-5 text-slate-600 [overflow-wrap:anywhere] dark:text-slate-300">
+            {stop.place.address}
+          </p>
+          {isOrderEditing ? (
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onMoveToPreviousDay?.();
+                }}
+                disabled={!onMoveToPreviousDay}
+                className="inline-flex items-center justify-center min-h-11 gap-1 rounded-xl bg-brand-100/60 dark:bg-brand-400/15 px-2 py-2 text-sm font-bold text-brand-700 disabled:opacity-35"
+              >
+                <LuArrowLeft />
+                {previousDayIndex ? `DAY ${previousDayIndex}` : isKorean ? "이전 DAY" : "Previous day"}
+              </button>
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onMoveToNextDay?.();
+                }}
+                disabled={!onMoveToNextDay}
+                className="inline-flex items-center justify-center min-h-11 gap-1 rounded-xl bg-brand-100/60 dark:bg-brand-400/15 px-2 py-2 text-sm font-bold text-brand-700 disabled:opacity-35"
+              >
+                {nextDayIndex ? `DAY ${nextDayIndex}` : isKorean ? "다음 DAY" : "Next day"}
+                <LuArrowRight />
+              </button>
+            </div>
+          ) : null}
           {!isOrderEditing ? (
             <RouteStopActions
               placeTitle={stop.place.title}
@@ -649,16 +629,16 @@ function RouteStopNode({
                 onToggleSkipped(stop);
               }}
               disabled={isVisitSaving || isVisitActionBusy}
-              className="mt-2 inline-flex min-h-11 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-50 disabled:cursor-wait disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300"
+              className="mt-1 inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-brand-100/50 disabled:cursor-wait disabled:opacity-50 dark:text-slate-300 dark:hover:bg-white/10"
             >
-              {isVisitSaving ? <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" /> : isSkipped ? <MdUndo className="shrink-0 text-base" /> : <MdSkipNext className="shrink-0 text-base" />}
+              {isVisitSaving ? <span className="size-3.5 motion-safe:animate-spin rounded-full border-2 border-current border-t-transparent" /> : isSkipped ? <LuUndo2 className="shrink-0 text-base" /> : <LuSkipForward className="shrink-0 text-base" />}
               {isSkipped ? text.dayRoute.undoSkipStop : text.dayRoute.skipStop}
             </button>
           ) : null}
         </div>
         {!isLast && !isSkipped && travelSegmentToNext ? (
-          <div className="ml-1 mt-2 inline-flex items-center gap-1 rounded-full bg-brand-50 px-2.5 py-1 text-[11px] font-bold text-brand-700 dark:bg-brand-400/10 dark:text-brand-100">
-            <MdDirectionsCar className="text-sm" />
+          <div className="ml-2 mt-2 inline-flex items-center gap-1.5 py-1 text-[13px] font-medium text-slate-600 dark:text-slate-300">
+            <LuCar className="text-sm" />
             {text.dayRoute.nextPlaceTravel(
               getTravelSegmentLabel(travelSegmentToNext, text)
             )}

@@ -55,6 +55,8 @@ export function memoryDatabase(initial = {}) {
       if (key === "OR") return value.some(condition => matches(row, condition));
       if (key === "AND") return value.every(condition => matches(row, condition));
       if (key === "NOT") return !matches(row, value);
+      if (value && typeof value === "object" && "startsWith" in value) return row[key]?.startsWith(value.startsWith);
+      if (value && typeof value === "object" && "has" in value) return row[key]?.includes(value.has);
       if (value && typeof value === "object" && "in" in value) return value.in.includes(row[key]);
       if (value && typeof value === "object" && "notIn" in value) return !value.notIn.includes(row[key]);
       if (value && typeof value === "object" && "isSet" in value) return (row[key] !== undefined) === value.isSet;

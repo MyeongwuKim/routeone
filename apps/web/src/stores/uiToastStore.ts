@@ -9,13 +9,16 @@
  */
 import { create } from "zustand";
 
+type ToastTone = "info" | "success" | "error";
+
 type UiToastState = {
+  tone: ToastTone;
   /** TopToast에 표시할 현재 문구. 닫힘 애니메이션까지 끝나면 null */
   message: string | null;
   /** 진입·닫힘 애니메이션에서 사용하는 실제 노출 상태 */
   isVisible: boolean;
   /** 기존 예약을 취소하고 메시지를 표시한 뒤 durationMs 후 닫힘을 시작한다. */
-  showToast: (message: string, durationMs?: number) => void;
+  showToast: (message: string, durationMs?: number, tone?: ToastTone) => void;
   /** 예약된 진입·닫힘 작업을 취소하고 메시지와 노출 상태를 즉시 초기화한다. */
   hideToast: () => void;
 };
@@ -26,7 +29,8 @@ let enterTimer: ReturnType<typeof setTimeout> | null = null;
 export const useUiToastStore = create<UiToastState>((set) => ({
   message: null,
   isVisible: false,
-  showToast: (message, durationMs = 1800) => {
+  tone: "info",
+  showToast: (message, durationMs = 1800, tone = "info") => {
     if (enterTimer) {
       clearTimeout(enterTimer);
       enterTimer = null;
@@ -36,7 +40,7 @@ export const useUiToastStore = create<UiToastState>((set) => ({
       hideTimer = null;
     }
 
-    set({ message, isVisible: false });
+    set({ message, tone, isVisible: false });
 
     enterTimer = setTimeout(() => {
       set({ isVisible: true });
@@ -47,7 +51,7 @@ export const useUiToastStore = create<UiToastState>((set) => ({
       set({ isVisible: false });
       hideTimer = setTimeout(() => {
         set({ message: null });
-      }, 430);
+      }, 240);
     }, durationMs);
   },
   hideToast: () => {

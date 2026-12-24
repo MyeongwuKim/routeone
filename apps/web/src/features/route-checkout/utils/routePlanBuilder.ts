@@ -11,6 +11,8 @@ import type {
   RouteStartLocation,
   TravelTempo,
 } from "../models/routePlanTypes";
+import { mealAt, mealWindows } from "./routeMealWindows";
+import { routeOpening } from "./routeOpening";
 
 type RoutePlannerPlace = {
   place: MapSheetPlace;
@@ -25,6 +27,12 @@ type RoutePlannerState = {
   currentMinutes: number;
   previousPlace: MapSheetPlace | null;
   remainingPlaces: RoutePlannerPlace[];
+  foodCount: number;
+  lastFoodStart: number | null;
+  consecutiveFoods: number;
+  projectedConsecutiveFoods: number;
+  closedVisits: number;
+  hasOverrun: boolean;
   score: number;
 };
 
@@ -48,10 +56,9 @@ const TEMPO_STAY_MINUTES: Record<TravelTempo, Record<string, number>> = {
 
 const ROUTE_BEAM_WIDTH = 80;
 const DAY_PLACE_COUNT_DEVIATION_PENALTY = 90;
-const LUNCH_START_MINUTES = 11 * 60 + 30;
-const LUNCH_END_MINUTES = 13 * 60 + 20;
-const DINNER_START_MINUTES = 17 * 60 + 30;
-const DINNER_END_MINUTES = 19 * 60 + 10;
+const [LUNCH_START_MINUTES, LUNCH_END_MINUTES] = mealWindows.lunch;
+const ADDITIONAL_FOOD_PENALTY = 350;
+const REPEATED_MEAL_PENALTY = 750;
 
 function addDays(dateValue: string, days: number) {
   const [yearText, monthText, dayText] = dateValue.split("-");
@@ -137,7 +144,7 @@ function getTempoTravelWeight(tempo: TravelTempo) {
   return 1.8;
 }
 
-function getCafeWindow(tempo: TravelTempo) {
+export function getCafeWindow(tempo: TravelTempo) {
   if (tempo === "relaxed") {
     return {
       start: 13 * 60,
@@ -162,6 +169,8 @@ function getCategoryTimeScore(options: {
   category: RoutePlaceCategory;
   startMinutes: number;
   tempo: TravelTempo;
+  foodCount: number;
+  lastFoodStart: number | null;
   hasFoodRemaining: boolean;
   previousCategory: RoutePlaceCategory | null;
 }) {
@@ -169,20 +178,24 @@ function getCategoryTimeScore(options: {
     options;
 
   if (category === "food") {
-    const lunchDistance = getTimeWindowDistance(
-      startMinutes,
-      LUNCH_START_MINUTES,
-      LUNCH_END_MINUTES
-    );
-    const dinnerDistance = getTimeWindowDistance(
-      startMinutes,
-      DINNER_START_MINUTES,
-      DINNER_END_MINUTES
-    );
-    const isMealTime = lunchDistance === 0 || dinnerDistance === 0;
-    let score = Math.min(lunchDistance, dinnerDistance) * 0.8;
+    const lunchDistance = getTimeWindowDistance(startMinutes, ...mealWindows.lunch);
+    const dinnerDistance = getTimeWindowDistance(startMinutes, ...mealWindows.dinner);
+    const meal = mealAt(startMinutes);
+    const previous = options.lastFoodStart;
+    const previousMeal = previous === null ? null : mealAt(previous);
+    // 점심 이후에는 저녁까지의 거리를 비교한다. 시간대 밖에서도 식사 간격이 짧으면 감점한다.
+    const distance = previousMeal === "lunch"
+      ? dinnerDistance
+      : Math.min(lunchDistance, dinnerDistance);
+    let score = distance * 0.8 + options.foodCount * ADDITIONAL_FOOD_PENALTY;
+    if (previous !== null) {
+      score += Math.max(0, 180 - (startMinutes - previous));
+    }
+    if (meal && meal === previousMeal) {
+      score += REPEATED_MEAL_PENALTY;
+    }
 
-    if (isMealTime) {
+    if (meal) {
       score -= 110;
     }
 
@@ -190,7 +203,7 @@ function getCategoryTimeScore(options: {
       score += 70;
     }
 
-    if (previousCategory === "tourist" && isMealTime) {
+    if (previousCategory === "tourist" && meal) {
       score -= 20;
     }
 
@@ -289,6 +302,7 @@ function appendPlaceToRouteState(options: {
   candidate: RoutePlannerPlace;
   dayIndex: number;
   dayAllocationPenalty: number;
+  remainingFoods: number;
   dailyStartMinutes: number;
   dailyEndMinutes: number;
   tempo: TravelTempo;
@@ -299,6 +313,7 @@ function appendPlaceToRouteState(options: {
     candidate,
     dayIndex,
     dayAllocationPenalty,
+    remainingFoods,
     dailyStartMinutes,
     dailyEndMinutes,
     tempo,
@@ -317,15 +332,24 @@ function appendPlaceToRouteState(options: {
   const startMinutes = baseMinutes + travelMinutes;
   const endMinutes = startMinutes + candidate.stayMinutes;
   const overMinutes = Math.max(0, endMinutes - dailyEndMinutes);
+  const closed = Boolean(candidate.place.operatingHours || candidate.place.restDate) &&
+    routeOpening(candidate.place, state.days[dayIndex].date, startMinutes, endMinutes) === "closed";
   const previousCategory = previousPlace
     ? getRoutePlaceCategory(previousPlace)
     : null;
   const remainingPlaces = state.remainingPlaces.filter(
     (item) => item.place.id !== candidate.place.id
   );
-  const hasFoodRemaining = remainingPlaces.some(
-    (item) => item.category === "food"
-  );
+  const foodCount = isNewDay ? 0 : state.foodCount;
+  const lastFoodStart = isNewDay ? null : state.lastFoodStart;
+  const isFood = candidate.category === "food";
+  const consecutiveFoods = state.consecutiveFoods + Number(isFood && previousCategory === "food");
+  // 남은 일반 장소와 다음 날짜마다 식당을 한 번씩 분리할 수 있다.
+  // 지금 관광지를 소진하면 나중에 피할 수 없는 연속 방문도 후보를 줄이기 전에 센다.
+  const nonFoodPlaces = remainingPlaces.length - remainingFoods;
+  const futureDays = state.days.length - dayIndex - 1;
+  const foodSlots = nonFoodPlaces + futureDays + Number(!isFood);
+  const projectedConsecutiveFoods = consecutiveFoods + Math.max(0, remainingFoods - foodSlots);
   const routeItem: PlannedRouteItem = {
     id: candidate.place.id,
     place: candidate.place,
@@ -344,7 +368,9 @@ function appendPlaceToRouteState(options: {
       category: candidate.category,
       startMinutes,
       tempo,
-      hasFoodRemaining,
+      foodCount,
+      lastFoodStart,
+      hasFoodRemaining: remainingFoods > 0,
       previousCategory,
     }) +
     overMinutes * 22 +
@@ -356,6 +382,12 @@ function appendPlaceToRouteState(options: {
     currentMinutes: endMinutes,
     previousPlace: candidate.place,
     remainingPlaces,
+    foodCount: foodCount + Number(isFood),
+    lastFoodStart: isFood ? startMinutes : lastFoodStart,
+    consecutiveFoods,
+    projectedConsecutiveFoods,
+    closedVisits: state.closedVisits + Number(closed),
+    hasOverrun: state.hasOverrun || overMinutes > 0,
     score,
   } satisfies RoutePlannerState;
 }
@@ -391,7 +423,7 @@ function getDayBreakPenalty(options: {
 
 /**
  * 장소가 충분하면 선택한 모든 DAY에 배치하고, 부족하면 앞 날짜부터 한 곳씩 배치한다.
- * 일일 시간 초과를 우선 피하면서 방문 수·이동거리·식사와 카페 시간대를 점수로 비교한다.
+ * 종료 시각을 지키는 후보 중 휴무·영업시간 위반이 적은 순서를 우선한다. 알 수 없는 영업 정보는 감점하지 않는다.
  * 수용할 시간이 부족해도 장소를 제외하지 않고 isOverSchedule로 알린다. 원본 입력은 변경하지 않는다.
  */
 export function buildRoutePlan(options: {
@@ -435,6 +467,12 @@ export function buildRoutePlan(options: {
       currentMinutes: options.dailyStartMinutes,
       previousPlace: null,
       remainingPlaces: routePlaces,
+      foodCount: 0,
+      lastFoodStart: null,
+      consecutiveFoods: 0,
+      projectedConsecutiveFoods: 0,
+      closedVisits: 0,
+      hasOverrun: false,
       score: 0,
     },
   ];
@@ -448,7 +486,9 @@ export function buildRoutePlan(options: {
         return;
       }
 
+      const foodsLeft = state.remainingPlaces.filter((item) => item.category === "food").length;
       state.remainingPlaces.forEach((candidate) => {
+        const remainingFoods = foodsLeft - Number(candidate.category === "food");
         const currentDayPlaceCount = state.days[state.dayIndex].items.length;
         const remainingDayCount = activeDayCount - state.dayIndex - 1;
         const balancedPlaceCount = Math.ceil(
@@ -463,6 +503,7 @@ export function buildRoutePlan(options: {
         const currentDayState = appendPlaceToRouteState({
           state,
           candidate,
+          remainingFoods,
           dayIndex: state.dayIndex,
           dayAllocationPenalty:
             Math.max(0, currentDayPlaceCount + 1 - balancedPlaceCount) *
@@ -472,18 +513,18 @@ export function buildRoutePlan(options: {
           tempo: options.tempo,
           currentLocation: options.currentLocation,
         });
-        const hasFoodRemaining = state.remainingPlaces.some(
-          (item) => item.category === "food"
-        );
+
         const hasCafeRemaining = state.remainingPlaces.some(
           (item) => item.category === "cafe"
         );
         const cafeWindow = getCafeWindow(options.tempo);
         const shouldTryNextDay =
           mustMoveToNextDay ||
+          currentDayState.closedVisits > state.closedVisits ||
+          (foodsLeft > 0 && state.foodCount > 0) ||
           currentDayState.currentMinutes > options.dailyEndMinutes ||
           state.currentMinutes >= options.dailyEndMinutes - 120 ||
-          (hasFoodRemaining && state.currentMinutes > LUNCH_END_MINUTES) ||
+          (foodsLeft > 0 && state.currentMinutes > LUNCH_END_MINUTES) ||
           (hasCafeRemaining && state.currentMinutes > cafeWindow.end) ||
           currentDayPlaceCount >= balancedPlaceCount;
 
@@ -496,6 +537,7 @@ export function buildRoutePlan(options: {
             appendPlaceToRouteState({
               state,
               candidate,
+              remainingFoods,
               dayIndex: state.dayIndex + 1,
               dayAllocationPenalty: getDayBreakPenalty({
                 currentMinutes: state.currentMinutes,
@@ -516,11 +558,15 @@ export function buildRoutePlan(options: {
     });
 
     beam = nextBeam
-      .sort((a, b) => a.score - b.score)
+      .sort((a, b) =>
+        Number(a.hasOverrun) - Number(b.hasOverrun) ||
+        a.closedVisits - b.closedVisits ||
+        a.projectedConsecutiveFoods - b.projectedConsecutiveFoods || a.score - b.score
+      )
       .slice(0, ROUTE_BEAM_WIDTH);
   }
 
-  return beam.sort((a, b) => a.score - b.score)[0]?.days ?? emptyDays;
+  return beam[0]?.days ?? emptyDays;
 }
 
 export function recalculateRouteDay(options: {

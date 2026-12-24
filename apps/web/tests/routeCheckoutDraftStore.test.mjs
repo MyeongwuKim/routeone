@@ -92,6 +92,17 @@ test("새 저장소를 열면 날짜·출발지·적용 전후 편집과 저장 
   assert.equal(restored.getState().draft.createAttempt.requestId, "same-request-id");
 });
 
+test("직전 적용본은 저장소를 다시 열어도 유지한다", () => {
+  const storage = memoryStorage();
+  const draft = createDraft();
+  draft.editor.previous = draft.editor.applied;
+  draft.editor.applied = draft.editor.draft;
+  createRouteCheckoutDraftStore(storage).getState().saveDraft(draft);
+  const restored = createRouteCheckoutDraftStore(storage).getState().draft;
+  assert.deepEqual(restored.editor.previous, draft.editor.previous);
+  assert.notDeepEqual(restored.editor.previous, restored.editor.applied);
+});
+
 test("작성자 승계는 비로그인 초안만 허용하고 다른 계정의 초안은 삭제한다", () => {
   const storage = memoryStorage();
   const store = createRouteCheckoutDraftStore(storage);
@@ -154,6 +165,7 @@ test("손상·다른 저장 버전·유효하지 않은 필드는 복원하지 �
     { ...createDraft(), form: { ...createDraft().form, travelStartDate: "2026-02-30" } },
     { ...createDraft(), savedPlaces: [{ ...createDraft().savedPlaces[0], place: { ...place("bad"), lat: 200 } }] },
     { ...createDraft(), editor: { applied: {}, draft: {} } },
+    { ...createDraft(), editor: { ...createDraft().editor, previous: {} } },
     { ...createDraft(), createAttempt: { inputKey: "body", requestId: "" } },
     { ...createDraft(), context: { mode: "append", target: { routeId: "missing-fields" } } },
   ];

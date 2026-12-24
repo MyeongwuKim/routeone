@@ -157,3 +157,155 @@ test("편집 재계산은 사용자가 정한 날짜별 순서·출발지·체�
   assert.ok(recalculated.flatMap((day) => day.items).every((item) => item.stayMinutes === 45));
   assert.deepEqual(edited, original);
 });
+
+function placesWithFood(tourists, restaurants) {
+  const places = nearbyPlaces(tourists + restaurants);
+  for (const { place } of places.slice(tourists)) {
+    Object.assign(place, {
+      contentTypeId: "39",
+      contentTypeLabel: "음식점",
+      categoryName: "한식",
+    });
+  }
+  return places;
+}
+
+function foodStarts(day) {
+  return day.items.filter((item) => item.place.contentTypeId === "39")
+    .map((item) => item.startMinutes);
+}
+
+test("09~18시 관광지 3곳과 식당 2곳은 점심 후 관광지를 거쳐 마지막에 두 번째 식당을 방문한다", () => {
+  const places = placesWithFood(3, 2);
+  const [day] = plan(places, { tripDays: 1 });
+  assertPlacesPreserved([day], places);
+  assert.deepEqual(foodStarts(day), [744, 920]);
+  let minutes = 540;
+  for (const item of day.items) {
+    assert.equal(item.startMinutes, minutes + 8);
+    assert.equal(item.stayMinutes, item.place.contentTypeId === "39" ? 70 : 90);
+    minutes = item.startMinutes + item.stayMinutes;
+    assert.equal(item.endMinutes, minutes);
+  }
+});
+
+test("시간이 충분하면 두 식당을 점심과 저녁에 나눈다", () => {
+  const places = placesWithFood(5, 2);
+  const [day] = plan(places, { tripDays: 1, dailyEndMinutes: 1200 });
+  assertPlacesPreserved([day], places);
+  const [lunch, dinner] = foodStarts(day);
+  assert.ok(lunch >= 690 && lunch <= 800);
+  assert.ok(dinner >= 1050 && dinner <= 1150);
+  assert.ok(day.items.every((item) => !item.isOverSchedule));
+});
+
+test("짧은 체류로 관광지를 사이에 두어도 같은 점심에 두 번 배치하지 않는다", () => {
+  const places = placesWithFood(2, 2);
+  const [day] = plan(places, {
+    tripDays: 1,
+    dailyStartMinutes: 690,
+    stayOverrides: Object.fromEntries(places.map(({ id }) => [id, 30])),
+  });
+  assert.deepEqual(foodStarts(day), [698, 812]);
+  assert.ok(day.items.every((item) => item.stayMinutes === 30));
+});
+
+test("식당은 날짜별로 나누고 식당만 남아 연속 방문이 불가피해도 모두 유지한다", () => {
+  for (const [tourists, restaurants] of [[3, 2], [6, 2], [0, 3], [0, 4]]) {
+    const places = placesWithFood(tourists, restaurants);
+    const days = plan(places);
+    assertPlacesPreserved(days, places);
+    assert.deepEqual(days.map((day) => foodStarts(day).length).sort(),
+      [Math.floor(restaurants / 2), Math.ceil(restaurants / 2)]);
+  }
+});
+
+test("장소가 많아도 식당 사이에 필요한 관광지를 남겨 둔다", () => {
+  const places = placesWithFood(4, 5);
+  const [day] = plan(places, { tripDays: 1, tempo: "packed", dailyEndMinutes: 1200 });
+  assertPlacesPreserved([day], places);
+  assert.deepEqual(day.items.map((item) => item.place.contentTypeId),
+    ["39", "12", "39", "12", "39", "12", "39", "12", "39"]);
+});
+
+test("자동 배치는 저녁 중복을 피하고 수동 재계산은 연속 식당을 그대로 둔다", () => {
+  const places = placesWithFood(2, 2);
+  const options = {
+    tripDays: 1,
+    dailyStartMinutes: 1050,
+    dailyEndMinutes: 1260,
+    tempo: "balanced",
+    currentLocation: origin,
+    stayOverrides: Object.fromEntries(places.map(({ id }) => [id, 30])),
+  };
+  const [day] = plan(places, options);
+  assert.deepEqual(foodStarts(day), [1058, 1172]);
+  const items = [...day.items].sort((a, b) => b.place.contentTypeId.localeCompare(a.place.contentTypeId));
+  const [edited] = recalculateRoutePlanDays({ ...options, routePlan: [{ ...day, items }] });
+  assert.deepEqual(foodStarts(edited), [1058, 1096]);
+  assert.deepEqual(edited.items.map((item) => item.id), items.map((item) => item.id));
+});
+
+// 좌표와 영업시간은 실제 업체 정보가 아닌 강원 여행 테스트용 값이다.
+test("강릉 당일 여행에서 점심·오후 카페·저녁을 각 영업 구간 안에 배치한다", () => {
+  const places = placesWithFood(4, 3);
+  Object.assign(places[4].place, { title: "강릉 저녁 식당", operatingHours: "17:30~21:00" });
+  Object.assign(places[5].place, { title: "초당 점심 식당", operatingHours: "11:30~14:00" });
+  Object.assign(places[6].place, {
+    title: "안목 커피",
+    contentTypeLabel: "카페",
+    categoryName: "카페",
+    operatingHours: "14:00~18:00",
+  });
+  const [day] = plan(places, { tripDays: 1, dailyEndMinutes: 1200 });
+  assertPlacesPreserved([day], places);
+  const visits = day.items.filter((item) => item.place.contentTypeId === "39");
+  assert.deepEqual(visits.map((item) => item.place.title), ["초당 점심 식당", "안목 커피", "강릉 저녁 식당"]);
+  const [lunch, cafe, dinner] = visits;
+  assert.ok(lunch.startMinutes >= 690 && lunch.startMinutes <= 800 && lunch.endMinutes <= 840);
+  assert.ok(cafe.startMinutes >= 840 && cafe.startMinutes <= 1020 && cafe.endMinutes <= 1080);
+  assert.equal(cafe.stayMinutes, 50);
+  assert.ok(dinner.startMinutes >= 1050 && dinner.startMinutes <= 1150 && dinner.endMinutes <= 1200);
+});
+
+test("강릉·속초 1박 2일은 월요일 휴관을 피해 도시별로 묶고 장거리 이동을 한 번만 계산한다", () => {
+  const places = nearbyPlaces(4);
+  for (const [index, { place }] of places.entries()) {
+    if (index % 2 === 0) {
+      Object.assign(place, { title: "강릉 전시관", restDate: "매주 월요일" });
+    } else {
+      Object.assign(place, { title: "속초 해변", lat: 38.2, lng: 128.6 + index * 0.001 });
+    }
+  }
+  const days = plan(places);
+  assertPlacesPreserved(days, places);
+  assert.deepEqual(days.map((day) => day.items.map((item) => item.place.title)), [
+    ["속초 해변", "속초 해변"],
+    ["강릉 전시관", "강릉 전시관"],
+  ]);
+  const [longTrip, ...localTrips] = days.flatMap((day) => day.items.map((item) => item.travelMinutesFromPrevious));
+  assert.ok(longTrip >= 90 && longTrip <= 100);
+  assert.deepEqual(localTrips, [8, 8, 8]);
+});
+
+test("월요일에 두 곳이 휴관하면 첫날 한 곳만 방문하고 나머지는 화요일로 넘긴다", () => {
+  const places = nearbyPlaces(3);
+  places[0].place.restDate = "매주 월요일";
+  places[1].place.restDate = "2026-11-30";
+  places[2].place.operatingHours = "계절별 상이";
+  const days = plan(places);
+  assertPlacesPreserved(days, places);
+  assert.deepEqual(days[0].items.map((item) => item.id), [places[2].place.id]);
+  assert.equal(days[1].items.length, 2);
+});
+
+test("휴무를 피할 수 없어도 담은 장소를 유지하고 불명확한 영업시간은 순위에 반영하지 않는다", () => {
+  const places = nearbyPlaces(3);
+  const options = { tripDays: 1 };
+  const order = () => plan(places, options)[0].items.map((item) => item.id);
+  const before = order();
+  places[0].place.operatingHours = "계절별 상이";
+  assert.deepEqual(order(), before);
+  places[1].place.restDate = "매주 월요일";
+  assertPlacesPreserved(plan(places, options), places);
+});

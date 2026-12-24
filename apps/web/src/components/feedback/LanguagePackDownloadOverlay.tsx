@@ -4,6 +4,36 @@ import { createPortal } from "react-dom";
 import { useAppLanguageStore } from "@/stores/appLanguageStore";
 import AppStatusIcon from "./AppStatusIcon";
 
+/** 전체 크기를 모를 때는 점으로 대기 상태를 알리고, 비율을 받으면 진행바와 백분율을 표시한다. */
+export function LanguageDownloadProgress({ progress }: { progress: number | null }) {
+  const percentage = progress === null ? null : Math.round(progress * 100);
+
+  return (
+    <div className="mt-4 flex w-full items-center justify-center gap-3">
+      <div
+        role="progressbar"
+        aria-label="영어 언어팩 준비 진행률"
+        aria-valuenow={percentage ?? undefined}
+        className={percentage === null ? undefined : "h-1.5 flex-1 overflow-hidden rounded-full bg-[#dce9e1] dark:bg-white/20"}
+      >
+        {percentage === null ? (
+          <AppStatusIcon />
+        ) : (
+          <span
+            className="block h-full rounded-full bg-[#215a45] motion-safe:transition-[width] dark:bg-[#a9d7bc]"
+            style={{ width: `${percentage}%` }}
+          />
+        )}
+      </div>
+      {percentage !== null && (
+        <span className="min-w-10 text-right text-[13px] font-medium tabular-nums text-brand-700 dark:text-brand-300">
+          {percentage}%
+        </span>
+      )}
+    </div>
+  );
+}
+
 function DownloadDialog({ progress }: { progress: number | null }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -35,8 +65,6 @@ function DownloadDialog({ progress }: { progress: number | null }) {
     };
   }, []);
 
-  const percentage = progress === null ? null : Math.round(progress * 100);
-
   return createPortal(
     <dialog
       ref={dialogRef}
@@ -46,14 +74,12 @@ function DownloadDialog({ progress }: { progress: number | null }) {
       aria-busy="true"
       tabIndex={-1}
       onCancel={(event) => event.preventDefault()}
-      className="fixed inset-0 m-auto w-[calc(100%_-_2rem)] max-w-sm rounded-3xl border border-brand-200 bg-white p-6 text-slate-900 shadow-2xl outline-none backdrop:bg-slate-950/45 dark:border-brand-400/30 dark:bg-[#0b211f] dark:text-white"
+      className="fixed inset-0 m-auto w-[calc(100%_-_2rem)] max-w-sm rounded-2xl bg-paper p-6 text-slate-900 shadow-md outline-none backdrop:bg-slate-950/45 dark:bg-[#0b211f] dark:text-white"
     >
       <div className="flex flex-col items-center text-center">
-        <AppStatusIcon animated />
-        <h2 id="language-download-title" className="mt-3 text-base font-bold">영어 언어팩을 준비하고 있어요</h2>
-        <p id="language-download-description" role="status" className="mt-2 text-sm leading-6 text-slate-500 dark:text-slate-300">준비가 끝나면 영어로 전환돼요. 잠시만 기다려 주세요.</p>
-        <progress aria-label="영어 언어팩 준비 진행률" max={1} value={progress ?? undefined} className="mt-5 h-2 w-full accent-brand-600" />
-        <p className="mt-2 min-h-5 text-sm font-bold text-brand-700 dark:text-brand-300">{percentage === null ? "불러오는 중…" : `${percentage}%`}</p>
+        <h2 id="language-download-title" className="text-lg font-semibold">영어 언어팩을 준비하고 있어요</h2>
+        <p id="language-download-description" role="status" className="mt-1 text-[13px] leading-5 text-slate-500 dark:text-slate-300">다운로드가 끝나면 영어로 바뀌어요.</p>
+        <LanguageDownloadProgress progress={progress} />
       </div>
     </dialog>,
     document.body,

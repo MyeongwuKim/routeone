@@ -3,6 +3,7 @@ import { prisma } from "../lib/prisma.js";
 import {
   hashPassword,
   normalizeAccountId,
+  revokeAccountSessions,
   verifyPassword,
 } from "../lib/auth.js";
 
@@ -98,6 +99,7 @@ async function main() {
     },
     data: {
       role: "OWNER",
+      ...(owner.role !== "OWNER" ? revokeAccountSessions() : {}),
     },
   });
 
@@ -115,6 +117,9 @@ async function main() {
         data: {
           passwordHash: reviewerPasswordHash,
           role: "REVIEWER",
+          ...(reviewer.role !== "REVIEWER" || reviewer.passwordHash !== reviewerPasswordHash
+            ? revokeAccountSessions()
+            : {}),
         },
       })
     : await prisma.user.create({

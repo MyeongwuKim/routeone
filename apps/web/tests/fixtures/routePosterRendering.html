@@ -24,8 +24,8 @@
 
     const photoColor = [34, 107, 211];
     const backgroundColor = [225, 28, 138];
-    const baseColors = { journal: [241, 228, 200], polaroid: [241, 228, 200], blocks: [184, 213, 215], pixel: [32, 43, 65], fantasy: [241, 228, 200] };
-    const tints = { journal: 0.6, polaroid: 0.6, blocks: 0.76, pixel: 0.88, fantasy: 0.6 };
+    const baseColors = { magazine: [248, 245, 236], postcard: [248, 245, 236], film: [32, 43, 65], journal: [248, 245, 236], polaroid: [248, 245, 236], blocks: [184, 213, 215], pixel: [32, 43, 65], fantasy: [248, 245, 236] };
+    const tints = { magazine: 0.76, postcard: 0.76, film: 0.88, journal: 0.6, polaroid: 0.6, blocks: 0.76, pixel: 0.88, fantasy: 0.6 };
     const runId = crypto.randomUUID();
     const results = [];
 
@@ -74,7 +74,7 @@
 
     const matches = (actual, expected) => actual.every((channel, index) => Math.abs(channel - expected[index]) <= 4);
     try {
-      for (const theme of ["journal", "polaroid", "fantasy", "blocks", "pixel"]) {
+      for (const theme of Object.keys(baseColors)) {
         for (const [count, photoCount] of [[4, 0], [4, 1], [4, 4], [6, 6]]) {
           const background = await prepareRouteCompletionPosterBackgroundImage(makeImage(backgroundColor));
           const cards = await createRouteCompletionPosterCards(makeRoute(count, photoCount), "custom", background, theme);
@@ -84,7 +84,7 @@
               Math.round(channel * tints[theme] + backgroundColor[index] * (1 - tints[theme])));
             const backgroundPixel = pixels.at(20, 430);
             const visibleVisits = Math.min(6, Math.max(0, count - photoCount - (card.pageIndex - 1) * 6));
-            const visitHeight = visibleVisits ? 94 + Math.ceil(visibleVisits / 2) * 64 : 0;
+            const visitHeight = visibleVisits ? 76 + Math.ceil(visibleVisits / 2) * 80 : 0;
             const photoArea = { x: 84, y: 326, width: 912, height: 766 - (visitHeight ? visitHeight + 24 : 0) };
             const photoPixels = getRoutePosterPhotoLayout(card.embeddedPhotoCount, theme, photoArea).map(rect =>
               pixels.at(rect.x + rect.width / 2, rect.y + rect.height / 2));
