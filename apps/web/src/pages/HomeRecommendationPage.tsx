@@ -3,6 +3,7 @@ import MasilSymbol from "@/components/feedback/MasilSymbol";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { MdArrowForward, MdArrowUpward, MdErrorOutline, MdLanguage, MdMap, MdRefresh } from "react-icons/md";
+import { LuLayoutGrid, LuMountain, LuWaves, LuSailboat, LuSearch } from "react-icons/lu";
 import HomeRecommendationForm from "@/features/home/recommendations/HomeRecommendationForm";
 import HomeCourseStack from "@/features/home/recommendations/HomeCourseStack";
 import HomeRecommendedCourseCard from "@/features/home/recommendations/HomeRecommendedCourseCard";
@@ -19,9 +20,11 @@ import type { AppLanguage } from "@/stores/appLanguageStore";
 import type { MapSheetCourseStopDescription } from "@/stores/mapSheetStore";
 import type { MapSheetPlace } from "@/types/place";
 
+const themeIcons = [LuLayoutGrid, LuWaves, LuMountain, LuSailboat];
 const courseGridClassName = "grid grid-cols-2 gap-x-4 gap-y-7 px-5 sm:grid-cols-3 sm:px-8";
 type CourseListProps = {
   courses: HomeTourCourse[];
+  missingTheme?: string;
   clearTheme: () => void;
   language: AppLanguage;
   text: HomeRecommendationText;
@@ -92,8 +95,22 @@ function HomeRecommendationCourseList(props: CourseListProps) {
   const common = { language, text, onOpen };
   return <>
     <div ref={coverRef}>
-      {courses.length ? <HomeCourseStack {...common} courses={courses} current={current} change={change} />
-        : <div className="p-8 text-center"><p>{text.noTheme}</p><button type="button" className="min-h-11 underline" onClick={props.clearTheme}>{text.clearTheme}</button></div>}
+      {props.missingTheme && (
+        <div className="mx-5 mt-2 flex flex-wrap items-center justify-between gap-x-3 rounded-2xl bg-brand-50 px-4 py-3 text-brand-900 sm:mx-8 dark:bg-brand-900/40 dark:text-brand-100">
+          <div>
+            <p className="text-xs">{text.noTheme(props.missingTheme)}</p>
+            <h2 className="mt-1 text-lg font-bold">{text.alternatives}</h2>
+          </div>
+          <button type="button" className="inline-flex min-h-11 items-center gap-1 text-sm font-bold" onClick={props.clearTheme}>{text.clearTheme}<MdArrowForward aria-hidden /></button>
+          {hasMore && <button type="button" disabled={isLoadingMore} onClick={onLoadMore}
+            className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-700 text-sm font-bold text-white disabled:opacity-70">
+            {isLoadingMore ? <AppStatusIcon compact /> : <LuSearch aria-hidden />}
+            {isLoadingMore ? text.moreLoading : loadMoreFailed ? text.moreRetry : text.searchMore(props.missingTheme)}
+          </button>}
+          {loadMoreFailed && !isLoadingMore && <p role="status" className="mt-2 text-sm">{text.moreError}</p>}
+        </div>
+      )}
+      <HomeCourseStack {...common} courses={courses} current={current} change={change} />
     </div>
     {courses.length > 1 && <div className="flex items-baseline justify-between gap-3 px-5 pb-4 pt-7 sm:px-8">
       <h2 className="text-xl font-bold">{text.moreIdeas}</h2>
@@ -104,7 +121,7 @@ function HomeRecommendationCourseList(props: CourseListProps) {
         <HomeRecommendedCourseCard key={course.id} {...common} course={course} index={index} />
       ))}
     </div>
-    {hasMore ? <div className="mt-4 space-y-2 [overflow-anchor:none]">
+    {hasMore && !props.missingTheme ? <div className="mt-4 space-y-2 [overflow-anchor:none]">
       <button
         type="button"
         aria-controls="home-recommended-courses"
@@ -141,7 +158,7 @@ function HomeRecommendationContent({ onReady }: HomeRecommendationPageProps) {
   const [theme, setTheme] = useState(0);
   const filtered = theme ? courses.filter(course => course.scenery?.includes(theme)) : courses;
   const isLoading = query.isPending || (query.isFetching && !query.data);
-  const isError = query.isError && !query.data;
+  const isError = query.isError && !courses.length;
   const homeRef = useRef<HTMLElement>(null);
   const recommendationsRef = useRef<HTMLElement>(null);
   const { hash, search } = useLocation();
@@ -206,10 +223,13 @@ function HomeRecommendationContent({ onReady }: HomeRecommendationPageProps) {
                   actions.selectRegions(codes);
                 }
               }} />
-            <div className="flex gap-3">
-              {text.filters.map((label, i) => <button type="button" key={label} aria-pressed={theme === i}
-                className="min-h-11 border-b-2 border-transparent text-sm aria-pressed:border-current aria-pressed:font-bold"
-                onClick={() => setTheme(i)}>{label}</button>)}
+            <div className="grid w-full grid-cols-4 gap-1.5 py-2 sm:w-auto">
+              {text.filters.map((label, i) => {
+                const Icon = themeIcons[i];
+                return <button type="button" key={label} aria-pressed={theme === i}
+                  className="flex min-h-11 items-center justify-center gap-1 rounded-full border border-brand-200 bg-white text-[13px] font-semibold text-brand-800 transition-colors active:bg-brand-100 aria-pressed:border-brand-800 aria-pressed:bg-brand-800 aria-pressed:text-white min-[370px]:gap-1.5 min-[370px]:text-sm sm:px-4 dark:border-brand-400/30 dark:bg-brand-900/40 dark:text-brand-100 dark:aria-pressed:border-brand-200 dark:aria-pressed:bg-brand-200 dark:aria-pressed:text-brand-950"
+                  onClick={() => setTheme(i)}><Icon aria-hidden className="size-4" />{label}</button>;
+              })}
             </div>
           </div>
           <div className="px-5"><RouteCheckoutResumeCard /></div>
@@ -233,15 +253,10 @@ function HomeRecommendationContent({ onReady }: HomeRecommendationPageProps) {
                   </div>
                 </div>
               ) : courses.length > 0 ? <>
-                {query.isRefetchError && (
-                  <div role="status" className="mx-5 flex items-center justify-between gap-2 text-xs">
-                    <span>{text.cached}</span>
-                    <button type="button" disabled={query.isFetching} onClick={() => void query.refetch()} className="min-h-11 shrink-0 font-semibold underline">{text.retry}</button>
-                  </div>
-                )}
                 <HomeRecommendationCourseList
                   key={`${resultScope}:${theme}`}
-                  courses={filtered}
+                  courses={filtered.length ? filtered : courses}
+                  missingTheme={filtered.length ? undefined : text.filters[theme]}
                   onBackToTop={handleBackToTop}
                   clearTheme={() => setTheme(0)}
                   language={language}

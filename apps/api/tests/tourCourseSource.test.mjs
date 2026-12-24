@@ -198,7 +198,7 @@ test("느린 연결은 시도별 제한 시간에 중단하고 새 연결로 코
   const createTimeout = AbortSignal.timeout.bind(AbortSignal);
   let attemptTimeoutCount = 0;
   t.mock.method(AbortSignal, "timeout", (ms) => {
-    if (ms !== 4_000 || attemptTimeoutCount++ > 0) return createTimeout(ms);
+    if (ms !== 8_000 || attemptTimeoutCount++ > 0) return createTimeout(ms);
     const timeout = new AbortController();
     queueMicrotask(() => timeout.abort(new DOMException("attempt deadline", "TimeoutError")));
     return timeout.signal;

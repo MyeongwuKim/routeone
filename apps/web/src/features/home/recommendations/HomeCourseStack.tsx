@@ -21,6 +21,7 @@ export default function HomeCourseStack({ courses, current, change, ...common }:
     null,
   );
   const outgoing = useRef<Animation | null>(null);
+  const wheel = useRef({ time: 0, distance: 0, turned: false });
   const blockTap = useRef(false);
   const layers = count === 1 ? [0] : count === 2 ? [0, 1] : [0, 1, -1];
 
@@ -44,18 +45,16 @@ export default function HomeCourseStack({ courses, current, change, ...common }:
     const dx = event.clientX - origin.x;
     const dy = event.clientY - origin.y;
     if (!origin.active) {
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 6) return;
       blockTap.current = true;
-      if (Math.abs(dx) <= Math.abs(dy) * 1.4) {
-        drag.current = null;
-        return;
-      }
+      // 처음 몇 픽셀은 대각선으로 움직일 수 있어 가로 이동이 우세해질 때까지 기다린다.
+      if (Math.abs(dx) <= Math.abs(dy)) return;
       event.currentTarget.setPointerCapture(event.pointerId);
       origin.active = true;
     }
     const node = event.currentTarget;
     node.dataset.drag = dx > 0 ? "prev" : "next";
-    node.style.setProperty("--shift", Math.max(-180, Math.min(180, dx * 0.82)) + "px");
+    node.style.setProperty("--shift", Math.max(-180, Math.min(180, dx * 0.95)) + "px");
     node.style.setProperty("--turn", Math.max(-6, Math.min(6, dx / 30)) + "deg");
   }
 
@@ -85,10 +84,15 @@ export default function HomeCourseStack({ courses, current, change, ...common }:
     const origin = drag.current;
     if (origin?.id !== event.pointerId) return;
     drag.current = null;
-    const released = origin.active && event.type === "pointerup";
     const dx = event.clientX - origin.x;
-    const fast = Math.abs(dx) > 26 && event.timeStamp - origin.time < 180;
-    if (released && (Math.abs(dx) >= 54 || fast)) turn(dx < 0 ? 1 : -1);
+    const dy = event.clientY - origin.y;
+    // 짧은 플릭은 중간 이동 이벤트가 생략돼도 손을 뗀 위치에서 판정한다.
+    const distance = Math.abs(dx);
+    const threshold = event.timeStamp - origin.time < 220 ? 18 : 36;
+    if (event.type === "pointerup" && distance >= threshold && (origin.active || distance > Math.abs(dy))) {
+      blockTap.current = true;
+      turn(dx < 0 ? 1 : -1);
+    }
     delete event.currentTarget.dataset.drag;
   }
 
@@ -98,6 +102,21 @@ export default function HomeCourseStack({ courses, current, change, ...common }:
         <div
           ref={stack}
           className="course-stack-pages"
+          onWheel={event => {
+            // 트랙패드 관성으로 한 번에 여러 장이 넘어가지 않게 한다.
+            if (event.ctrlKey || Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+            const gesture = wheel.current;
+            if (event.timeStamp - gesture.time > 160) {
+              gesture.distance = 0;
+              gesture.turned = false;
+            }
+            gesture.time = event.timeStamp;
+            gesture.distance += event.deltaX;
+            if (!gesture.turned && Math.abs(gesture.distance) >= 32) {
+              gesture.turned = true;
+              turn(gesture.distance > 0 ? 1 : -1);
+            }
+          }}
           onPointerDown={start}
           onPointerMove={move}
           onPointerUp={finish}

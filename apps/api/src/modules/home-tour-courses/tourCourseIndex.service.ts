@@ -19,7 +19,7 @@ type CoursePageInput = {
   page: number;
 };
 
-/** 동일 지역·페이지의 성공 응답과 진행 중인 요청을 공유한다. */
+/** 같은 지역·페이지의 첫 조회는 함께 기다리고, 만료된 결과가 있으면 즉시 반환하면서 한 번만 갱신한다. */
 async function loadPage(areaCode: string, regionCode: string, page: number): Promise<SourcePage> {
   const key = `${areaCode}:${regionCode}:${page}`;
   const cached = pageCache.get(key);
@@ -30,7 +30,7 @@ async function loadPage(areaCode: string, regionCode: string, page: number): Pro
     return { courses: [], totalCount: previous.value.totalCount };
   }
   const pending = inFlight.get(key);
-  if (pending) return pending;
+  if (pending) return cached?.value ?? pending;
   boundariesPromise ??= loadTourCourseBoundaries().catch((error: unknown) => {
     boundariesPromise = undefined;
     throw error;
@@ -53,6 +53,7 @@ async function loadPage(areaCode: string, regionCode: string, page: number): Pro
     })
     .catch((error: unknown) => {
       if (cached) {
+        // 갱신 실패 후 1분 동안은 직전 성공 결과만 제공해 연속 재시도를 막는다.
         cached.expiresAt = Date.now() + 60_000;
         return cached.value;
       }
@@ -60,7 +61,7 @@ async function loadPage(areaCode: string, regionCode: string, page: number): Pro
     })
     .finally(() => inFlight.delete(key));
   inFlight.set(key, request);
-  return request;
+  return cached?.value ?? request;
 }
 
 /** 선택한 지역의 요청 페이지만 관광공사에서 조회한다. */
