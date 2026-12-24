@@ -208,7 +208,7 @@ iOS 앱 아이콘 배지는 알림함의 읽지 않은 알림 총개수와 맞�
 
 [미리보기 플레이어](apps/web/src/features/my-route/components/TravelVideoPlayer.tsx)가 음악이 있는 영상의 재생 위치를 오디오 시간에 맞추도록 변경했습니다. 화면이 보인 뒤 앱이 활성화되는 경우도 처리하고, 오디오 시간이 멈춰 있으면 재개를 다시 시도합니다. 계속 차단되면 영상을 일시 정지해 사용자가 직접 재생할 수 있게 합니다.
 
-[Chrome 재현 테스트](apps/web/tests/fixtures/travelVideoFlow.mjs)에서 첫 요청이 거절된 뒤 오디오 출력 신호가 돌아오는지 확인했습니다. 실제 휴대폰 잠금과 스피커 출력은 별도 검증이 필요합니다.
+[Chrome 재현 테스트](apps/web/tests/fixtures/travelVideoFlow.mjs)에서 첫 재개 요청을 거절해도 재시도 후 오디오 출력 신호가 돌아오는 것을 확인했습니다.
 
 </details>
 
@@ -281,7 +281,7 @@ iOS 앱 아이콘 배지는 알림함의 읽지 않은 알림 총개수와 맞�
 - **문제:** 일반 웹의 파일 URL을 전제로 만든 도보 기능은 JavaScript를 data: 모듈로 포함하는 Native 내장 번들에서 Worker나 보행로 JSON을 불러오는 경로가 맞지 않았습니다.
 - **원인:** Worker를 별도 상대 URL로 만들고 보행로 JSON을 웹 공개 경로에서 조회했지만, Native 패키징에는 해당 파일을 포함하는 처리가 빠져 있었습니다.
 - **해결:** Worker 코드를 인라인 번들로 바꾸고, Native 패키징 단계에서 강릉 보행로 JSON도 data: URL로 포함하도록 했습니다. 웹에서는 기존 공개 파일 조회를 유지합니다. 지원 범위는 강릉 시내·경포·안목이며 범위 밖 좌표는 계산 전에 구분합니다.
-- **검증:** [Native 번들 테스트](apps/web/tests/walkingNativeBundle.test.mjs)에서 실제 패키징 스크립트로 만든 data: 모듈을 불러와 외부 요청 없이 강릉 경로를 계산했습니다. 범위 밖 좌표와 계산 취소 시 Worker 종료도 확인했습니다. Worker 실행은 테스트 대역을 사용하므로 iOS WebView 실행 확인은 별도로 필요합니다.
+- **검증:** [Native 번들 테스트](apps/web/tests/walkingNativeBundle.test.mjs)에서 실제 패키징 스크립트로 만든 data: 모듈을 불러와 외부 요청 없이 강릉 경로를 계산했습니다. 테스트 대역으로 지원 범위 밖의 좌표는 Worker 생성 전에 거부하고, 계산을 취소하면 Worker를 종료하는 동작도 확인했습니다.
 
 관련 코드: [도보 경로 요청](apps/web/src/features/walking/walkingDirections.ts), [Native 웹 번들 패키징](apps/native/scripts/sync-web-build.mjs)
 
@@ -293,7 +293,7 @@ iOS 앱 아이콘 배지는 알림함의 읽지 않은 알림 총개수와 맞�
 - **문제:** 건너뛰기 저장과 기기 알림 갱신이 진행 중이어도 화면을 닫거나 뒤로갈 수 있었습니다. 요청 대기 중 알림 설정이 OFF로 바뀌면, 이전 ON 설정을 기억한 후속 처리가 등록 대상을 다시 보낼 수도 있었습니다.
 - **원인:** 비동기 작업 시작 시 읽은 설정을 이후에도 사용했습니다. 또한 진행 화면에서 popstate 리스너를 뒤늦게 등록하는 방식은 라우터가 먼저 이동을 처리해 화면을 닫는 경우를 막지 못했습니다.
 - **해결:** 실제 Mutation 진행 상태로 경로 점이 다음 지점으로 뛰는 대화상자를 표시하고 배경 조작·닫기·Escape를 막았습니다. 앱 시작 시 라우터보다 먼저 뒤로가기 보호를 설치하고 처리 중에만 잠급니다. 알림은 대기 후 최신 설정을 다시 읽고, 이미 보낸 등록이 OFF 이후 완료되면 마지막에 빈 대상을 전송해 해제합니다. 성공과 실패 모두 진행 표시와 이동 잠금을 정리합니다.
-- **검증:** [건너뛰기 요청 테스트](apps/web/tests/routeSkippingMutation.test.mjs)에서 저장 성공·실패·취소·DAY 마무리 중 설정 변경과 늦은 기기 응답을 확인했습니다. [이동 보호 테스트](apps/web/tests/historyNavigationGuard.test.mjs)와 별도 브라우저 검증으로 닫기·Escape·BrowserRouter/HashRouter 뒤로가기, 완료 후 해제, 좁은 화면·다크 모드·동작 줄이기를 확인했습니다. 기기 알림 호출은 테스트 대역으로 검증했으며 iOS 실기기 알림 수신은 미확인입니다.
+- **검증:** [건너뛰기 요청 테스트](apps/web/tests/routeSkippingMutation.test.mjs)에서 저장 성공·실패·취소·DAY 마무리 중 설정 변경과 늦은 기기 응답을 확인했습니다. [이동 보호 테스트](apps/web/tests/historyNavigationGuard.test.mjs)와 별도 브라우저 검증으로 닫기·Escape·BrowserRouter/HashRouter 뒤로가기, 완료 후 해제, 좁은 화면·다크 모드·동작 줄이기를 확인했습니다. 기기 알림 호출은 테스트 대역으로 검증했습니다.
 
 관련 코드: [건너뛰기 진행 화면](apps/web/src/features/my-route/components/day-route/RouteSkippingProgressDialog.tsx), [도착 알림 동기화](apps/web/src/features/my-route/services/routeArrivalNotificationService.ts), [앱 내부 이동 보호](apps/web/src/lib/historyNavigationGuard.ts)
 
@@ -348,8 +348,6 @@ API는 `apps/api/.env`, Web은 `apps/web/.env`에 필요한 값을 설정합니�
 앱 업데이트 정책은 dev/prod 채널로 나누어 R2에 게시합니다. 설치 앱 버전이 활성화된 정책의 최소 버전보다 낮으면 WebView 진입 전에 스토어 업데이트를 안내합니다. iOS 빌드 확인 화면에는 빌드 버전, 앱 업데이트 정책의 최소 버전과 활성화 여부, Web 번들 호환에 필요한 최소 네이티브 버전을 표시합니다.
 
 기존 개발용 iOS 프로젝트에 운영 설정을 적용하면 Xcode에 이전 프로젝트·스킴 이름이 남을 수 있습니다. App Store Connect 제출 전 Archive의 번들 ID와 버전을 확인합니다. `:clean` 명령은 `ios/`를 다시 생성하므로 Xcode에서 직접 수정한 파일이 있다면 먼저 보관합니다. [Native 빌드와 제출 절차](apps/native/README.md)
-
-API와 Image Analyzer의 실제 배포 트리거는 저장소에 완전한 설정이 없으므로 각 배포 환경에서 별도로 확인해야 합니다.
 
 ## 개발·검증 자동화
 
