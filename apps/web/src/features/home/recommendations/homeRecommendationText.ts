@@ -4,7 +4,7 @@ const copy = {
   ko: {
     brand: "마실",
     previous: "이전 코스", next: "다음 코스", moreIdeas: "추천 여행 코스",
-    filters: ["전체", "바다", "숲·산", "강·호수"], clearTheme: "전체 보기",
+    allThemes: "테마 전체", filters: ["전체", "바다", "숲·산", "강·호수"], clearTheme: "전체 보기",
     noTheme: (theme: string) => `불러온 코스 중에는 ${theme} 테마가 없어요`,
     alternatives: "이 지역의 다른 코스", searchMore: (theme: string) => `${theme} 코스 더 찾기`,
     regionTitle: "어디로 갈까요?", area: "시·도", region: "시·군·구 (선택)", allRegions: "전체 시·군·구",
@@ -32,7 +32,7 @@ const copy = {
   en: {
     brand: "Masil",
     previous: "Previous course", next: "Next course", moreIdeas: "More trip ideas",
-    filters: ["All", "Sea", "Forest", "Lakes"], clearTheme: "View all themes",
+    allThemes: "All themes", filters: ["All", "Sea", "Forest", "Lakes"], clearTheme: "View all themes",
     noTheme: (theme: string) => `No ${theme.toLowerCase()} matches in these courses`,
     alternatives: "Other local courses", searchMore: (theme: string) => `Find more · ${theme}`,
     regionTitle: "Choose a destination", area: "Province / city", region: "Districts (optional)", allRegions: "All districts",

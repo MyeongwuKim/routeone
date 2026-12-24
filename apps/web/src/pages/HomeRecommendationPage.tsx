@@ -1,8 +1,9 @@
+import { DropdownSelect } from "@/components/inputs";
 import AppStatusIcon from "@/components/feedback/AppStatusIcon";
 import MasilSymbol from "@/components/feedback/MasilSymbol";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { MdArrowForward, MdArrowUpward, MdErrorOutline, MdLanguage, MdMap, MdRefresh } from "react-icons/md";
+import { MdArrowForward, MdArrowUpward, MdErrorOutline, MdExpandMore, MdLanguage, MdMap, MdRefresh } from "react-icons/md";
 import { LuLayoutGrid, LuMountain, LuWaves, LuSailboat, LuSearch } from "react-icons/lu";
 import HomeRecommendationForm from "@/features/home/recommendations/HomeRecommendationForm";
 import HomeCourseStack from "@/features/home/recommendations/HomeCourseStack";
@@ -156,6 +157,7 @@ function HomeRecommendationContent({ onReady }: HomeRecommendationPageProps) {
   const { isAuthenticated } = useAuthSession();
   const requestLogin = useLoginRequest();
   const [theme, setTheme] = useState(0);
+  const ThemeIcon = themeIcons[theme];
   const filtered = theme ? courses.filter(course => course.scenery?.includes(theme)) : courses;
   const isLoading = query.isPending || (query.isFetching && !query.data);
   const isError = query.isError && !courses.length;
@@ -214,7 +216,7 @@ function HomeRecommendationContent({ onReady }: HomeRecommendationPageProps) {
           </div>
         </header>
         <div>
-          <div className="flex flex-wrap items-center justify-between gap-x-2 px-4 pb-1 pt-2 sm:px-7">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 px-4 pb-1 sm:px-7">
             <HomeRecommendationForm selection={selection} area={area} text={text}
               onAreaChange={id => { if (id !== area.id) setTheme(0); actions.selectArea(id); }}
               onRegionsChange={codes => {
@@ -223,14 +225,26 @@ function HomeRecommendationContent({ onReady }: HomeRecommendationPageProps) {
                   actions.selectRegions(codes);
                 }
               }} />
-            <div className="grid w-full grid-cols-4 gap-1.5 py-2 sm:w-auto">
-              {text.filters.map((label, i) => {
-                const Icon = themeIcons[i];
-                return <button type="button" key={label} aria-pressed={theme === i}
-                  className="flex min-h-11 items-center justify-center gap-1 rounded-full border border-brand-200 bg-white text-[13px] font-semibold text-brand-800 transition-colors active:bg-brand-100 aria-pressed:border-brand-800 aria-pressed:bg-brand-800 aria-pressed:text-white min-[370px]:gap-1.5 min-[370px]:text-sm sm:px-4 dark:border-brand-400/30 dark:bg-brand-900/40 dark:text-brand-100 dark:aria-pressed:border-brand-200 dark:aria-pressed:bg-brand-200 dark:aria-pressed:text-brand-950"
-                  onClick={() => setTheme(i)}><Icon aria-hidden className="size-4" />{label}</button>;
+            <DropdownSelect
+              className="shrink-0"
+              ariaLabel={theme ? `${text.courseTheme}, ${text.filters[theme]}` : text.allThemes}
+              value={String(theme)}
+              options={text.filters.map((label, index) => {
+                const Icon = themeIcons[index];
+                return { value: String(index), label, icon: <Icon aria-hidden /> };
               })}
-            </div>
+              onChange={value => setTheme(Number(value))}
+              buttonClassName="group flex min-h-11 items-center rounded-full"
+              triggerContent={
+                <span className={`inline-flex h-[34px] items-center gap-1.5 rounded-full border pl-3 pr-2 text-[13px] font-semibold ${theme
+                  ? "border-brand-800 bg-brand-800 text-white dark:border-brand-200 dark:bg-brand-200 dark:text-brand-950"
+                  : "border-brand-200 bg-white text-brand-800 dark:border-brand-400/30 dark:bg-brand-900/40 dark:text-brand-100"}`}>
+                  <ThemeIcon aria-hidden className="size-4" />
+                  {theme ? text.filters[theme] : text.allThemes}
+                  <MdExpandMore aria-hidden className="text-lg transition-transform group-aria-expanded:rotate-180" />
+                </span>
+              }
+            />
           </div>
           <div className="px-5"><RouteCheckoutResumeCard /></div>
           <section
