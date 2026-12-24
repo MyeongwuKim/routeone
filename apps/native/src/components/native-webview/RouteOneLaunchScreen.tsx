@@ -1,7 +1,9 @@
 /** 앱 시작과 웹 번들 준비 과정에서 시스템 시작 화면과 같은 크기의 심벌과 진행 상태를 표시한다. */
+import { useCallback, useEffect, useRef } from "react";
 import DownloadWave from "./DownloadWave";
 import LaunchSymbol from "./LaunchSymbol";
 import {
+  Animated,
   StyleSheet,
   Text,
   useColorScheme,
@@ -16,6 +18,7 @@ type RouteOneLaunchScreenProps = {
   showProgress?: boolean;
   showMessage?: boolean;
   indeterminate?: boolean;
+  onDismiss?: () => void;
 };
 
 
@@ -25,19 +28,42 @@ export default function RouteOneLaunchScreen({
   message,
   showProgress = true,
   indeterminate = false,
+  onDismiss,
   showMessage = false
 }: RouteOneLaunchScreenProps) {
+  const opacity = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    opacity.setValue(1);
+    return () => opacity.stopAnimation();
+  }, [opacity, onDismiss]);
+
+  const fadeOut = useCallback((reduceMotion: boolean) => {
+    if (!onDismiss) return;
+    if (reduceMotion) {
+      onDismiss();
+      return;
+    }
+    Animated.timing(opacity, {
+      toValue: 0,
+      duration: 160,
+      useNativeDriver: true,
+      isInteraction: false
+    }).start(({ finished }) => {
+      if (finished) onDismiss();
+    });
+  }, [opacity, onDismiss]);
+
   const colorScheme = useColorScheme();
   const backgroundColor = colorScheme === "dark"
     ? NATIVE_BRAND.darkBackground
     : NATIVE_BRAND.background;
   const normalizedProgress = Math.max(0, Math.min(1, progress));
   return (
-    <View style={[styles.screen, { backgroundColor }]}>
+    <Animated.View style={[styles.screen, { backgroundColor, opacity }]}>
       <LaunchSymbol language={language} />
       {showProgress || showMessage ? (
         <View style={styles.progressArea}>
-          {showProgress && <DownloadWave label={message} value={indeterminate ? null : normalizedProgress} />}
+          {showProgress && <DownloadWave onFilled={onDismiss ? fadeOut : undefined} label={message} value={indeterminate ? null : normalizedProgress} />}
           <View style={styles.progressCaption}>
             <Text
               numberOfLines={1}
@@ -53,7 +79,7 @@ export default function RouteOneLaunchScreen({
           </View>
         </View>
       ) : null}
-    </View>
+    </Animated.View>
   );
 }
 

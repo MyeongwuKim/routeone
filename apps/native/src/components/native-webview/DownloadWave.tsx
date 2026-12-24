@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Image, StyleSheet, View } from "react-native";
 
 const wave = require("../../../assets/launch-wave.png");
-// 원본의 네 구간은 같은 폭의 이차 베지어 곡선이다. 실제 다운로드 비율로 점의 높이를 구한다.
+// 원본의 네 구간은 같은 폭의 이차 베지어 곡선이다. 전체 진행률로 점의 높이를 구한다.
 const samples = Array.from({ length: 65 }, (_, i) => i / 64);
 const offsets = samples.map((ratio) => {
   const part = ratio * 4;
@@ -10,8 +10,12 @@ const offsets = samples.map((ratio) => {
   return (Math.floor(part) % 2 ? 1 : -1) * 26 * t * (1 - t);
 });
 
-/** 업데이트 파일과 언어팩을 받을 때만 물결을 표시한다. 크기를 모르는 동안에는 전체 선이 밝아진다. */
-export default function DownloadWave({ value, label }: { value: number | null; label: string }) {
+/** 준비 완료 시 마지막 물결 애니메이션이 끝난 뒤에만 화면 전환을 요청한다. 크기를 모르는 동안에는 전체 선이 밝아진다. */
+export default function DownloadWave({ value, label, onFilled }: {
+  value: number | null;
+  label: string;
+  onFilled?: (reduceMotion: boolean) => void;
+}) {
   const progress = useRef(new Animated.Value(value ?? 0)).current;
   const shimmer = useRef(new Animated.Value(1)).current;
   const [width, setWidth] = useState(0);
@@ -28,6 +32,10 @@ export default function DownloadWave({ value, label }: { value: number | null; l
     if (reduce) {
       progress.setValue(value ?? 0);
       shimmer.setValue(1);
+      if (value === 1 && onFilled) {
+        const frame = requestAnimationFrame(() => onFilled(true));
+        return () => cancelAnimationFrame(frame);
+      }
       return;
     }
     const animation = value === null
@@ -35,9 +43,11 @@ export default function DownloadWave({ value, label }: { value: number | null; l
           Animated.timing(shimmer, { toValue, duration: 750, useNativeDriver: true, isInteraction: false })
         )))
       : Animated.timing(progress, { toValue: value, duration: 180, useNativeDriver: false, isInteraction: false });
-    animation.start();
+    animation.start(({ finished }) => {
+      if (finished && value === 1) onFilled?.(false);
+    });
     return () => animation.stop();
-  }, [progress, reduce, shimmer, value]);
+  }, [progress, reduce, shimmer, value, onFilled]);
   const x = Animated.multiply(progress, width);
   return (
     <View accessibilityRole="progressbar" accessibilityLabel={label}

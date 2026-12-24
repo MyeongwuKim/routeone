@@ -104,7 +104,7 @@ function createHarness(t, resolve = async () => bundle) {
     },
     "@/constants/nativeWebView": constants,
     "@/webBundle/webBundleErrors": { isFatalWebBundleInstallError: (error) => error?.reason === "download" },
-    "@/webBundle/webBundleProgress": { INITIAL_WEB_BUNDLE_PROGRESS: { stage: "preparing", progress: 0, message: "Preparing" } },
+    "@/webBundle/webBundleProgress": loadModule("../src/webBundle/webBundleProgress.ts"),
     "@/webBundle/webBundleLoader": {
       resolveWebBundle: (...args) => { events.resolves += 1; return resolve(...args); },
       markResolvedWebBundleReady: async () => {}, rollbackResolvedWebBundle: async () => bundle,
@@ -183,6 +183,9 @@ test("시작 중 영어팩 진행률은 시작 화면에 표시하고 준비 완
   assert.equal(find(tree, "LaunchScreen").props.message, constants.WEB_VIEW_TEXT.en.progressMessages.language);
   message("routeone:startup-language-complete");
   message("routeone:web-bundle-ready");
+  const ready = find(harness.render("en"), "LaunchScreen").props;
+  assert.equal(ready.progress, 1);
+  ready.onDismiss();
   assert.equal(find(harness.render("en"), "LaunchScreen"), null);
 });
 
@@ -201,23 +204,64 @@ test("번들 준비 중 언어가 바뀌어도 요청을 유지하고 오류는 
   assert.ok(JSON.stringify(tree).includes(constants.WEB_VIEW_TEXT.en.fatalInstallMessages.download));
 });
 
-test("설치 단계와 파일 전송률을 구분하고 재시도 때 다운로드 표시를 초기화한다", (t) => {
-  let report;
+test("업데이트 중 재시도와 영어팩 준비를 거쳐 막대가 끝난 다음에만 시작 화면을 닫는다", async (t) => {
+  let report, finish;
   const harness = createHarness(t, (callback) => {
     report = callback;
-    return new Promise(() => {});
+    return new Promise(resolve => { finish = resolve; });
   });
   const launch = () => find(harness.render(), "LaunchScreen").props;
   assert.equal(launch().showProgress, false);
-  report({ stage: "downloading", progress: 0.35, downloadRatio: 0.25 });
+  report({ stage: "checking", progress: 0.16 });
+  assert.equal(launch().showProgress, false);
+  report({ stage: "downloading", progress: 0.26, downloadRatio: 0 });
+  assert.equal(launch().progress, 0.1);
+  report({ stage: "downloading", progress: 0.44, downloadRatio: 0.5 });
+  assert.equal(launch().progress, 0.4);
+  report({ stage: "verifying", progress: 0.68 });
   assert.equal(launch().showProgress, true);
-  assert.equal(launch().progress, 0.25);
+  assert.equal(launch().progress, 0.7);
   report({ stage: "downloading", progress: 0.26, downloadRatio: 0, indeterminate: true });
   assert.equal(launch().indeterminate, true);
-  report({ stage: "verifying", progress: 0.68 });
-  assert.equal(launch().showProgress, false);
-  assert.equal(launch().showMessage, true);
-  report({ stage: "downloading", progress: 0.26, downloadRatio: 0 });
-  assert.equal(launch().progress, 0);
-  assert.ok(!launch().indeterminate);
+  assert.equal(launch().progress, 0.7);
+  report({ stage: "extracting", progress: 0.76 });
+  assert.equal(launch().progress, 0.8);
+  report({ stage: "applying", progress: 0.86 });
+  assert.equal(launch().progress, 0.86);
+  finish({ ...bundle, readySignalRequired: true });
+  await flush();
+  assert.equal(launch().progress, 0.9);
+  const web = find(harness.render(), "WebView").props;
+  web.onLoadStart();
+  web.onLoadProgress({ nativeEvent: { progress: 1 } });
+  web.onLoadEnd();
+  assert.equal(Math.round(launch().progress * 100), 98);
+  const message = (type, progress) => web.onMessage({ nativeEvent: { data: JSON.stringify({ type, progress }) } });
+  message("routeone:startup-language-progress", 1);
+  assert.equal(launch().progress, 0.99);
+  assert.equal(launch().onDismiss, undefined);
+  message("routeone:startup-language-complete");
+  message("routeone:web-bundle-ready");
+  const ready = launch();
+  assert.equal(ready.progress, 1);
+  assert.equal(ready.showProgress, true);
+  assert.equal(ready.message, constants.WEB_VIEW_TEXT.ko.ready);
+  ready.onDismiss();
+  assert.equal(find(harness.render(), "LaunchScreen"), null);
+});
+
+test("다운로드와 확인 단계가 한 번에 처리돼도 완료 표시를 건너뛰지 않는다", async t => {
+  const harness = createHarness(t, async report => {
+    report({ stage: "downloading", progress: 0.26, downloadRatio: 0 });
+    report({ stage: "verifying", progress: 0.68 });
+    return bundle;
+  });
+  harness.render();
+  await flush();
+  const web = find(harness.render(), "WebView").props;
+  web.onLoadEnd();
+  const ready = find(harness.render(), "LaunchScreen").props;
+  assert.equal(ready.progress, 1);
+  ready.onDismiss();
+  assert.equal(find(harness.render(), "LaunchScreen"), null);
 });

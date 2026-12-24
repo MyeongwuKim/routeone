@@ -21,7 +21,7 @@ import {
   WEB_VIEW_TEXT
 } from "@/constants/nativeWebView";
 import { isFatalWebBundleInstallError } from "@/webBundle/webBundleErrors";
-import { INITIAL_WEB_BUNDLE_PROGRESS } from "@/webBundle/webBundleProgress";
+import { INITIAL_WEB_BUNDLE_PROGRESS, nextLaunchProgress, type LaunchProgress } from "@/webBundle/webBundleProgress";
 import {
   markResolvedWebBundleReady,
   resolveWebBundle,
@@ -84,8 +84,6 @@ type WebViewNavigationRequest = {
   isTopFrame?: boolean;
 };
 
-const WEB_BUNDLE_DISPLAY_PROGRESS_START = 0.32;
-
 function createNotificationReceivedEventScript(
   notification: Notifications.Notification
 ) {
@@ -131,43 +129,14 @@ function readBundleProgress(
   };
 }
 
-function readDisplayBundleProgress(
-  progress: WebBundleProgress | null | undefined,
-  text: (typeof WEB_VIEW_TEXT)[AppLanguage]
-): WebBundleProgress {
-  const normalizedProgress = readBundleProgress(progress);
-  if (normalizedProgress.stage === "language") {
-    return {
-      ...normalizedProgress,
-      message: text.progressMessages.language,
-    };
-  }
-  const displayProgress =
-    WEB_BUNDLE_DISPLAY_PROGRESS_START +
-    normalizedProgress.progress * (1 - WEB_BUNDLE_DISPLAY_PROGRESS_START);
+function launchMessage(update: LaunchProgress, text: (typeof WEB_VIEW_TEXT)[AppLanguage]) {
   const loadingMessages: readonly string[] = [
     text.loadingRouteOne,
     text.reloadingRouteOne,
     text.waitingReadySignal
   ];
-
-  if (
-    normalizedProgress.stage === "loading" &&
-    loadingMessages.includes(normalizedProgress.message)
-  ) {
-    return {
-      ...normalizedProgress,
-      progress: displayProgress
-    };
-  }
-
-  return {
-    ...normalizedProgress,
-    progress: displayProgress,
-    message:
-      text.progressMessages[normalizedProgress.stage] ??
-      normalizedProgress.message
-  };
+  if (update.stage === "loading" && loadingMessages.includes(update.message)) return update.message;
+  return text.progressMessages[update.stage] ?? update.message;
 }
 
 function getLoadErrorMessage(
@@ -348,9 +317,18 @@ export default function NativeWebViewScreen({
   const [webViewReloadVersion, setWebViewReloadVersion] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [bundleProgress, setBundleProgress] = useState<WebBundleProgress>(
-    INITIAL_WEB_BUNDLE_PROGRESS
-  );
+  const [bundleProgress, setLaunchProgress] = useState<LaunchProgress>(INITIAL_WEB_BUNDLE_PROGRESS);
+  const setBundleProgress = useCallback((
+    update: WebBundleProgress | ((current: WebBundleProgress) => WebBundleProgress)
+  ) => {
+    setLaunchProgress(current => {
+      const next = typeof update === "function" ? update(current) : update;
+      return nextLaunchProgress(current, next);
+    });
+  }, []);
+  const dismissLaunch = useCallback(() => {
+    setLaunchProgress(current => current.stage === "ready" ? { ...current, launchRatio: undefined } : current);
+  }, []);
   const textRef = useRef(text);
   textRef.current = text;
 
@@ -603,7 +581,7 @@ export default function NativeWebViewScreen({
         });
       });
     },
-    [flushPendingNavigationPath, text]
+    [flushPendingNavigationPath, setBundleProgress, text]
   );
 
   const handleMessage = useCallback(
@@ -681,6 +659,7 @@ export default function NativeWebViewScreen({
       onAppLanguageChange,
       onAuthSessionChange,
       onLoginRequest,
+      setBundleProgress,
       testAccountMode,
       text
     ]
@@ -889,7 +868,7 @@ export default function NativeWebViewScreen({
     return () => {
       cancelled = true;
     };
-  }, [requestFatalAppExit]);
+  }, [requestFatalAppExit, setBundleProgress]);
 
   const handleLoadError = useCallback(
     (description: string) => {
@@ -940,7 +919,7 @@ export default function NativeWebViewScreen({
           rollbackInProgressRef.current = false;
         });
     },
-    [resolvedBundle, text]
+    [resolvedBundle, setBundleProgress, text]
   );
 
   readyRecoveryFailureRef.current = () => {
@@ -966,10 +945,9 @@ export default function NativeWebViewScreen({
     };
   }, []);
 
-  const displayBundleProgress = readDisplayBundleProgress(
-    bundleProgress,
-    text
-  );
+  // 준비 신호로 WebView 대기와 복구 타이머를 먼저 끝내고, 표시 중인 막대만 마무리한다.
+  const showProgress = bundleProgress.launchRatio !== undefined;
+  const finishing = showProgress && bundleProgress.stage === "ready" && !loadError;
 
   return (
     <View style={styles.webViewContainer}>
@@ -1057,15 +1035,16 @@ export default function NativeWebViewScreen({
           onMessage={handleMessage}
         />
       ) : null}
-      {isLoading || !resolvedBundle ? (
+      {isLoading || !resolvedBundle || finishing ? (
         <View style={styles.overlay}>
           <RouteOneLaunchScreen
             language={appLanguage}
-            message={displayBundleProgress.message}
-            progress={displayBundleProgress.downloadRatio ?? displayBundleProgress.progress}
-            showProgress={["downloading", "language"].includes(displayBundleProgress.stage)}
-            showMessage={["verifying", "extracting", "applying", "rollback"].includes(displayBundleProgress.stage)}
-            indeterminate={displayBundleProgress.indeterminate}
+            message={launchMessage(bundleProgress, text)}
+            progress={bundleProgress.launchRatio ?? 0}
+            showProgress={showProgress}
+            onDismiss={finishing ? dismissLaunch : undefined}
+            showMessage={bundleProgress.stage === "rollback"}
+            indeterminate={bundleProgress.indeterminate}
           />
         </View>
       ) : null}
@@ -1106,8 +1085,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     top: 0,
-    bottom: 0,
-    backgroundColor: "#0f766e"
+    bottom: 0
   },
   errorPanel: {
     position: "absolute",
