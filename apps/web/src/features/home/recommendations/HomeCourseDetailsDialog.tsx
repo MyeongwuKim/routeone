@@ -52,9 +52,21 @@ function CourseStop({ stop, number, language, text, onPlaceSelect }: CourseStopP
   );
 
   return (
-    <li style={{ animationDelay: `${Math.min(number - 1, 4) * 48 + 100}ms` }} className="border-b border-[#123f34]/15 py-4 first:pt-0 last:border-0 last:pb-0 dark:border-slate-800">
+    <li
+      style={{ animationDelay: `${Math.min(number - 1, 4) * 48 + 100}ms` }}
+      className={place ? "group/stop" : "border-b border-[#123f34]/15 py-4 first:pt-0 last:border-0 last:pb-0 dark:border-slate-800"}
+    >
       {place ? (
-        <button type="button" aria-label={`${stop.title} · ${text.placeDetails}`} onClick={(event) => onPlaceSelect(place, stop.description, event.currentTarget)} className="flex min-h-14 w-full items-start gap-3 rounded-xl text-left outline-offset-4 transition hover:bg-brand-50/60 focus-visible:outline-2 focus-visible:outline-brand-600 dark:hover:bg-brand-900/30">
+        <button
+          type="button"
+          aria-label={`${stop.title} · ${text.placeDetails}`}
+          onClick={(event) => onPlaceSelect(place, stop.description, event.currentTarget)}
+          onTouchStart={event => { event.currentTarget.dataset.pressed = "true"; }}
+          onTouchEnd={event => { delete event.currentTarget.dataset.pressed; }}
+          onTouchCancel={event => { delete event.currentTarget.dataset.pressed; }}
+          onTouchMove={event => { delete event.currentTarget.dataset.pressed; }}
+          className="flex min-h-14 w-full touch-manipulation items-start gap-3 border-b border-[#123f34]/15 py-4 text-left outline-offset-4 group-first/stop:pt-0 group-last/stop:border-0 group-last/stop:pb-0 hover:bg-brand-50/60 focus-visible:outline-2 focus-visible:outline-brand-600 active:bg-brand-100 data-pressed:bg-brand-100 dark:border-slate-800 dark:hover:bg-brand-900/30 dark:active:bg-brand-800 dark:data-pressed:bg-brand-800"
+        >
           {content}
           <MdChevronRight aria-hidden="true" className="mt-1.5 shrink-0 text-lg text-slate-400" />
         </button>

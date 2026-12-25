@@ -4,7 +4,7 @@ import MasilSymbol from "@/components/feedback/MasilSymbol";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { MdArrowForward, MdArrowUpward, MdErrorOutline, MdExpandMore, MdLanguage, MdMap, MdRefresh } from "react-icons/md";
-import { LuLayoutGrid, LuMountain, LuWaves, LuSailboat, LuSearch } from "react-icons/lu";
+import { LuCheck, LuLayoutGrid, LuMountain, LuWaves, LuSailboat, LuSearch } from "react-icons/lu";
 import HomeRecommendationForm from "@/features/home/recommendations/HomeRecommendationForm";
 import HomeCourseStack from "@/features/home/recommendations/HomeCourseStack";
 import HomeRecommendedCourseCard from "@/features/home/recommendations/HomeRecommendedCourseCard";
@@ -69,6 +69,9 @@ function CoursePage({ course, language, text, onPlaceSelect, onStartCourse }: Co
 function HomeRecommendationCourseList(props: CourseListProps) {
   const { courses, language, text, hasMore, isLoadingMore, loadMoreFailed, onLoadMore } = props;
   const [params, setParams] = useSearchParams();
+  // 지역·테마별로 더 보기를 누른 목록에서만 마지막 페이지 도착을 알린다.
+  const [requestedMore, setRequestedMore] = useState(false);
+  const showEnd = requestedMore && !hasMore && !isLoadingMore && !loadMoreFailed && !props.missingTheme;
   const [coverId, setCoverId] = useState<string>();
   const coverRef = useRef<HTMLDivElement>(null);
   const [showBackToTop, setShowBackToTop] = useState(false);
@@ -85,6 +88,10 @@ function HomeRecommendationCourseList(props: CourseListProps) {
     return () => observer.disconnect();
   }, []);
 
+  const handleLoadMore = () => {
+    setRequestedMore(true);
+    onLoadMore();
+  };
   const current = Math.max(0, courses.findIndex(course => course.id === coverId));
   const change = (step: number) => setCoverId(courses[(current + step + courses.length) % courses.length].id);
   const onOpen = (id: string) => {
@@ -103,7 +110,7 @@ function HomeRecommendationCourseList(props: CourseListProps) {
             <h2 className="mt-1 text-lg font-bold">{text.alternatives}</h2>
           </div>
           <button type="button" className="inline-flex min-h-11 items-center gap-1 text-sm font-bold" onClick={props.clearTheme}>{text.clearTheme}<MdArrowForward aria-hidden /></button>
-          {hasMore && <button type="button" disabled={isLoadingMore} onClick={onLoadMore}
+          {hasMore && <button type="button" disabled={isLoadingMore} onClick={handleLoadMore}
             className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-700 text-sm font-bold text-white disabled:opacity-70">
             {isLoadingMore ? <AppStatusIcon compact /> : <LuSearch aria-hidden />}
             {isLoadingMore ? text.moreLoading : loadMoreFailed ? text.moreRetry : text.searchMore(props.missingTheme)}
@@ -127,7 +134,7 @@ function HomeRecommendationCourseList(props: CourseListProps) {
         type="button"
         aria-controls="home-recommended-courses"
         disabled={isLoadingMore}
-        onClick={onLoadMore}
+        onClick={handleLoadMore}
         className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-brand-200 bg-white px-4 text-sm font-bold text-brand-800 enabled:hover:bg-brand-50 disabled:cursor-wait dark:border-brand-400/25 dark:bg-brand-900/40 dark:text-brand-100 dark:enabled:hover:bg-brand-900/60"
       >
         {isLoadingMore ? <AppStatusIcon compact /> : null}
@@ -135,6 +142,17 @@ function HomeRecommendationCourseList(props: CourseListProps) {
       </button>
       {loadMoreFailed && !isLoadingMore ? <p role="status" className="text-center text-sm text-slate-500 dark:text-slate-400">{text.moreError}</p> : null}
     </div> : null}
+    {showEnd && (
+      <div role="status" className="mx-5 mt-7 text-center [overflow-anchor:none] sm:mx-8">
+        <div aria-hidden="true" className="mb-2 flex items-center justify-center gap-3 text-brand-600 dark:text-brand-300">
+          <span className="h-px w-16 bg-current opacity-25" />
+          <LuCheck className="size-5" />
+          <span className="h-px w-16 bg-current opacity-25" />
+        </div>
+        <p className="text-sm font-semibold">{text.allCoursesLoaded}</p>
+        <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">{text.loadedCourseTotal(courses.length)}</p>
+      </div>
+    )}
     {showBackToTop ? (
       <button
         type="button"

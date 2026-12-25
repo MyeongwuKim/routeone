@@ -25,17 +25,17 @@ export default function HomeRecommendedCourseCard({ course, index, language, onO
       className={cover ? "relative isolate h-full overflow-clip bg-brand-800 text-white" : "home-course-card-enter relative min-w-0"}
       style={cover ? undefined : { animationDelay: `${Math.min(index, 4) * 45}ms` }}
     >
-      <div ref={coverRef} className={cover ? "absolute inset-0 -z-10" : "aspect-[1.6] overflow-hidden rounded-md bg-brand-100 dark:bg-brand-900"}>
-        {image ? <img draggable={false} src={image} alt="" loading={cover ? "eager" : "lazy"} onError={() => markImageFailed(image)} className="h-full w-full object-cover" />
-          : <div className="grid h-full place-items-center opacity-40"><LuImage aria-hidden className="text-3xl" /></div>}
-      </div>
       <button
         type="button"
         onClick={event => { event.currentTarget.focus({ preventScroll: true }); onOpen(course.id); }}
         className={cover
           ? "flex h-full min-h-[clamp(20rem,44dvh,30rem)] w-full flex-col justify-end bg-linear-to-t from-black/85 via-black/25 to-transparent px-6 pb-18 pt-24 text-left focus-visible:outline-offset-[-4px] sm:px-10"
-          : "w-full pt-3 text-left after:absolute after:inset-0"}
+          : "block w-full text-left"}
       >
+        <span ref={coverRef} className={cover ? "absolute inset-0 -z-10" : "mb-3 block aspect-[1.6] overflow-hidden rounded-md bg-brand-100 dark:bg-brand-900"}>
+          {image ? <img draggable={false} src={image} alt="" loading={cover ? "eager" : "lazy"} onError={() => markImageFailed(image)} className="h-full w-full object-cover" />
+            : <span className="grid h-full place-items-center opacity-40"><LuImage aria-hidden className="text-3xl" /></span>}
+        </span>
         <span lang={title.lang} className={`line-clamp-2 break-keep tracking-tight [overflow-wrap:anywhere] ${cover ? "max-w-xl font-bold text-balance text-[clamp(1.6rem,7.3vw,2.4rem)] leading-[1.38]" : "text-[17px] font-semibold leading-snug"}`}>{title.text}</span>
         {district && <span className={`mt-2 block text-xs leading-5 ${cover ? "text-white" : "text-slate-600 dark:text-slate-300"}`}>{district}</span>}
       </button>

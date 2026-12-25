@@ -208,7 +208,7 @@ export function useHomeRecommendations() {
 
 /** 목록에서는 공식 사진만 사용하고 화면에 가까워진 카드의 제목만 번역한다. */
 export function useHomeCourseCover(course: HomeTourCourse, language: AppLanguage, immediate = false) {
-  const coverRef = useRef<HTMLDivElement>(null);
+  const coverRef = useRef<HTMLSpanElement>(null);
   const [isNearViewport, setIsNearViewport] = useState(() => immediate || typeof IntersectionObserver === "undefined");
   const [failedImages, setFailedImages] = useState<string[]>([]);
   const officialImage = normalizeCourseCoverUrl(course.image);
