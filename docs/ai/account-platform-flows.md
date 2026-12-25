@@ -38,7 +38,7 @@
 ## WebView와 배포
 
 - 새로 빌드한 개발·운영 앱은 각 채널 R2의 `latest/manifest.json`을 사용한다. 운영 앱은 매니페스트의 `minNativeVersion`을 요구하며, 호환되는 번들이 없으면 호환 저장본 또는 내장 번들을 연다. 이미 배포된 운영 1.1.0 바이너리에는 `runtime/v2/latest/manifest.json`이 남아 있으므로 루트의 신규 번들은 1.1.1부터 받는다. 운영 URL을 별도로 지정하는 환경은 `EXPO_PUBLIC_WEB_BUNDLE_MANIFEST_URL_PROD`를 사용한다.
-- 웹 번들은 `develop`에서 개발 채널에 자동 발행하며, 운영은 GitHub Actions의 `Publish web bundle to R2`에서 `prod`를 선택해 수동 발행한다. 두 채널은 각 버킷의 `releases/`에 올린 뒤 `latest/manifest.json`을 갱신한다. 운영 보존 정리는 지원 버전 계열의 릴리스에 적용한다. 최소 지원 버전을 충족하는 운영 플랫폼이 하나도 없으면 발행은 실패한다.
+- 웹 번들 발행 대상 경로가 변경되면 `develop`에서는 개발 채널로, `main`에서는 운영 채널로 자동 발행한다. GitHub Actions의 `Publish web bundle to R2`에서 채널을 선택해 수동 발행할 수도 있다. 두 채널은 각 버킷의 `releases/`에 올린 뒤 `latest/manifest.json`을 갱신한다. 운영 보존 정리는 지원 버전 계열의 릴리스에 적용한다. 최소 지원 버전을 충족하는 운영 플랫폼이 하나도 없으면 발행은 실패한다.
 - 웹 번들 발행에 사용하는 최소 지원 버전은 루트 `config/web-bundle-runtime.json`에 둔다. 개발 수동 발행에서 `dev_min_native_version`을 지정하면 해당 발행에만 설정 파일의 값을 대신한다. 심사와 TestFlight에는 실제 바이너리가 여는 번들과 영어팩 해시를 함께 확인한다.
 - 네이티브 강제 업데이트 정책과 운영 웹 번들은 별도로 발행된다. 현재 강제 업데이트 워크플로는 `develop`의 정책 변경을 개발에, `main`의 정책 변경을 운영에 발행한다. 새 버전 설치가 가능해진 채널부터 강제 업데이트 정책을 올린다.
 - 기본 브랜치의 `.github/workflows/notify-discord-deployment.yml`은 두 R2 발행 워크플로의 완료 이벤트마다 최종 결과를 Discord로 한 번 전송한다. 알림 제목은 원본 실행의 `head_branch`에 따라 `develop`은 `[DEV]`, `main`은 `[PROD]`로 표시하고 웹 번들과 네이티브 업데이트 정책을 구분한다. 수동 발행은 실행 제목 끝의 `[dev]` 또는 `[prod]`로 채널을 구분한다. 발행 워크플로 이름을 변경하면 알림 대상도 함께 갱신한다. `DISCORD_WEBHOOK_URL` Secret 누락이나 전송 실패는 알림 실행에만 경고로 남는다.

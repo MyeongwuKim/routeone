@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - develop
+      - main
     paths:
       - "apps/web/**"
       - "apps/api/src/serviceScope.ts"
