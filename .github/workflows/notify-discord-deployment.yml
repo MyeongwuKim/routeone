@@ -1,0 +1,88 @@
+name: Notify Discord of deployment result
+
+# 모든 Job이 끝난 원본 실행의 결과를 사용해 취소된 배포도 한 번만 알린다.
+on:
+  workflow_run:
+    workflows:
+      - Publish web bundle to R2
+      - Publish native update policy to R2
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Send deployment result
+        continue-on-error: true
+        shell: bash
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          PROJECT: ${{ github.event.repository.name }}
+          WORKFLOW: ${{ github.event.workflow_run.name }}
+          RUN_TITLE: ${{ github.event.workflow_run.display_title }}
+          TRIGGER: ${{ github.event.workflow_run.event }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RESULT: ${{ github.event.workflow_run.conclusion }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$DISCORD_WEBHOOK_URL" ]]; then
+            echo "::warning::Discord webhook secret is missing."
+            exit 0
+          fi
+
+          case "$RESULT" in
+            success)   status="성공"; color=3066993 ;;
+            cancelled) status="취소"; color=9807270 ;;
+            failure|timed_out|startup_failure|action_required) status="실패"; color=15158332 ;;
+            *) exit 0 ;;
+          esac
+
+          # 알림이 실행되는 기본 브랜치 대신 원본 배포의 head_branch로 구분한다.
+          case "$BRANCH" in
+            develop) prefix="[DEV] 개발 환경"; channel=dev ;;
+            main) prefix="[PROD] 운영 환경"; channel=prod ;;
+            *) prefix="[기타]"; channel="확인 불가" ;;
+          esac
+          case "$WORKFLOW" in
+            "Publish web bundle to R2") target="웹 번들" ;;
+            "Publish native update policy to R2") target="네이티브 업데이트 정책" ;;
+            *) exit 0 ;;
+          esac
+
+          # 수동 배포는 브랜치와 다른 채널을 선택할 수 있으므로 실제 대상도 표시한다.
+          if [[ "$TRIGGER" == workflow_dispatch ]]; then
+            branch_channel=$channel
+            case "$RUN_TITLE" in
+              *' [dev]') channel=dev ;;
+              *' [prod]') channel=prod ;;
+              *) channel="확인 불가" ;;
+            esac
+            if [[ "$channel" != "$branch_channel" ]]; then
+              prefix="${prefix%% *} $BRANCH → $channel"
+            fi
+          fi
+
+          title="$prefix $target 배포 $status"
+          payload=$(jq -n --arg title "$title" --arg status "$status" --argjson color "$color" --arg channel "$channel" '
+            {allowed_mentions: {parse: []}, embeds: [{
+              title: $title, url: env.RUN_URL, color: $color,
+              fields: [
+                {name: "프로젝트", value: env.PROJECT, inline: true},
+                {name: "배포 채널", value: $channel, inline: true},
+                {name: "브랜치", value: env.BRANCH, inline: true},
+                {name: "실행 결과", value: $status, inline: true},
+                {name: "실행 상세", value: ("[GitHub Actions에서 보기](" + env.RUN_URL + ")")}
+              ]
+            }]}')
+
+          # URL은 표준 입력으로만 전달하고 응답 본문과 오류 메시지를 로그에 남기지 않는다.
+          if ! printf 'url = "%s"\n' "$DISCORD_WEBHOOK_URL" |
+            curl --disable --config - --proto '=https' --globoff --silent --fail \
+              --connect-timeout 5 --max-time 15 --output /dev/null \
+              --header 'Content-Type: application/json' --data-binary "$payload" 2>/dev/null; then
+            echo "::warning::Discord notification failed."
+          fi
