@@ -50,7 +50,7 @@ type HomeRecommendationPageProps = {
 
 /** 목록의 스크롤을 보존하면서 URL의 코스 ID에 맞춰 상세 페이지를 연다. */
 function CoursePage({ course, language, text, onPlaceSelect, onStartCourse }: CoursePageProps) {
-  const preview = useHomeCoursePreview(course, language, true);
+  const preview = useHomeCoursePreview(course, language);
   const navigate = useNavigate();
   const location = useLocation();
   const close = () => {

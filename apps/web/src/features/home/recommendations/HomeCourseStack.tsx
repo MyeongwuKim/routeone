@@ -1,7 +1,8 @@
-import { useRef, type PointerEvent, type ComponentProps } from "react";
+import { useRef, type ComponentProps } from "react";
 import { LuArrowLeft, LuArrowRight } from "react-icons/lu";
 import HomeRecommendedCourseCard from "./HomeRecommendedCourseCard";
 import type { HomeTourCourse } from "./homeRecommendations";
+import { courseSwipeAxis, courseSwipeStep, type SwipeAxis } from "./homeCourseSwipe";
 import "./homeCourseStack.css";
 
 type Props = Pick<
@@ -13,46 +14,50 @@ type Props = Pick<
   change: (step: number) => void;
 };
 
+type Drag = {
+  id: number | "touch";
+  x: number;
+  y: number;
+  time: number;
+  axis: SwipeAxis;
+  scroller: HTMLElement | null;
+  scrollTop: number;
+};
+
 /** 앞뒤 한 장씩만 겹친다. 현재 코스와 상세 페이지 이동은 홈 목록이 관리한다. */
 export default function HomeCourseStack({ courses, current, change, ...common }: Props) {
   const count = courses.length;
   const stack = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ id: number; x: number; y: number; time: number; active: boolean } | null>(
-    null,
-  );
+  const drag = useRef<Drag | null>(null);
   const outgoing = useRef<Animation | null>(null);
   const wheel = useRef({ time: 0, distance: 0, turned: false });
   const blockTap = useRef(false);
   const layers = count === 1 ? [0] : count === 2 ? [0, 1] : [0, 1, -1];
 
-  // 세로 스크롤은 브라우저가 처리하고 가로로 움직인 경우에만 상세 진입을 막는다.
-  function start(event: PointerEvent<HTMLDivElement>) {
-    if (!event.isPrimary || event.button !== 0) return;
+  // 터치는 세로 스크롤이 시작되면 pointercancel이 발생하므로 손을 뗄 때까지 Touch 이벤트로 추적한다.
+  function start(id: number | "touch", x: number, y: number, time: number) {
     blockTap.current = false;
     if (count < 2) return;
-    drag.current = {
-      id: event.pointerId,
-      x: event.clientX,
-      y: event.clientY,
-      time: event.timeStamp,
-      active: false,
-    };
+    const scroller = id === "touch" ? stack.current?.closest<HTMLElement>(".overflow-y-auto") ?? null : null;
+    drag.current = { id, x, y, time, axis: "pending", scroller, scrollTop: scroller?.scrollTop ?? 0 };
   }
 
-  function move(event: PointerEvent<HTMLDivElement>) {
+  function move(id: number | "touch", x: number, y: number) {
     const origin = drag.current;
-    if (!origin || origin.id !== event.pointerId) return;
-    const dx = event.clientX - origin.x;
-    const dy = event.clientY - origin.y;
-    if (!origin.active) {
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < 6) return;
-      blockTap.current = true;
-      // 처음 몇 픽셀은 대각선으로 움직일 수 있어 가로 이동이 우세해질 때까지 기다린다.
-      if (Math.abs(dx) <= Math.abs(dy)) return;
-      event.currentTarget.setPointerCapture(event.pointerId);
-      origin.active = true;
+    const node = stack.current;
+    if (!origin || origin.id !== id || origin.axis === "vertical" || !node) return;
+    const dx = x - origin.x;
+    const dy = y - origin.y;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) >= 8) blockTap.current = true;
+    const axis = courseSwipeAxis(origin.axis, dx, dy);
+    if (axis === "horizontal" && origin.axis === "pending" && id !== "touch") {
+      node.setPointerCapture(id);
     }
-    const node = event.currentTarget;
+    origin.axis = axis;
+    if (axis !== "horizontal") {
+      delete node.dataset.drag;
+      return;
+    }
     node.dataset.drag = dx > 0 ? "prev" : "next";
     node.style.setProperty("--shift", Math.max(-180, Math.min(180, dx * 0.95)) + "px");
     node.style.setProperty("--turn", Math.max(-6, Math.min(6, dx / 30)) + "deg");
@@ -80,20 +85,26 @@ export default function HomeCourseStack({ courses, current, change, ...common }:
     change(step);
   }
 
-  function finish(event: PointerEvent<HTMLDivElement>) {
-    const origin = drag.current;
-    if (origin?.id !== event.pointerId) return;
+  function cancel(id: number | "touch") {
+    if (drag.current?.id !== id) return;
     drag.current = null;
-    const dx = event.clientX - origin.x;
-    const dy = event.clientY - origin.y;
-    // 짧은 플릭은 중간 이동 이벤트가 생략돼도 손을 뗀 위치에서 판정한다.
-    const distance = Math.abs(dx);
-    const threshold = event.timeStamp - origin.time < 220 ? 18 : 36;
-    if (event.type === "pointerup" && distance >= threshold && (origin.active || distance > Math.abs(dy))) {
+    if (stack.current) delete stack.current.dataset.drag;
+  }
+
+  function finish(id: number | "touch", x: number, y: number, time: number) {
+    const origin = drag.current;
+    if (!origin || origin.id !== id) return;
+    const step = courseSwipeStep(origin.axis, x - origin.x, y - origin.y, time - origin.time);
+    if (step) {
       blockTap.current = true;
-      turn(dx < 0 ? 1 : -1);
+      // 가로 전환이 확정되면 초반 터치로 조금 밀린 홈 화면만 제자리로 돌린다.
+      const { scroller, scrollTop } = origin;
+      if (scroller && Math.abs(scroller.scrollTop - scrollTop) <= 60) {
+        scroller.scrollTop = scrollTop;
+      }
+      turn(step);
     }
-    delete event.currentTarget.dataset.drag;
+    cancel(id);
   }
 
   return (
@@ -117,12 +128,36 @@ export default function HomeCourseStack({ courses, current, change, ...common }:
               turn(gesture.distance > 0 ? 1 : -1);
             }
           }}
-          onPointerDown={start}
-          onPointerMove={move}
-          onPointerUp={finish}
-          onPointerCancel={finish}
-          onLostPointerCapture={(event) => {
-            if (event.target === event.currentTarget) finish(event);
+          onTouchStart={event => {
+            if (event.touches.length !== 1) {
+              blockTap.current = true;
+              cancel("touch");
+              return;
+            }
+            const point = event.touches[0];
+            start("touch", point.clientX, point.clientY, event.timeStamp);
+          }}
+          onTouchMove={event => {
+            if (event.touches.length !== 1) return cancel("touch");
+            const point = event.touches[0];
+            move("touch", point.clientX, point.clientY);
+          }}
+          onTouchEnd={event => {
+            const point = event.changedTouches[0];
+            if (!point || event.touches.length) return cancel("touch");
+            finish("touch", point.clientX, point.clientY, event.timeStamp);
+          }}
+          onTouchCancel={() => cancel("touch")}
+          onPointerDown={event => {
+            if (event.pointerType !== "touch" && event.isPrimary && event.button === 0) {
+              start(event.pointerId, event.clientX, event.clientY, event.timeStamp);
+            }
+          }}
+          onPointerMove={event => move(event.pointerId, event.clientX, event.clientY)}
+          onPointerUp={event => finish(event.pointerId, event.clientX, event.clientY, event.timeStamp)}
+          onPointerCancel={event => cancel(event.pointerId)}
+          onLostPointerCapture={event => {
+            if (event.target === event.currentTarget) cancel(event.pointerId);
           }}
           onClickCapture={(event) => {
             if (blockTap.current && event.detail !== 0) event.stopPropagation();

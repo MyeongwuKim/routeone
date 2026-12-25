@@ -1,5 +1,6 @@
 
 import { GANGWON_ONLY, resolveServiceRegion } from "@/data/serviceAreas";
+import { resolveTourCourseStops } from "./tourCourseStopOverrides";
 import type { AppLanguage } from "@/stores/appLanguageStore";
 import {
   applyTourCategoryEnglishOverrides,
@@ -877,13 +878,14 @@ export async function fetchTourCourseStops(serviceKey: string, courseId: string,
   const totalPages = resolveKnownTotalPages(firstPage.totalCount, TOUR_COURSE_PAGE_SIZE, 100) ?? 1;
   const remainingPages = await Promise.all(getPageNumbers(2, totalPages).map(getPage));
   const items = [firstPage, ...remainingPages].flatMap((page) => page.items);
-  return items.map((item, index) => ({
+  const stops = items.map((item, index) => ({
     order: item.subnum?.trim() && Number.isFinite(Number(item.subnum)) ? Number(item.subnum) : index,
     contentId: item.subcontentid?.trim() ?? "",
     title: stripHtml(item.subname),
     image: item.subdetailimg?.trim() ?? "",
     description: readTourCourseDescription(item.subdetailoverview),
   })).sort((left, right) => left.order - right.order);
+  return resolveTourCourseStops(courseId, stops);
 }
 
 /** 관광공사 공통 상세에서 같은 ID의 여행 코스 소개를 일반 텍스트로 읽는다. 소개가 없으면 빈 문자열을 반환한다. */
@@ -913,12 +915,18 @@ export async function fetchTourCourseFacts(serviceKey: string, courseId: string,
   };
 }
 
-/** 코스 방문 장소를 상세 화면과 장바구니에 연결할 수 있도록 실제 콘텐츠 ID와 유효한 좌표를 확인한다. */
-export async function fetchTourCourseStopPlace(serviceKey: string, contentId: string, signal?: AbortSignal): Promise<TourCourseStopPlace | null> {
+/** ID에 대응하는 상세가 없는 경우와 좌표만 빠진 경우를 구분해 방문 순서에 안내한다. */
+export async function fetchTourCourseStopPlace(
+  serviceKey: string,
+  contentId: string,
+  signal?: AbortSignal,
+): Promise<TourCourseStopPlace | { unavailable: "location"; title: string; address?: string } | null> {
   const { items } = await requestTourCoursePage(serviceKey, "detailCommon2", { contentId, numOfRows: "1" }, signal);
-  const item = items.find((candidate) => candidate.contentid === contentId);
-  if (!item?.contenttypeid || item.contenttypeid === TOUR_COURSE_CONTENT_TYPE || !getTourCourseLocation(item)) return null;
-
+  const item = items.find(candidate => candidate.contentid === contentId);
+  if (!item?.contenttypeid || item.contenttypeid === TOUR_COURSE_CONTENT_TYPE) return null;
+  if (!getTourCourseLocation(item)) {
+    return { unavailable: "location", title: stripHtml(item.title), address: item.addr1?.trim() };
+  }
   const attraction = parseGangwonAttraction(item, item.contenttypeid, 0);
   return attraction ? {
     attraction,

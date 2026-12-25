@@ -8,7 +8,7 @@ let server;
 let readHomeSelection;
 let createHomeSelectionParams;
 let loadAvailableHomeCoursePage;
-let getHomeCourseRetryInterval;
+let courseScenery;
 let formatTourCourseMeasurement;
 let fetchTourCourseFacts;
 let fetchTourCourseOverview;
@@ -23,7 +23,7 @@ before(async () => {
     server: { middlewareMode: true, hmr: false, ws: false },
     optimizeDeps: { noDiscovery: true, include: [] },
   });
-  ({ readHomeSelection, createHomeSelectionParams, loadAvailableHomeCoursePage, getHomeCourseRetryInterval, formatTourCourseMeasurement } = await server.ssrLoadModule(
+  ({ readHomeSelection, createHomeSelectionParams, loadAvailableHomeCoursePage, courseScenery, formatTourCourseMeasurement } = await server.ssrLoadModule(
     "/src/features/home/recommendations/homeRecommendations.ts"
   ));
   ({ fetchTourCourseFacts, fetchTourCourseOverview, fetchTourCourseStops, fetchTourCourseStopPlace } =
@@ -180,172 +180,108 @@ test("공식 방문 장소의 식별자와 좌표가 확인될 때만 상세를 
   assert.equal(stop?.attraction.id, "201");
   assert.equal(stop?.attraction.lat, 37.75);
   assert.equal(stop?.areaCode, "32");
-  assert.equal(await fetchTourCourseStopPlace("test-key", "202"), null);
+  assert.equal((await fetchTourCourseStopPlace("test-key", "202")).unavailable, "location");
   assert.equal(await fetchTourCourseStopPlace("test-key", "203"), null);
 });
 
-test("방문지 하나라도 지도에 연결할 수 없으면 코스 전체를 제외하고 다음 페이지를 확인한다", async () => {
-  const sourcePages = [
-    [{ id: "missing-place" }, { id: "missing-id" }, { id: "no-stops" }],
-    [{ id: "complete" }, { id: "also-complete" }],
-    [{ id: "missing-place" }],
+test("확인된 코스 원본 ID와 이름이 함께 일치할 때만 현재 장소 ID로 연결한다", async t => {
+  const cases = [
+    ["125789", "오죽헌", "129784"],
+    ["126793", "화진포", "125706"],
+    ["1223212", "동해 논골담길 (등대 담화마을)", "4180519"],
+    ["1744974", "물레길", "4161582"],
+    ["1965276", "하이원추추파크", "4177563"],
+    ["2508759", "국토정중앙천문대", "800067"],
+    ["2569464", "철원 평화마을 서울캠핑장", "4139201"],
+    ["132008", "화천5일장", "132397"],
+    ["1938674", "인제 하추마을", "2633029"],
+    ["2511669", "갈골한과마을 명인의 집", "3539725"],
+    ["128123", "척산온천지구", "128123"],
+    ["125789", "다른 장소", "125789"],
+    ["999", "오죽헌", "999"],
+    ["", "국토정중앙천문대", ""],
   ];
-  const stopsByCourse = {
-    "missing-place": ["201", "202"],
-    "missing-id": ["201", ""],
-    "no-stops": [],
-    complete: ["201", "203", "201"],
-    "also-complete": ["203"],
+  const request = t.mock.method(globalThis, "fetch", async () => tourResponse(
+    cases.map(([subcontentid, subname]) => ({ subcontentid, subname })), cases.length,
+  ));
+  const stops = await fetchTourCourseStops("key", "101");
+  assert.deepEqual(stops.map(stop => stop.contentId), cases.map(row => row[2]));
+  assert.equal(request.mock.callCount(), 1);
+});
+
+test("대체 ID가 같은 코스에 있으면 설명과 사진을 합치고 일반 재방문은 유지한다", async t => {
+  t.mock.method(globalThis, "fetch", async () => tourResponse([
+    { subnum: "0", subcontentid: "125789", subname: "오죽헌", subdetailoverview: "유적지" },
+    { subnum: "1", subcontentid: "129784", subname: "강릉시 오죽헌·시립박물관", subdetailoverview: "박물관", subdetailimg: "photo" },
+    { subnum: "2", subcontentid: "300", subname: "다음 장소" },
+    { subnum: "3", subcontentid: "129784", subname: "강릉시 오죽헌·시립박물관" },
+  ], 4));
+  const stops = await fetchTourCourseStops("key", "2385664");
+  assert.deepEqual(stops.map(stop => stop.contentId), ["129784", "300", "129784"]);
+  assert.equal(stops[0].description, "유적지\n\n박물관");
+  assert.equal(stops[0].image, "photo");
+});
+
+test("국토정중앙천문대 ID 누락은 확인한 코스에서만 보완하고 같은 이름의 다른 방문지는 보존한다", async t => {
+  t.mock.method(globalThis, "fetch", async () => tourResponse([
+    { subname: "국토정중앙천문대" },
+    { subcontentid: "2508759", subname: "국토정중앙천문대" },
+    { subname: "국토정중앙천문대야영장" },
+  ], 3));
+  const stops = await fetchTourCourseStops("key", "2987565");
+  assert.deepEqual(stops.map(stop => stop.contentId), ["800067", ""]);
+});
+
+test("좌표 누락은 이름과 주소를 남기고 통신 오류는 재시도 대상으로 구분한다", async t => {
+  const item = { contentid: "302", contenttypeid: "12", title: "정원", addr1: "강릉시" };
+  const request = t.mock.method(globalThis, "fetch", async () => tourResponse(item, 1));
+  const read = () => fetchTourCourseStopPlace("test-key", "302");
+  assert.deepEqual(await read(), { unavailable: "location", title: "정원", address: "강릉시" });
+  request.mock.mockImplementation(async () => { throw new Error("offline"); });
+  await assert.rejects(read(), /offline/);
+});
+
+test("방문지와 사진이 없어도 목록 원본만으로 순서와 상세 링크 페이지를 유지한다", async () => {
+  const signal = new AbortController().signal;
+  const source = Array.from({ length: 10 }, (_, i) => ({ id: String(i), title: "강변 여행", image: "" }));
+  const loadPage = async page => {
+    assert.equal(page, 2);
+    return { courses: source, hasNextPage: true };
   };
-  const requestedPages = [];
-  const loaders = {
-    signal: new AbortController().signal,
-    loadPage: async (page) => {
-      requestedPages.push(page);
-      return { courses: sourcePages[page - 1], totalCount: 101, hasNextPage: page < 3 };
-    },
-    loadStops: async (id) => stopsByCourse[id].map((contentId) => ({ contentId })),
-    loadPlace: async (id) => id === "202" ? null : { id },
-  };
-
-  assert.deepEqual(await loadAvailableHomeCoursePage(1, loaders), {
-    courses: [{ id: "complete" }, { id: "also-complete" }],
-    nextPage: 3,
-  });
-  assert.deepEqual(await loadAvailableHomeCoursePage(3, loaders), { courses: [], nextPage: undefined });
-  assert.deepEqual(requestedPages, [1, 2, 3]);
+  const first = await loadAvailableHomeCoursePage(2, loadPage, signal);
+  assert.deepEqual(first.courses, source.slice(0, 8).map(course => ({ ...course, sourcePage: 2 })));
+  assert.deepEqual(first.nextPage, { page: 2, offset: 8 });
+  const last = await loadAvailableHomeCoursePage(first.nextPage, loadPage, signal);
+  assert.deepEqual(last.courses.map(course => course.id), ["8", "9"]);
+  assert.equal(last.nextPage, 3);
+  assert.deepEqual(courseScenery(first.courses[0].title), [3]);
 });
 
-test("모든 코스의 상세 조회가 정상이라면 추천 순서와 다음 페이지를 유지한다", async () => {
-  const result = await loadAvailableHomeCoursePage(1, {
-    signal: new AbortController().signal,
-    loadPage: async () => ({ courses: [{ id: "first" }, { id: "second" }], totalCount: 51, hasNextPage: true }),
-    loadStops: async (id) => [{ contentId: id === "first" ? "201" : "202" }],
-    loadPlace: async (id) => ({ id }),
-  });
-
-  assert.deepEqual(result, {
-    courses: [{ id: "first" }, { id: "second" }],
-    nextPage: 2,
-  });
+test("원본에 빈 지역 페이지가 있으면 다음 결과까지만 조회한다", async () => {
+  const calls = [];
+  const page = await loadAvailableHomeCoursePage(1, async number => {
+    calls.push(number);
+    return { courses: number === 2 ? [{ id: "a" }] : [], hasNextPage: true };
+  }, new AbortController().signal);
+  assert.deepEqual(calls, [1, 2]);
+  assert.equal(page.courses[0].sourcePage, 2);
+  assert.equal(page.nextPage, 3);
 });
 
-test("코스 조회 일부가 실패해도 정상 코스를 원래 순서로 표시하고 다음 페이지를 유지한다", async () => {
-  const pages = [
-    [{ id: "first" }, { id: "failed" }, { id: "second" }],
-    [{ id: "third" }],
-  ];
-  const loaders = {
-    signal: new AbortController().signal,
-    loadPage: async (page) => ({ courses: pages[page - 1], totalCount: 51, hasNextPage: page === 1 }),
-    loadStops: async (id) => {
-      if (id === "failed") throw new Error("TourAPI unavailable");
-      return [{ contentId: id === "first" ? "201" : id === "second" ? "202" : "203" }];
-    },
-    loadPlace: async (id) => ({ id }),
-  };
-
-  assert.deepEqual(await loadAvailableHomeCoursePage(1, loaders), {
-    courses: [{ id: "first" }, { id: "second" }],
-    nextPage: 2,
-    hadLookupError: true,
-  });
-  assert.deepEqual(await loadAvailableHomeCoursePage(2, loaders), {
-    courses: [{ id: "third" }],
-    nextPage: undefined,
-  });
+test("마지막 빈 페이지와 목록 조회 실패를 구별한다", async () => {
+  const signal = new AbortController().signal;
+  const result = await loadAvailableHomeCoursePage(1, async () => ({ courses: [], hasNextPage: false }), signal);
+  assert.deepEqual(result, { courses: [], nextPage: undefined });
+  await assert.rejects(loadAvailableHomeCoursePage(1, async () => { throw new Error("offline"); }, signal), /offline/);
 });
 
-test("모든 코스의 상세 조회가 실패하면 빈 목록 대신 오류를 유지한다", async () => {
-  const error = new Error("TourAPI unavailable");
-  await assert.rejects(loadAvailableHomeCoursePage(1, {
-    signal: new AbortController().signal,
-    loadPage: async () => ({ courses: [{ id: "first" }, { id: "second" }], totalCount: 2 }),
-    loadStops: async () => { throw error; },
-    loadPlace: async () => ({ id: "201" }),
-  }), error);
-});
-
-test("장소 정보 없음과 조회 실패가 섞여 있으면 전체 조회 오류로 처리하지 않는다", async () => {
-  const result = await loadAvailableHomeCoursePage(1, {
-    signal: new AbortController().signal,
-    loadPage: async () => ({ courses: [{ id: "missing" }, { id: "failed" }], totalCount: 2 }),
-    loadStops: async (id) => {
-      if (id === "failed") throw new Error("TourAPI unavailable");
-      return [{ contentId: "201" }];
-    },
-    loadPlace: async () => null,
-  });
-
-  assert.deepEqual(result, { courses: [], nextPage: undefined, hadLookupError: true });
-});
-
-test("부분 실패 결과만 재조회하고 일시적 실패가 회복되면 재조회를 멈춘다", async () => {
-  let shouldFail = true;
-  const loaders = {
-    signal: new AbortController().signal,
-    loadPage: async () => ({ courses: [{ id: "first" }, { id: "second" }], totalCount: 2 }),
-    loadStops: async (id) => {
-      if (id === "second" && shouldFail) throw new Error("TourAPI unavailable");
-      return [{ contentId: id === "first" ? "201" : "202" }];
-    },
-    loadPlace: async (id) => ({ id }),
-  };
-
-  const partial = await loadAvailableHomeCoursePage(1, loaders);
-  assert.equal(getHomeCourseRetryInterval([partial]), 30_000);
-  shouldFail = false;
-  const recovered = await loadAvailableHomeCoursePage(1, loaders);
-  assert.deepEqual(recovered.courses, [{ id: "first" }, { id: "second" }]);
-  assert.equal(getHomeCourseRetryInterval([recovered]), false);
-});
-
-test("장소 조회 실패는 장소 정보 누락으로 처리하지 않는다", async () => {
-  const error = new Error("TourAPI unavailable");
-  await assert.rejects(loadAvailableHomeCoursePage(1, {
-    signal: new AbortController().signal,
-    loadPage: async () => ({ courses: [{ id: "course" }], totalCount: 1 }),
-    loadStops: async () => [{ contentId: "201" }],
-    loadPlace: async () => { throw error; },
-  }), error);
-});
-
-test("후보를 여덟 개씩 검증하고 원본 페이지 끝에서 다음 페이지로 넘어간다", async () => {
-  const checked = [];
-  const loaders = {
-    signal: new AbortController().signal,
-    loadPage: async (page) => ({
-      courses: Array.from({ length: page === 1 ? 18 : 1 }, (_, i) => ({ id: String((page - 1) * 18 + i) })),
-      hasNextPage: page === 1,
-    }),
-    loadStops: async (id) => {
-      checked.push(id);
-      return [{ contentId: id }];
-    },
-    loadPlace: async (id) => id !== "3",
-  };
-  const first = await loadAvailableHomeCoursePage(1, loaders);
-  assert.equal(checked.length, 8);
-  assert.equal(first.courses.length, 7);
-  assert.deepEqual(first.nextPage, { page: 1, offset: 8 });
-  const second = await loadAvailableHomeCoursePage(first.nextPage, loaders);
-  assert.deepEqual(second.nextPage, { page: 1, offset: 16 });
-  const last = await loadAvailableHomeCoursePage(second.nextPage, loaders);
-  assert.equal(last.nextPage, 2);
-  const next = await loadAvailableHomeCoursePage(last.nextPage, loaders);
-  assert.equal(next.nextPage, undefined);
-  assert.deepEqual(checked, Array.from({ length: 19 }, (_, i) => String(i)));
-});
-
-test("한 묶음 전체가 제외되면 같은 원본의 다음 후보로 이어서 검증한다", async () => {
-  const result = await loadAvailableHomeCoursePage(1, {
-    signal: new AbortController().signal,
-    loadPage: async () => ({
-      courses: Array.from({ length: 17 }, (_, i) => ({ id: String(i) })),
-      hasNextPage: false,
-    }),
-    loadStops: async id => [{ contentId: id }],
-    loadPlace: async id => id === "11",
-  });
-  assert.deepEqual(result, { courses: [{ id: "11" }], nextPage: { page: 1, offset: 16 } });
+test("지역 전환 중 응답이 늦게 도착하면 후속 페이지를 요청하지 않는다", async () => {
+  const controller = new AbortController();
+  let requests = 0;
+  await assert.rejects(loadAvailableHomeCoursePage(1, async () => {
+    requests++;
+    controller.abort();
+    return { courses: [], hasNextPage: true };
+  }, controller.signal), { name: "AbortError" });
+  assert.equal(requests, 1);
 });
