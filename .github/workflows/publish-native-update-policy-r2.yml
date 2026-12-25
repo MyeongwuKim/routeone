@@ -1,4 +1,6 @@
 name: Publish native update policy to R2
+# 수동 배포 채널을 완료 이벤트의 display_title에 전달한다.
+run-name: ${{ inputs.channel && format('Publish native update policy to R2 [{0}]', inputs.channel) || '' }}
 
 on:
   push:
