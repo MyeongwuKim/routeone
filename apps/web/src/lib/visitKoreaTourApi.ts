@@ -867,13 +867,35 @@ function readTourCourseDescription(text?: string) {
   return stripHtml(text?.replaceAll(/\\[rn]/g, " "));
 }
 
+// 목록 표지와 상세에서 사용하는 코스 구성 요청을 페이지 단위로 두 건씩 처리한다.
+let availableItinerarySlots = 2;
+const itineraryWaiters: Array<() => void> = [];
+
+async function acquireItinerarySlot() {
+  if (availableItinerarySlots === 0) return new Promise<void>(resolve => itineraryWaiters.push(resolve));
+  availableItinerarySlots--;
+}
+
+async function requestItineraryPage(serviceKey: string, courseId: string, pageNo: number, signal?: AbortSignal) {
+  await acquireItinerarySlot();
+  try {
+    // 지역이나 테마 변경으로 사라진 카드의 대기 요청은 보내지 않는다.
+    signal?.throwIfAborted();
+    return await requestTourCoursePage<TourCourseStopItem>(serviceKey, "detailInfo2", {
+      contentId: courseId,
+      contentTypeId: TOUR_COURSE_CONTENT_TYPE,
+      pageNo: String(pageNo),
+    }, signal);
+  } finally {
+    const next = itineraryWaiters.shift();
+    if (next) next();
+    else availableItinerarySlots++;
+  }
+}
+
 /** 관광공사 코스의 방문 순서와 설명을 복원한다. 장소 상세 ID가 없는 항목도 목록에 남긴다. */
 export async function fetchTourCourseStops(serviceKey: string, courseId: string, signal?: AbortSignal) {
-  const options = { contentId: courseId, contentTypeId: TOUR_COURSE_CONTENT_TYPE };
-  const getPage = (pageNo: number) => requestTourCoursePage<TourCourseStopItem>(serviceKey, "detailInfo2", {
-    ...options,
-    pageNo: `${pageNo}`,
-  }, signal);
+  const getPage = (pageNo: number) => requestItineraryPage(serviceKey, courseId, pageNo, signal);
   const firstPage = await getPage(1);
   const totalPages = resolveKnownTotalPages(firstPage.totalCount, TOUR_COURSE_PAGE_SIZE, 100) ?? 1;
   const remainingPages = await Promise.all(getPageNumbers(2, totalPages).map(getPage));

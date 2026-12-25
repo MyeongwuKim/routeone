@@ -336,3 +336,31 @@ Chrome에서 세로 스크롤을 시작하면 `pointercancel`이 발생했다. �
 - `apps/web/src/features/home/recommendations/HomeCourseStack.tsx`
 - `apps/web/src/features/home/recommendations/homeCourseSwipe.ts`
 - `apps/web/tests/homeCourseSwipe.test.mjs`
+
+## 개별 장소 조회를 상세로 미룬 뒤 추천 코스 표지가 비는 문제
+
+### 문제
+
+강원 전체 첫 8개 코스의 표지와 목록 카드에 모두 기본 아이콘이 나타났다.
+
+### 원인
+
+목록에서 장소별 상세 조회를 제거하면서 코스 구성에 포함된 사진까지 사용하지 않게 됐다. 첫 8개 코스의 목록 응답에는 대표사진 주소가 없었지만 각 코스의 `detailInfo2` 응답에는 방문지 사진이 있었다.
+
+### 해결
+
+공식 사진이 없는 카드나 사진 로딩에 실패한 카드에서만 코스 구성을 조회한다. 방문 순서대로 `subdetailimg`를 확인하고, 표시할 수 없는 사진은 건너뛴다. 목록과 상세는 코스 ID별로 같은 쿼리를 사용한다. 구성 요청은 한 번에 두 건까지 허용하고, 대기 중 취소된 요청은 전송 전에 제외한다.
+
+### 개선 결과
+
+강원 첫 8개 코스의 사진이 모두 표시됐다. 목록에서 개별 장소 상세 요청은 없었고 첫 코스를 열 때 구성 정보를 다시 요청하지 않았다.
+
+### 검증
+
+모바일 Chrome에서 저장해 둔 강원 목록 응답과 실제 관광공사 구성·이미지 응답을 사용했다. 개발 모드 첫 렌더링에서 취소된 요청 두 건이 전송되는 것을 확인해, 요청 순서가 왔을 때 취소 여부를 확인하도록 조정했다. 재검증에서 구성 요청은 총 8건, 동시 최대 2건이었다. 모바일·데스크톱 모의 목록에서는 첫 8개 중 공식 사진이 있는 한 건을 제외한 7건, 더 보기 후 8건을 추가 조회했다.
+
+### 관련 코드
+
+- `apps/web/src/features/home/recommendations/useHomeRecommendations.ts`
+- `apps/web/src/lib/visitKoreaTourApi.ts`
+- `apps/web/tests/homeRecommendations.test.mjs`

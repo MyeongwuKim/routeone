@@ -285,3 +285,40 @@ test("지역 전환 중 응답이 늦게 도착하면 후속 페이지를 요청
   }, controller.signal), { name: "AbortError" });
   assert.equal(requests, 1);
 });
+
+test("다섯 번째 방문지에만 사진이 있어도 코스 구성 한 번으로 받는다", async t => {
+  const fetchMock = t.mock.method(globalThis, "fetch", async url => {
+    assert.match(new URL(url, "https://example.test").pathname, /\/detailInfo2$/);
+    return tourResponse(Array.from({ length: 5 }, (_, i) => ({
+      subnum: String(i + 1), subname: "방문지 " + i, subdetailimg: i === 4 ? "https://example.test/5.jpg" : "",
+    })), 5);
+  });
+  const stops = await fetchTourCourseStops("test-key", "201");
+  assert.equal(stops.find(stop => stop.image)?.image, "https://example.test/5.jpg");
+  assert.equal(fetchMock.mock.callCount(), 1);
+});
+
+test("코스 구성은 동시에 두 건까지 요청하고 취소와 실패 후에도 다음 코스를 처리한다", async t => {
+  const calls = [];
+  let active = 0;
+  let peak = 0;
+  t.mock.method(globalThis, "fetch", async url => {
+    const id = new URL(url, "https://example.test").searchParams.get("contentId");
+    calls.push(id);
+    peak = Math.max(peak, ++active);
+    await sleep(5);
+    active--;
+    if (id === "1") throw new Error("temporary failure");
+    return tourResponse([{ subname: "방문지" }], 1);
+  });
+  const controller = new AbortController();
+  const requests = Array.from({ length: 8 }, (_, i) =>
+    fetchTourCourseStops("test-key", String(i), i === 3 ? controller.signal : undefined));
+  controller.abort();
+  const results = await Promise.allSettled(requests);
+  assert.equal(peak, 2);
+  assert.deepEqual(calls, ["0", "1", "2", "4", "5", "6", "7"]);
+  assert.equal(results[3].reason.name, "AbortError");
+  assert.equal(results[1].status, "rejected");
+  assert.equal(results.filter(result => result.status === "fulfilled").length, 6);
+});

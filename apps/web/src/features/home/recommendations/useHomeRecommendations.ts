@@ -34,7 +34,7 @@ import {
 
 const COURSE_DETAIL_STALE_TIME = 60 * 60 * 1000;
 
-/** 선택한 코스의 방문 순서를 언어와 관계없이 재사용한다. */
+/** 목록의 대체 사진과 상세의 방문 순서가 코스별 요청과 결과를 공유한다. */
 function homeCourseItineraryOptions(courseId: string) {
   return queryOptions<Awaited<ReturnType<typeof fetchTourCourseStops>>>({
     queryKey: ["home-official-tour-course-itinerary", courseId],
@@ -206,7 +206,7 @@ export function useHomeRecommendations() {
   };
 }
 
-/** 목록에서는 공식 사진만 사용하고 화면에 가까워진 카드의 제목만 번역한다. */
+/** 공식 사진이 없는 카드만 구성 정보에서 사진을 찾고, 개별 장소 상세는 코스를 열 때까지 조회하지 않는다. */
 export function useHomeCourseCover(course: HomeTourCourse, language: AppLanguage, immediate = false) {
   const coverRef = useRef<HTMLSpanElement>(null);
   const [isNearViewport, setIsNearViewport] = useState(() => immediate || typeof IntersectionObserver === "undefined");
@@ -227,9 +227,19 @@ export function useHomeCourseCover(course: HomeTourCourse, language: AppLanguage
     return () => observer.disconnect();
   }, [isNearViewport]);
 
+  // 상세에서는 useHomeCourseStops가 같은 쿼리를 실행하므로 여기서는 결과만 구독한다.
+  const itinerary = useQuery({
+    ...homeCourseItineraryOptions(course.id),
+    enabled: !immediate && !courseImage,
+    refetchOnWindowFocus: false,
+  });
+  const image = courseImage || itinerary.data
+    ?.map(stop => normalizeCourseCoverUrl(stop.image))
+    .find(url => url && !failedImages.includes(url));
+
   const title = useTourCourseTitle(course.id, course.title, language, isNearViewport);
   return {
-    coverRef, title, image: courseImage, failedImages,
+    coverRef, title, image, failedImages,
     markImageFailed: (image: string) => setFailedImages(previous => [...previous, image]),
   };
 }
