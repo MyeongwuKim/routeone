@@ -51,6 +51,8 @@ const SharedRouteCard = memo(function SharedRouteCard({
   const author = getAccountDisplayName(route.owner, text.account.fallbackName);
   const time = getSharedTime(route, language);
   const title = getSharedTripName(route, text);
+  // 말줄임의 overflow가 카드 위에서 시작한 세로 스크롤을 가로막지 않도록 글자에만 적용한다.
+  const titleLabel = <span className="block truncate">{title}</span>;
   const duration = route.tripDays <= 1 ? labels.dayTrip : labels.nightTrip(route.tripDays - 1, route.tripDays);
   const places = getDisplayPlaceOptions(route, text);
   const tags = getDisplayShareTags(route, text);
@@ -91,17 +93,17 @@ const SharedRouteCard = memo(function SharedRouteCard({
 
       <SharedRouteCover route={route} />
       <div className="flex items-center justify-between gap-2">
-        <h2 className="min-w-0 truncate text-[21px] font-bold leading-7 tracking-tight">
+        <h2 className="min-w-0 text-[21px] font-bold leading-7 tracking-tight">
           {onOpen ? (
             // 눌림 효과가 ::after의 기준을 제목으로 좁히지 않도록 카드 전체의 터치 영역을 유지한다.
             <button
               type="button"
-              className="block w-full scale-none truncate text-left after:absolute after:inset-0 after:z-1 after:rounded-xl"
+              className="block w-full scale-none text-left after:absolute after:inset-0 after:z-1 after:rounded-xl"
               onClick={() => onOpen(route)}
             >
-              {title}
+              {titleLabel}
             </button>
-          ) : title}
+          ) : titleLabel}
         </h2>
         <span className="shrink-0 text-xs font-medium text-brand-800/80 dark:text-brand-100/80">
           {duration} · {text.myRouteCard.placeCount(Math.max(0, route.totalStopCount - skipped))}

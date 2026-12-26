@@ -14,12 +14,15 @@ async (page) => {
     totalStopCount: 2, completedStopCount: 2, tripDays: 1, likeCount: 1, likedByMe: false, shareTags: ["바다"],
     travelStartDate: date, travelEndDate: date, sharedAt: date, stops, days: [{ id: "day", dayIndex: 1, date, stops }],
   };
-  const sharedRouteConnection = { nodes: [trip], pageInfo: { endCursor: null, hasNextPage: false } };
+  const sharedRouteConnection = {
+    nodes: Array.from({ length: 5 }, (_, index) => ({ ...trip, id: String(index) })),
+    pageInfo: { endCursor: null, hasNextPage: false },
+  };
   try {
     await context.route("**/*", route => {
       const url = new URL(route.request().url());
       if (url.pathname.endsWith("/graphql")) {
-        return route.fulfill({ json: { data: { sharedRouteConnection, route: trip, me: null } } });
+        return route.fulfill({ json: { data: { sharedRouteConnection, route: sharedRouteConnection.nodes[0], me: null } } });
       }
       if (url.hostname === "tong.visitkorea.or.kr") {
         return route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="150"/>' });
@@ -29,7 +32,7 @@ async (page) => {
     const browserPage = await context.newPage();
     browserPage.setDefaultTimeout(4000);
     await browserPage.goto(origin + "/shared-route");
-    const card = browserPage.getByRole("article");
+    const card = browserPage.getByRole("article").first();
     const detail = browserPage.locator(".shared-route-overview");
     const photo = card.getByRole("img", { name: "경포대" });
     await photo.waitFor();
@@ -48,6 +51,14 @@ async (page) => {
     await card.getByRole("button", { name: "장소와 태그 모두 보기" }).tap();
     await card.getByRole("button", { name: "#바다" }).waitFor();
     if (await detail.isVisible()) throw new Error("사진 넘기기나 태그 펼치기에서 상세가 열렸습니다.");
+
+    // 카드 위에서 시작한 스크롤이 목록까지 전달돼야 한다.
+    const top = (await card.boundingBox()).y;
+    const cover = await card.getByRole("img", { name: "오죽헌" }).boundingBox();
+    await browserPage.mouse.move(cover.x + cover.width / 2, cover.y + cover.height / 2);
+    await browserPage.mouse.wheel(0, 250);
+    await browserPage.waitForFunction(start =>
+      document.querySelector("article").getBoundingClientRect().top < start - 100, top);
   } finally {
     await context.close();
   }

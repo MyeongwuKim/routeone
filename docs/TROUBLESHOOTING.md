@@ -428,3 +428,33 @@ Chrome에서 세로 스크롤을 시작하면 `pointercancel`이 발생했다. �
 - `apps/web/src/features/home/recommendations/useHomeRecommendations.ts`
 - `apps/web/src/lib/visitKoreaTourApi.ts`
 - `apps/web/tests/homeRecommendations.test.mjs`
+
+## 둘러보기 카드를 누를 때 상세 영역이 줄고 세로 스크롤이 멈추는 문제
+
+### 문제
+
+사진이나 작성자를 눌러도 상세가 열리지 않는 경우가 있었다. 긴 목록에서는 사진 위에서 위로 쓸어 올려도 목록이 움직이지 않았다.
+
+### 원인
+
+제목 버튼의 `::after`가 카드 전체를 덮도록 배치돼 있었다. 버튼을 누르면 공통 `scale` 효과로 절대 위치의 기준이 카드에서 버튼으로 바뀌었다. 터치 시작 시 폭이 348px이던 영역이 클릭 시점에는 약 75px로 줄어 사진이 클릭을 받았다.
+
+제목과 버튼에 적용한 말줄임 스타일의 `overflow: hidden`은 스크롤 컨테이너를 만든다. 여기에 전역 `overscroll-behavior: none`이 적용돼 카드 위에서 시작한 스크롤이 목록에 전달되지 않았다.
+
+### 해결
+
+상세 버튼에서만 눌림 배율을 제거했다. 클릭 영역은 장식 아이콘 위, 개별 동작 버튼 아래에 두었다. 말줄임은 제목 안의 텍스트 요소로 옮겨 스크롤 전달 경로에서 제외했다.
+
+### 개선 결과
+
+사진·작성자·여백을 누르면 상세가 열리고, 사진 위에서 세로로 쓸면 상세가 열리지 않고 목록이 이동했다.
+
+### 검증
+
+모의 API와 Playwright의 모바일 Chrome 환경에서 수정 전 실패한 상세 열기와 스크롤 테스트가 수정 후 통과했다. 사진 넘기기와 태그 펼치기도 확인했다. 실제 iOS WebView는 확인하지 않았다.
+
+### 관련 코드
+
+- `apps/web/src/features/shared-route/components/SharedRouteCard.tsx`
+- `apps/web/src/index.css`
+- `apps/web/tests/fixtures/sharedRouteCardFlow.mjs`
