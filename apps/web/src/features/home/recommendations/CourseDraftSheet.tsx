@@ -1,5 +1,5 @@
 import { useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
-import { LuCalendarDays, LuCalendarPlus, LuChevronRight, LuListPlus } from "react-icons/lu";
+import { LuCalendarDays, LuCalendarPlus, LuChevronRight, LuListPlus, LuListRestart, LuMapPin } from "react-icons/lu";
 import { resolveServiceRegion } from "@/data/serviceAreas";
 import type { RouteCheckoutDraft } from "@/features/route-checkout/models/routeCheckoutDraft";
 import { lockHistoryNavigation } from "@/lib/historyNavigationGuard";
@@ -8,7 +8,8 @@ import type { AppLanguage } from "@/stores/appLanguageStore";
 import type { HomeRecommendationText } from "./homeRecommendationText";
 
 type Props = {
-  draft: RouteCheckoutDraft;
+  draft: RouteCheckoutDraft | null;
+  savedCount: number;
   language: AppLanguage;
   text: HomeRecommendationText;
   onChoose: (action: "add" | "replace") => void;
@@ -43,14 +44,15 @@ function describeDraft(draft: RouteCheckoutDraft, language: AppLanguage, text: H
   return [date, trip, count].filter(Boolean).join(" · ");
 }
 
-/** 새로 시작할 때만 한 번 더 확인한다. 뒤로가기는 확인 → 선택 → 코스 상세 순으로 돌아간다. */
-export default function CourseDraftSheet({ draft, language, text, onChoose, onClose }: Props) {
+/** 장바구니는 한 번에 선택하고, 날짜가 있는 일정을 지울 때만 한 번 더 확인한다. */
+export default function CourseDraftSheet({ draft, savedCount, language, text, onChoose, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
   const descriptionId = useId();
   const [confirming, setConfirming] = useState(false);
-  const copy = text.draftChoice;
+  const copy = draft ? text.draftChoice : text.cartChoice;
+  const SummaryIcon = draft ? LuCalendarDays : LuMapPin;
   const goBack = () => confirming ? setConfirming(false) : onClose();
   const handleBack = useEffectEvent(goBack);
 
@@ -81,31 +83,33 @@ export default function CourseDraftSheet({ draft, language, text, onChoose, onCl
       <div className="route-checkout-bottom-sheet-enter app-safe-area-footer max-h-[95dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-[28px] bg-paper px-4 pt-3 text-center break-keep shadow-xl min-[370px]:px-5 dark:bg-[#102a27]">
         <div aria-hidden className="mx-auto mb-5 h-1 w-9 rounded-full bg-current/15" />
         <h2 id={titleId} ref={heading} tabIndex={-1} className="text-[19px] font-bold tracking-tight outline-none min-[370px]:text-xl">
-          {confirming ? copy.confirmTitle : copy.title}
+          {confirming ? text.draftChoice.confirmTitle : copy.title}
         </h2>
         <p id={descriptionId} className="mt-2 flex items-center justify-center gap-1.5 text-sm text-[#526863] dark:text-[#b8cfc8]">
-          {!confirming && <LuCalendarDays aria-hidden />}
-          {confirming ? copy.confirmHint : describeDraft(draft, language, text)}
+          {!confirming && <SummaryIcon aria-hidden />}
+          {confirming ? text.draftChoice.confirmHint : draft
+            ? describeDraft(draft, language, text)
+            : text.cartChoice.summary(savedCount)}
         </p>
         {confirming ? (
           <div className="mt-6 grid grid-cols-2 gap-2 text-sm font-bold">
             <button type="button" className="min-h-12 rounded-xl bg-current/5 dark:bg-white/10" onClick={goBack}>
-              {copy.back}
+              {text.draftChoice.back}
             </button>
             <button type="button" className="min-h-12 rounded-xl bg-[#af352f] text-white dark:bg-[#ffb4a9] dark:text-[#571911]" onClick={() => onChoose("replace")}>
-              {copy.confirm}
+              {text.draftChoice.confirm}
             </button>
           </div>
         ) : (
           <div className="mt-5 grid gap-2">
             {(["add", "replace"] as const).map(action => {
-              const Icon = action === "add" ? LuListPlus : LuCalendarPlus;
+              const Icon = action === "add" ? LuListPlus : draft ? LuCalendarPlus : LuListRestart;
               return (
                 <button
                   key={action}
                   type="button"
                   className="flex min-h-[76px] items-center gap-3 rounded-2xl border border-current/15 px-3 py-3 text-left hover:bg-current/5 min-[370px]:px-4"
-                  onClick={() => action === "add" ? onChoose("add") : setConfirming(true)}
+                  onClick={() => action === "replace" && draft ? setConfirming(true) : onChoose(action)}
                 >
                   <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#e4f0e9] text-xl dark:bg-[#23463d] dark:text-[#cee8d6]">
                     <Icon aria-hidden />

@@ -35,6 +35,14 @@ const copy = {
       ? `담을 수 없는 ${count}곳을 제외했어요.`
       : `위치 정보가 없는 ${count}곳은 제외했어요.`,
     draftLocked: "다시 로그인한 뒤 코스를 담아 주세요.",
+    cartChoice: {
+      title: "이 코스를 어떻게 담을까요?",
+      summary: (count: number) => `담은 장소 ${count}곳`,
+      add: "기존 장소에 추가",
+      addHint: "이미 담은 장소는 건너뛰어요.",
+      replace: "새 코스만 담기",
+      replaceHint: "기존에 담은 장소는 지워져요.",
+    },
     draftChoice: {
       title: "작성 중인 일정이 있어요",
       add: "기존 일정에 추가",
@@ -85,6 +93,14 @@ const copy = {
       ? `Skipped ${count} unavailable ${count === 1 ? "stop" : "stops"}.`
       : `Skipped ${count} ${count === 1 ? "stop" : "stops"} without a location.`,
     draftLocked: "Sign in again to add this course.",
+    cartChoice: {
+      title: "How should we add this course?",
+      summary: (count: number) => `${count} ${count === 1 ? "place" : "places"} in your list`,
+      add: "Add to my list",
+      addHint: "Skip places already added.",
+      replace: "Use this course only",
+      replaceHint: "This clears your current list.",
+    },
     draftChoice: {
       title: "You have a draft trip",
       add: "Add to current trip",

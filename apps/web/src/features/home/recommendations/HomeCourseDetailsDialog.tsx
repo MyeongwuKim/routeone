@@ -10,11 +10,12 @@ import { getUiText } from "@/lib/uiText";
 import type { AppLanguage } from "@/stores/appLanguageStore";
 import { useAuthUserStore } from "@/stores/authUserStore";
 import { useMapSheetStore, type MapSheetCourseStopDescription } from "@/stores/mapSheetStore";
+import { usePlaceCartStore } from "@/stores/placeCartStore";
 import { useRouteCheckoutDraftStore } from "@/stores/routeCheckoutDraftStore";
 import { useUiModalStore } from "@/stores/uiModalStore";
 import type { MapSheetPlace } from "@/types/place";
 import CourseDraftSheet from "./CourseDraftSheet";
-import { courseStartMode, getCourseSelection, type StartHomeCourse } from "./homeCourseStart";
+import { courseStartMode, getCourseSelection, type CourseStartContext, type StartHomeCourse } from "./homeCourseStart";
 import HomeCourseRouteMap from "./HomeCourseRouteMap";
 import HomeCourseFacts from "./HomeCourseFacts";
 import type { HomeRecommendationText } from "./homeRecommendationText";
@@ -105,8 +106,10 @@ export default function HomeCourseDetailsDialog({ courseId, language, text, prev
   const canStartCourse = selection.places.length > 0 && !loading && !(incomplete && query.isError);
   const draft = useRouteCheckoutDraftStore(state => state.draft);
   const userId = useAuthUserStore(state => state.user?.id ?? null);
-  const mode = courseStartMode(draft, userId);
-  const [pendingDraft, setPendingDraft] = useState<typeof draft>(null);
+  const savedPlaceIds = usePlaceCartStore(state => state.savedPlaceIds);
+  const mode = courseStartMode(draft, userId, savedPlaceIds.length);
+  const needsChoice = mode === "draft" || mode === "cart";
+  const [pending, setPending] = useState<CourseStartContext | null>(null);
 
   /** 코스 상세를 보존한 채 기존 전체 화면 장소 상세를 연다. */
   const handlePlaceSelect: CourseStopProps["onPlaceSelect"] = (place, description, trigger) => {
@@ -114,10 +117,10 @@ export default function HomeCourseDetailsDialog({ courseId, language, text, prev
     onPlaceSelect(place, description);
   };
 
-  /** 날짜가 정해진 초안이면 선택이 끝날 때까지 카트와 작성본을 모두 유지한다. */
+  /** 기존 장소와 작성 중인 일정은 사용자가 추가 또는 교체를 선택하기 전까지 유지한다. */
   const handleStartCourse = () => {
     if (!canStartCourse || mode === "locked") return;
-    if (mode === "choose") setPendingDraft(draft);
+    if (needsChoice) setPending({ draft, savedPlaceIds });
     else onStartCourse(selection);
   };
 
@@ -182,20 +185,21 @@ export default function HomeCourseDetailsDialog({ courseId, language, text, prev
                 <AppStatusIcon compact />{text.stopsLoading}
               </div>
             ) : (
-              <button type="button" disabled={!canStartCourse || mode === "locked"} aria-haspopup={mode === "choose" ? "dialog" : undefined} onClick={handleStartCourse} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-[10px] bg-[#123f34] px-4 py-3 font-bold text-white transition enabled:hover:brightness-110 dark:bg-[#cee8d6] dark:text-[#123f34] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:opacity-50">{selection.label}<MdArrowForward aria-hidden="true" className="text-lg" /></button>
+              <button type="button" disabled={!canStartCourse || mode === "locked"} aria-haspopup={needsChoice ? "dialog" : undefined} onClick={handleStartCourse} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-[10px] bg-[#123f34] px-4 py-3 font-bold text-white transition enabled:hover:brightness-110 dark:bg-[#cee8d6] dark:text-[#123f34] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:opacity-50">{selection.label}<MdArrowForward aria-hidden="true" className="text-lg" /></button>
             )}
           </div>
         </footer>
       </div>
-      {canStartCourse && mode === "choose" && draft && draft === pendingDraft && (
+      {canStartCourse && needsChoice && pending && pending.draft === draft && pending.savedPlaceIds === savedPlaceIds && (
         <CourseDraftSheet
-          draft={draft}
+          draft={mode === "draft" ? draft : null}
+          savedCount={savedPlaceIds.length}
           language={language}
           text={text}
-          onClose={() => setPendingDraft(null)}
+          onClose={() => setPending(null)}
           onChoose={action => {
-            setPendingDraft(null);
-            onStartCourse(selection, { draft, action });
+            setPending(null);
+            onStartCourse(selection, { ...pending, action });
           }}
         />
       )}

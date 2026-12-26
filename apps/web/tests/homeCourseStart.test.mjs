@@ -62,8 +62,9 @@ function place(id) {
 }
 
 const course = [place("first"), place("second")];
-const mode = () => courseStartMode(drafts.getState().draft, auth.getState().user?.id ?? null);
 const savedIds = () => cart.getState().savedPlaceIds;
+const mode = () => courseStartMode(drafts.getState().draft, auth.getState().user?.id ?? null, savedIds().length);
+const choice = (action, draft = drafts.getState().draft) => ({ action, draft, savedPlaceIds: savedIds() });
 
 function saveDraft({ date = "2099-06-20", ownerUserId = "owner", context = { mode: "new" }, editor = null } = {}) {
   drafts.getState().saveDraft({
@@ -98,7 +99,8 @@ test("상세에서 위치를 확인한 곳만 순서대로 담고 중복은 누�
   const selection = getCourseSelection(stops, getHomeRecommendationText("ko"));
   assert.equal(selection.label, "방문지 2곳 담기");
   assert.equal(selection.notice, "위치 정보가 없는 2곳은 제외했어요.");
-  assert.equal(prepareCourseStart(selection.places, "ko"), "cart");
+  assertIgnored(undefined, selection.places);
+  assert.equal(prepareCourseStart(selection.places, "ko", choice("add")), "cart");
   assert.deepEqual(savedIds(), ["first", "second", "original"]);
   assert.equal(stops.length, 5);
 });
@@ -120,33 +122,67 @@ test("전체 담기와 담을 수 있는 장소가 없는 코스에는 부분 �
   for (const stops of [[], [{ place: null, unavailable: "details" }]]) {
     const selection = getCourseSelection(stops, text);
     assert.equal(selection.notice, null);
-    assertIgnored({ action: "replace", draft }, selection.places);
+    assertIgnored(choice("replace", draft), selection.places);
   }
 });
 
-test("날짜 선택 전에는 기존 장바구니 앞에 코스를 한 번만 담고 초안은 유지한다", async () => {
+test("빈 장바구니에는 바로 담고 다음 코스부터는 선택 전까지 기존 장소를 유지한다", () => {
+  cart.getState().clearSavedPlaces();
+  assert.equal(mode(), "direct");
+  assert.equal(prepareCourseStart(course, "ko"), "cart");
+  assert.deepEqual(savedIds(), ["first", "second"]);
   assert.equal(mode(), "cart");
+  assertIgnored(undefined, [place("third")]);
+  assert.deepEqual(savedIds(), ["first", "second"]);
+});
+
+test("날짜 선택 전에도 추가를 선택해야 기존 장바구니 앞에 중복 없이 담고 초안을 유지한다", async () => {
   const draft = saveDraft({ date: "" });
   assert.equal(mode(), "cart");
-  assert.equal(prepareCourseStart([...course, place("original")], "ko"), "cart");
-  assert.equal(prepareCourseStart(course, "ko"), "cart");
+  assertIgnored();
+  assert.equal(prepareCourseStart([...course, place("original")], "ko", choice("add")), "cart");
+  assert.equal(prepareCourseStart(course, "ko", choice("add")), "cart");
   await cart.persist.rehydrate();
   assert.deepEqual(savedIds(), ["first", "second", "original"]);
   assert.equal(drafts.getState().draft, draft);
 });
 
+test("새 코스만 담으면 날짜 없는 초안을 지우고 새 코스의 고유 장소만 복원한다", async () => {
+  saveDraft({ date: "" });
+  assertIgnored(choice("replace"), []);
+  assert.equal(prepareCourseStart([...course, course[0]], "ko", choice("replace")), "cart");
+  await cart.persist.rehydrate();
+  await drafts.persist.rehydrate();
+  assert.deepEqual(savedIds(), ["first", "second"]);
+  assert.equal(drafts.getState().draft, null);
+});
+
+test("선택 도중 장소나 초안이 바뀌면 이전 팝업의 선택을 무시한다", () => {
+  const oldCart = choice("replace");
+  cart.getState().clearSavedPlaces();
+  cart.getState().addSavedPlaces([place("another")], "ko");
+  assertIgnored(oldCart);
+  const oldDraft = choice("add");
+  saveDraft({ date: "" });
+  assertIgnored(oldDraft);
+  assert.deepEqual(savedIds(), ["another"]);
+});
+
 test("날짜가 있는 초안은 선택 전이나 방문지가 없는 상태에서 변경하지 않는다", () => {
   const draft = saveDraft();
-  assert.equal(mode(), "choose");
+  assert.equal(mode(), "draft");
   assertIgnored();
-  assertIgnored({ action: "replace", draft }, []);
+  assertIgnored(choice("replace", draft), []);
+  cart.getState().clearSavedPlaces();
+  assert.equal(mode(), "draft");
+  assertIgnored();
 });
 
 test("기존 일정에 추가하면 수동 편집과 카트가 함께 복원되고 이전 선택은 다시 적용되지 않는다", async () => {
   const applied = { stayOverrides: {}, removedPlaceIds: [], manualInsertions: [], routePlanOverride: null };
   const draft = saveDraft({ editor: { applied, draft: { ...applied, stayOverrides: { original: 75 } } } });
-  assert.equal(prepareCourseStart(course, "ko", { action: "add", draft }), "cart");
-  assertIgnored({ action: "replace", draft });
+  assert.equal(prepareCourseStart(course, "ko", choice("add", draft)), "cart");
+  assertIgnored(choice("replace", draft));
   await drafts.persist.rehydrate();
   await cart.persist.rehydrate();
   const restored = drafts.getState().draft;
@@ -156,14 +192,14 @@ test("기존 일정에 추가하면 수동 편집과 카트가 함께 복원되�
   assert.deepEqual(restored.editor, draft.editor);
   assert.equal(restored.createAttempt, null);
   assert.ok(restored.updatedAt > draft.updatedAt);
-  assert.equal(prepareCourseStart(course, "ko", { action: "add", draft: restored }), "cart");
+  assert.equal(prepareCourseStart(course, "ko", choice("add", restored)), "cart");
   assert.equal(drafts.getState().draft, restored);
 });
 
 test("초안을 만든 뒤 별도로 담은 장바구니는 변경하지 않는다", async () => {
   const draft = saveDraft();
   cart.getState().addSavedPlaces([place("separate")], "ko");
-  assert.equal(prepareCourseStart(course, "ko", { action: "add", draft }), "resume");
+  assert.equal(prepareCourseStart(course, "ko", choice("add", draft)), "resume");
   await cart.persist.rehydrate();
   await drafts.persist.rehydrate();
   assert.deepEqual(savedIds(), ["separate", "original"]);
@@ -172,15 +208,15 @@ test("초안을 만든 뒤 별도로 담은 장바구니는 변경하지 않는�
 
 test("공유 복사 초안은 장바구니와 장소가 같아도 초안에만 추가한다", () => {
   const shared = saveDraft({ context: { mode: "shared-copy", sourceRouteId: "shared" } });
-  assert.equal(prepareCourseStart(course, "ko", { action: "add", draft: shared }), "resume");
+  assert.equal(prepareCourseStart(course, "ko", choice("add", shared)), "resume");
   assert.deepEqual(savedIds(), ["original"]);
   assert.deepEqual(drafts.getState().draft.savedPlaces.map(item => item.id), ["original", "first", "second"]);
 });
 
 test("명시적으로 교체하면 초안을 지우고 새 코스만 저장한다", async () => {
   const draft = saveDraft();
-  assert.equal(prepareCourseStart(course, "ko", { action: "replace", draft }), "cart");
-  assertIgnored({ action: "add", draft });
+  assert.equal(prepareCourseStart(course, "ko", choice("replace", draft)), "cart");
+  assertIgnored(choice("add", draft));
   await drafts.persist.rehydrate();
   await cart.persist.rehydrate();
   assert.equal(drafts.getState().draft, null);
@@ -190,9 +226,9 @@ test("명시적으로 교체하면 초안을 지우고 새 코스만 저장한�
 test("다른 계정이나 만료된 세션은 현재 초안을 추가·교체할 수 없다", () => {
   const draft = saveDraft({ ownerUserId: "other" });
   assert.equal(mode(), "locked");
-  assertIgnored({ action: "replace", draft });
+  assertIgnored(choice("replace", draft));
   auth.getState().clearUser();
   assert.equal(mode(), "locked");
-  assertIgnored({ action: "add", draft });
+  assertIgnored(choice("add", draft));
   assertIgnored();
 });
