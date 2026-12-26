@@ -43,7 +43,7 @@
 - 웹 번들 발행 대상 경로가 변경되면 `develop`에서는 개발 채널로, `main`에서는 운영 채널로 자동 발행한다. GitHub Actions의 `Publish web bundle to R2`에서 채널을 선택해 수동 발행할 수도 있다. 두 채널은 각 버킷의 `releases/`에 올린 뒤 `latest/manifest.json`을 갱신한다. 운영 보존 정리는 지원 버전 계열의 릴리스에 적용한다. 최소 지원 버전을 충족하는 운영 플랫폼이 하나도 없으면 발행은 실패한다.
 - 웹 번들 발행에 사용하는 최소 지원 버전은 루트 `config/web-bundle-runtime.json`에 둔다. 개발 수동 발행에서 `dev_min_native_version`을 지정하면 해당 발행에만 설정 파일의 값을 대신한다. 심사와 TestFlight에는 실제 바이너리가 여는 번들과 영어팩 해시를 함께 확인한다.
 - 네이티브 강제 업데이트 정책과 운영 웹 번들은 별도로 발행된다. 현재 강제 업데이트 워크플로는 `develop`의 정책 변경을 개발에, `main`의 정책 변경을 운영에 발행한다. 새 버전 설치가 가능해진 채널부터 강제 업데이트 정책을 올린다.
-- 기본 브랜치의 `.github/workflows/notify-discord-deployment.yml`은 두 R2 발행 워크플로의 완료 이벤트마다 최종 결과를 Discord로 한 번 전송한다. 알림 제목은 원본 실행의 `head_branch`에 따라 `develop`은 `[DEV]`, `main`은 `[PROD]`로 표시하고 웹 번들과 네이티브 업데이트 정책을 구분한다. 수동 발행은 실행 제목 끝의 `[dev]` 또는 `[prod]`로 채널을 구분한다. 발행 워크플로 이름을 변경하면 알림 대상도 함께 갱신한다. `DISCORD_WEBHOOK_URL` Secret 누락이나 전송 실패는 알림 실행에만 경고로 남는다.
+- 기본 브랜치의 `.github/workflows/notify-discord-deployment.yml`은 두 R2 발행 워크플로의 완료 이벤트마다 최종 결과를 Discord로 한 번 전송한다. 알림 제목은 저장소 이름(`github.event.repository.name`)과 원본 실행 브랜치(`github.event.workflow_run.head_branch`)를 사용해 `🟢 [프로젝트명] 브랜치명 배포 완료`, `🔴 [프로젝트명] 브랜치명 배포 실패`, `⚪ [프로젝트명] 브랜치명 배포 취소`로 표시한다. 수동 발행은 실행 제목 끝의 `[dev]` 또는 `[prod]`로 채널을 구분한다. 발행 워크플로 이름을 변경하면 알림 대상도 함께 갱신한다. `DISCORD_WEBHOOK_URL` Secret 누락이나 전송 실패는 알림 실행에만 경고로 남는다.
 
 - 한국어 UI 문구는 기본 웹 번들에 포함한다. 영어 UI는 웹 빌드에서 해시가 붙은 팩으로 만들고 R2의 `language-packs/`에 따로 발행한다. 설치 앱의 첫 언어 선택은 네이티브에서 영어팩을 받고 검증한 뒤 WebView에 넘긴다. 웹 언어 설정은 해당 번들의 해시에 맞는 저장본을 재사용하고, 내려받기나 검증에 실패하면 한국어와 재시도 버튼을 유지한다.
 - 네이티브 웹 번들은 `apps/web/vite.config.ts`에서 CSS를 한 파일로 모은다. `apps/native/scripts/sync-web-build.mjs`는 진입 HTML에 연결되지 않은 CSS가 빌드 자산에 남으면 생성을 중단한다. 화면별 스타일을 바꿀 때는 웹 개발 서버와 함께 앱에 내장된 번들도 확인한다.
