@@ -7,6 +7,7 @@ let server;
 let cards;
 let renderer;
 let layout;
+let prepareBackground;
 const styles = ["magazine", "film", "polaroid", "postcard"];
 
 before(async () => {
@@ -19,11 +20,65 @@ before(async () => {
     optimizeDeps: { noDiscovery: true, include: [] },
   });
   renderer = await server.ssrLoadModule("/src/features/my-route/services/travelCardRenderer.ts");
+  ({ prepareRouteCompletionPosterBackgroundImage: prepareBackground } =
+    await server.ssrLoadModule("/src/features/my-route/routeCompletionPoster.ts"));
   layout = await server.ssrLoadModule("/src/features/my-route/utils/travelCardPhotoLayout.ts");
   cards = await server.ssrLoadModule("/src/features/my-route/models/travelCard.ts");
 });
 
 after(async () => { await server?.close(); });
+
+const albumPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j0h8AAAAASUVORK5CYII=";
+
+test("카드·영상·배경 사진은 크기와 파일 헤더를 확인한 뒤에만 로컬 URL을 만든다", async t => {
+  const create = t.mock.method(URL, "createObjectURL", () => "blob:local");
+  const photo = new File([Buffer.from(albumPng.split(",")[1], "base64")], "test.png", { type: "image/png" });
+  for (const prepare of [renderer.prepareTravelCardAlbumPhoto, prepareBackground]) {
+    await assert.rejects(prepare(new File([], "empty.png", { type: "image/png" })), /Unsupported/);
+    await assert.rejects(prepare(new File([photo], "album.jpg", { type: "image/jpeg" })), /Unsupported/);
+    await assert.rejects(prepare({ size: 20 * 1024 * 1024 + 1 }), /Unsupported/);
+    await assert.rejects(prepare("data:image/svg+xml;base64,PHN2Zy8+"), /Unsupported/);
+  }
+  assert.equal(create.mock.callCount(), 0);
+});
+
+test("앨범 원본은 픽셀 한도를 지키고 변환 실패와 성공 모두 임시 주소를 해제한다", async t => {
+  const { document, Image } = globalThis;
+  t.after(() => {
+    if (document === undefined) delete globalThis.document;
+    else globalThis.document = document;
+    if (Image === undefined) delete globalThis.Image;
+    else globalThis.Image = Image;
+  });
+  const photo = new File([Buffer.from(albumPng.split(",")[1], "base64")], "album.png", { type: "image/png" });
+  t.mock.method(URL, "createObjectURL", () => "blob:local");
+  const revoke = t.mock.method(URL, "revokeObjectURL", () => {});
+  const decode = t.mock.fn();
+  const drawImage = t.mock.fn();
+  let width = 10000;
+  globalThis.Image = class {
+    naturalWidth = width;
+    naturalHeight = 6000;
+    decode = decode;
+    set src(_) { this.onload(); }
+  };
+  const canvas = { getContext: () => ({ fillRect() {}, drawImage }), toDataURL: type => type };
+  globalThis.document = { createElement: () => canvas };
+  await assert.rejects(renderer.prepareTravelCardAlbumPhoto(photo), /dimensions/);
+  await assert.rejects(prepareBackground(photo), /dimensions/);
+  assert.equal(decode.mock.callCount(), 0);
+  assert.equal(revoke.mock.callCount(), 2);
+  width = 8000;
+  assert.equal(await renderer.prepareTravelCardAlbumPhoto(photo), "image/jpeg");
+  assert.deepEqual(drawImage.mock.calls[0].arguments.slice(1), [0, 0, 1920, 1440]);
+  assert.equal(await prepareBackground(photo), "image/jpeg");
+  assert.deepEqual(drawImage.mock.calls[1].arguments.slice(1), [1600, 0, 4800, 6000, 0, 0, 1080, 1350]);
+  width = 4000;
+  assert.equal(await prepareBackground(albumPng), "image/jpeg");
+  assert.deepEqual(drawImage.mock.calls[2].arguments.slice(1), [0, 500, 4000, 5000, 0, 0, 1080, 1350]);
+  assert.equal(revoke.mock.callCount(), 4);
+  assert.equal(canvas.width, 0);
+});
 
 function makeRoute() {
   const stop = (id, order, visitStatus = "VISITED") => ({

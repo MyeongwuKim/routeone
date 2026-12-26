@@ -206,7 +206,7 @@ export function useTravelCardEditor() {
     });
   }
 
-  async function consumeAlbum(source: Promise<string | null>, replaceId?: string) {
+  async function consumeAlbum(source: Promise<string | null> | File, replaceId?: string) {
     if (!session || picking.current || exportingRef.current) return;
     const { id, ownerId: owner } = session;
     const selection = selectionId.current;
@@ -241,14 +241,7 @@ export function useTravelCardEditor() {
   /** 웹 파일을 로컬에서 읽어 카드에만 추가한다. 취소·실패 때 현재 편집본을 유지한다. */
   function readAlbum(file: File, replaceId?: string) {
     if (!session?.draft || picking.current || exportingRef.current) return;
-    const source = new Promise<string>((resolve, reject) => {
-      if (!file.type.startsWith("image/")) { reject(new Error("An image is required.")); return; }
-      const reader = new FileReader();
-      reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Photo data is unavailable."));
-      reader.onerror = () => reject(reader.error);
-      reader.readAsDataURL(file);
-    });
-    void consumeAlbum(source, replaceId);
+    void consumeAlbum(file, replaceId);
   }
 
   /** 현재 편집본의 완성 PNG만 기존 저장·공유 경로에 전달한다. 취소하면 완료 안내 없이 편집본을 유지한다. */

@@ -87,12 +87,24 @@ function getNonNegativeIntegerOption(value: number | undefined, fallback: number
     : fallback;
 }
 
+/** 앱 브리지는 루트 상대 경로를 쓰고 외부 API는 빌드에서 지정한 HTTPS 주소만 허용한다. */
 function getGraphQLEndpoint() {
-  return (
-    window.RouteOneRuntimeConfig?.graphqlEndpoint?.trim() ||
-    import.meta.env.VITE_GRAPHQL_ENDPOINT ||
-    "/graphql"
-  );
+  const configured = import.meta.env.VITE_GRAPHQL_ENDPOINT?.trim() || "/graphql";
+  const endpoint = window.RouteOneRuntimeConfig?.graphqlEndpoint?.trim() || configured;
+  const invalid = new GraphQLRequestError(UNEXPECTED_SERVER_ERROR_MESSAGE, { retryable: false });
+  if (endpoint.includes("\\") || /[\r\n\t]/.test(endpoint)) throw invalid;
+  if (endpoint.startsWith("/") && !endpoint.startsWith("//")) return endpoint;
+
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    throw invalid;
+  }
+  const webProtocol = url.protocol === "https:" || (import.meta.env.DEV && url.protocol === "http:");
+  if (!webProtocol || url.username || url.password ||
+      (endpoint !== configured && url.origin !== window.location?.origin)) throw invalid;
+  return url.href;
 }
 
 function sleep(ms: number) {
@@ -239,10 +251,12 @@ async function readGraphQLPayload<TResult>(response: Response) {
 }
 
 async function executeGraphQLRequest<TResult>({
+  endpoint,
   headers,
   body,
   timeoutMs,
 }: {
+  endpoint: string;
   headers: Record<string, string>;
   body: string;
   timeoutMs: number;
@@ -253,8 +267,12 @@ async function executeGraphQLRequest<TResult>({
   }, timeoutMs);
 
   try {
-    const response = await fetch(getGraphQLEndpoint(), {
+    const response = await fetch(endpoint, {
       method: "POST",
+      credentials: "omit",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
+      cache: "no-store",
       headers,
       body,
       signal: controller.signal,
@@ -299,6 +317,7 @@ export async function requestGraphQL<TResult, TVariables>(
     );
   }
 
+  const endpoint = getGraphQLEndpoint();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
@@ -324,8 +343,16 @@ export async function requestGraphQL<TResult, TVariables>(
   );
 
   for (let retryCount = 0; retryCount <= maxRetryCount; retryCount += 1) {
+    // 로그아웃 정리용으로 명시한 토큰은 유지하고, 일반 요청은 계정 전환 뒤 다시 보내지 않는다.
+    if (retryCount > 0 && options?.authToken === undefined && token !== getAuthToken()) {
+      throw new GraphQLRequestError("로그인 상태가 변경됐어요. 다시 시도해 주세요.", {
+        retryable: false,
+        code: "SESSION_CHANGED",
+      });
+    }
     try {
       return await executeGraphQLRequest<TResult>({
+        endpoint,
         headers,
         body,
         timeoutMs,

@@ -39,19 +39,13 @@ async function readBackground(beginProcessing: () => boolean) {
   if (request) {
     const { dataUrl } = await request;
     if (!beginProcessing()) return null;
-    if (!dataUrl?.startsWith("data:image/")) throw new Error("Missing local image");
+    if (!dataUrl) throw new Error("Missing local image");
     return prepareRouteCompletionPosterBackgroundImage(dataUrl);
   }
 
   const file = await chooseWebBackground();
   if (!file || !beginProcessing()) return null;
-  if (!file.type.startsWith("image/")) throw new Error("Invalid image");
-  const url = URL.createObjectURL(file);
-  try {
-    return await prepareRouteCompletionPosterBackgroundImage(url);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  return prepareRouteCompletionPosterBackgroundImage(file);
 }
 
 /** 여행 전체와 DAY의 스타일·배경을 현재 편집본에 적용한다. */

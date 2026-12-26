@@ -33,6 +33,18 @@ before(async () => {
   ({ useAuthUserStore: auth } = await server.ssrLoadModule("/src/stores/authUserStore.ts"));
 });
 
+test("내 음악은 오디오 형식과 20MiB·5분 한도를 지킨다", async () => {
+  const { localAudioError, validLocalAudioDuration } = await server.ssrLoadModule("/src/features/my-route/utils/travelLocalMedia.ts");
+  const track = { type: "audio/mp4", name: "track.m4a", size: 20 * 1024 * 1024 };
+  assert.equal(localAudioError(track), null);
+  assert.equal(localAudioError({ ...track, type: "" }), null);
+  assert.equal(localAudioError({ ...track, type: "text/plain" }), "format");
+  assert.equal(localAudioError({ ...track, size: 0 }), "format");
+  assert.equal(localAudioError({ ...track, size: track.size + 1 }), "size");
+  assert.equal(validLocalAudioDuration(300), true);
+  for (const seconds of [NaN, 0, -1, 300.1, Infinity]) assert.equal(validLocalAudioDuration(seconds), false);
+});
+
 after(async () => {
   if (originalWindow === undefined) delete globalThis.window;
   else globalThis.window = originalWindow;
@@ -249,4 +261,61 @@ test("관광공사 원본은 브라우저에서 직접 읽지 않고 API 변환 
   for (let i = 0; i < 2; i++) assert.equal(await poster.fetchImageAsDataUrl(url), "data:image/jpeg;base64,cGhvdG8=");
   assert.equal(proxy.mock.callCount(), 1);
   assert.equal(browserFetch.mock.callCount(), 0);
+});
+
+test("세션을 바꾸면 이전 사진 캐시와 늦게 도착한 이미지 응답을 폐기한다", async t => {
+  const poster = await server.ssrLoadModule("/src/features/my-route/routeCompletionPoster.ts");
+  const { AUTH_SESSION_CHANGE_EVENT } = await server.ssrLoadModule("/src/lib/authToken.ts");
+  const data = "data:image/jpeg;base64,cGhvdG8=";
+  const url = "https://tong.visitkorea.or.kr/cms/resource/16/4143316_image2_9.JPG";
+  const proxy = t.mock.method(api, "posterImageDataUrl", async () => ({ posterImageDataUrl: data }));
+  assert.equal(await poster.fetchImageAsDataUrl(url), data);
+  window.dispatchEvent(new Event(AUTH_SESSION_CHANGE_EVENT));
+  let finish;
+  proxy.mock.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const late = poster.fetchImageAsDataUrl(url);
+  window.dispatchEvent(new Event(AUTH_SESSION_CHANGE_EVENT));
+  assert.equal(await poster.fetchImageAsDataUrl(url), data);
+  finish({ posterImageDataUrl: data });
+  assert.equal(await late, null);
+  assert.equal(await poster.fetchImageAsDataUrl(url), data);
+  assert.equal(proxy.mock.callCount(), 3);
+});
+
+test("카드에 외부 SVG 데이터를 삽입하지 않고 앱이 그린 테스트 사진은 유지한다", async () => {
+  const poster = await server.ssrLoadModule("/src/features/my-route/routeCompletionPoster.ts");
+  assert.equal(await poster.fetchImageAsDataUrl("data:image/svg+xml;base64,PHN2Zy8+"), null);
+  assert.match(await poster.fetchImageAsDataUrl("routeone-test://visit-photo/1"), /^data:image\/svg/);
+});
+
+test("외부 사진 요청에는 인증 정보를 붙이지 않고 이미지 외 응답과 과도한 크기를 제외한다", async t => {
+  const poster = await server.ssrLoadModule("/src/features/my-route/routeCompletionPoster.ts");
+  const previous = window.setTimeout;
+  window.setTimeout = resolve => resolve();
+  t.after(() => { window.setTimeout = previous; });
+  const fetch = t.mock.method(globalThis, "fetch", async () =>
+    new Response("not a photo", { headers: { "content-type": "text/plain" } }));
+  assert.equal(await poster.fetchImageAsDataUrl("https://example.test/photo"), null);
+  const options = fetch.mock.calls[0].arguments[1];
+  assert.equal(options.credentials, "omit");
+  assert.equal(options.redirect, "error");
+  assert.equal(options.referrerPolicy, "no-referrer");
+  assert.equal(options.cache, "no-store");
+  fetch.mock.mockImplementation(async () => new Response(new Uint8Array(2), {
+    headers: { "content-type": "image/png", "content-length": String(8 * 1024 * 1024 + 1) },
+  }));
+  assert.equal(await poster.fetchImageAsDataUrl("https://example.test/large"), null);
+});
+
+test("방문 사진은 같은 주소에만 재사용하고 다른 탭에서 로그아웃한 뒤에는 새로 읽는다", async t => {
+  const poster = await server.ssrLoadModule("/src/features/my-route/routeCompletionPoster.ts");
+  const url = "https://tong.visitkorea.or.kr/cms/resource/16/4143316_image2_8.JPG";
+  const jpeg = "data:image/jpeg;base64,cGhvdG8=";
+  const proxy = t.mock.method(api, "posterImageDataUrl", async () => ({ posterImageDataUrl: jpeg }));
+  poster.cacheRouteStopVerificationPhotoDataUrl({ photoUrl: url, dataUrl: jpeg });
+  assert.equal(await poster.fetchImageAsDataUrl(url), jpeg);
+  assert.equal(proxy.mock.callCount(), 0);
+  window.dispatchEvent(Object.assign(new Event("storage"), { key: "routeone.authToken" }));
+  assert.equal(await poster.fetchImageAsDataUrl(url), jpeg);
+  assert.equal(proxy.mock.callCount(), 1);
 });

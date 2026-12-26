@@ -1,6 +1,7 @@
 import { drawCardArtwork, drawCardMount } from "./travelCardArtwork";
 import { drawTravelRecord } from "./travelCardRecord";
 import { fetchImageAsDataUrl } from "../routeCompletionPoster";
+import { loadAlbumPhoto } from "../utils/travelLocalMedia";
 import type { TravelCardBackground, TravelCardDraft, TravelCardPhoto, TravelCardStyle } from "../models/travelCard";
 import { getTravelCardPhotoFrames, getTravelCardPhotoLayout, getTravelCardRecordOptions, type TravelCardFrame, TRAVEL_CARD_PHOTO_BACKGROUND } from "../utils/travelCardPhotoLayout";
 
@@ -267,20 +268,22 @@ export async function renderTravelCard(draft: TravelCardDraft): Promise<TravelCa
   return { ...base, dataUrl: canvas.toDataURL("image/png"), photoIds: loaded.map(item => item.photo.id) };
 }
 
-/** 앨범 원본을 방향과 비율을 유지한 최대 1920px 로컬 사진으로 줄인다. 서버 업로드나 원본 수정은 하지 않는다. */
-export async function prepareTravelCardAlbumPhoto(dataUrl: string) {
-  if (!dataUrl.startsWith("data:image/")) throw new Error("An image is required.");
-  const image = new Image();
-  image.src = dataUrl;
-  await image.decode();
-  const scale = Math.min(1, 1920 / Math.max(image.naturalWidth, image.naturalHeight));
+/** 카드와 영상의 앨범 원본을 검증하고 방향과 비율을 유지한 최대 1920px 로컬 사진으로 줄인다. */
+export async function prepareTravelCardAlbumPhoto(photo: File | string) {
+  const image = await loadAlbumPhoto(photo);
+  const { naturalWidth: width, naturalHeight: height } = image;
   const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("Canvas context is unavailable.");
-  context.fillStyle = "white";
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/jpeg", 0.9);
+  try {
+    const scale = Math.min(1, 1920 / Math.max(width, height));
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Canvas context is unavailable.");
+    context.fillStyle = "white";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.9);
+  } finally {
+    canvas.width = canvas.height = 0;
+  }
 }

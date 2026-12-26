@@ -28,12 +28,21 @@ export function createAuthSessionRequest() {
 
 export type AuthSessionRequest = ReturnType<typeof createAuthSessionRequest>;
 
-// 네이티브 토큰 주입과 다른 탭의 로그아웃도 이미 시작한 요청을 무효화한다.
+/** 네이티브 토큰 주입과 다른 탭의 로그아웃도 같은 세션 변경으로 전달한다. */
+export function subscribeAuthSessionChange(onChange: () => void) {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === AUTH_TOKEN_STORAGE_KEY || event.key === null) onChange();
+  };
+  window.addEventListener(AUTH_SESSION_CHANGE_EVENT, onChange);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener(AUTH_SESSION_CHANGE_EVENT, onChange);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
 if (typeof window !== "undefined" && "addEventListener" in window) {
-  window.addEventListener(AUTH_SESSION_CHANGE_EVENT, () => { authSessionRevision += 1; });
-  window.addEventListener("storage", (event) => {
-    if (event.key === AUTH_TOKEN_STORAGE_KEY || event.key === null) authSessionRevision += 1;
-  });
+  subscribeAuthSessionChange(() => { authSessionRevision += 1; });
 }
 
 function postNativeAuthToken(

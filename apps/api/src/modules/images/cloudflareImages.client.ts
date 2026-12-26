@@ -14,7 +14,7 @@ export type CloudflareImage = {
 
 export type CloudflareImageStore = {
   listImages: (environment: "dev" | "prod") => Promise<CloudflareImage[]>;
-  getImage: (id: string) => Promise<CloudflareImage | null>;
+  getImage: (id: string, signal?: AbortSignal) => Promise<CloudflareImage | null>;
   deleteImage: (id: string) => Promise<boolean>;
 };
 
@@ -53,11 +53,12 @@ export function createCloudflareImageStore({
   }
   const baseUrl = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/images`;
 
-  async function request(path: string, method = "GET", allowMissing = false) {
+  async function request(path: string, method = "GET", allowMissing = false, signal?: AbortSignal) {
     const response = await fetchImpl(`${baseUrl}${path}`, {
       method,
+      redirect: "error",
       headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(30_000),
+      signal: signal ?? AbortSignal.timeout(30_000),
     });
     if (allowMissing && response.status === 404) return null;
     if (!response.ok) {
@@ -113,8 +114,8 @@ export function createCloudflareImageStore({
       } while (continuationToken);
       return [...images.values()];
     },
-    async getImage(id) {
-      const result = await request(`/v1/${encodeURIComponent(id)}`, "GET", true);
+    async getImage(id, signal) {
+      const result = await request(`/v1/${encodeURIComponent(id)}`, "GET", true, signal);
       if (!result) return null;
       const image = readImage(result);
       if (image.id !== id) throw new Error("Cloudflare Images returned a different image ID.");

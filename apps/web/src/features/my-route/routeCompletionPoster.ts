@@ -3,7 +3,9 @@
  * 동작 방식: 방문 기록을 테마 렌더러에 전달하며, 사진은 원본 데이터를 그대로 사용한다.
  */
 import { getUiText } from "@/lib/uiText";
+import { subscribeAuthSessionChange } from "@/lib/authToken";
 import { getAlbumTitle } from "./utils/tripAlbumTitle";
+import { loadAlbumPhoto } from "./utils/travelLocalMedia";
 import { routeApi } from "@/api/routeApi";
 import { nativeBridge } from "@/native-bridge";
 import type { RoutePosterThemeId } from "./models/routePosterTheme";
@@ -74,12 +76,23 @@ type EmbeddedStopImage = {
   dataUrl: string | null;
 };
 
-const routeStopVerificationPhotoDataUrlCache = new Map<string, string>();
-const routeStopVerificationPhotoUrlCache = new Map<string, string>();
 const posterImageDataUrlCache = new Map<string, string>();
 const posterImageRequestCache = new Map<string, Promise<string | null>>();
 const POSTER_IMAGE_RETRY_DELAYS_MS = [450, 1_200, 2_000];
 const MAX_POSTER_IMAGE_CACHE_ENTRIES = 24;
+const MAX_POSTER_IMAGE_BYTES = 8 * 1024 * 1024;
+const POSTER_RASTER_TYPE = /^image\/(?:avif|webp|png|jpe?g|gif)$/i;
+let photoSession = 0;
+
+// 세션을 바꾸면 메모리의 원본과 변환본을 모두 비우고 늦게 도착한 결과도 폐기한다.
+if (typeof window !== "undefined" && "addEventListener" in window) {
+  const unsubscribe = subscribeAuthSessionChange(() => {
+    photoSession++;
+    posterImageDataUrlCache.clear();
+    posterImageRequestCache.clear();
+  });
+  import.meta.hot?.dispose(unsubscribe);
+}
 
 export type RouteCompletionPosterCard = {
   dayIndex: number;
@@ -875,36 +888,23 @@ function renderPosterSvg({
 `.trim();
 }
 
+/** 교체가 거절된 사진이 기존 기록에 표시되지 않도록 주소가 일치하는 사진만 재사용한다. */
 export function cacheRouteStopVerificationPhotoDataUrl({
-  stopId,
   photoUrl,
   dataUrl,
 }: {
-  stopId: string;
   photoUrl?: string | null;
   dataUrl?: string | null;
 }) {
-  if (!dataUrl?.startsWith("data:image/")) {
-    return;
-  }
-
-  routeStopVerificationPhotoDataUrlCache.set(stopId, dataUrl);
-
-  if (photoUrl) {
-    routeStopVerificationPhotoUrlCache.set(photoUrl, dataUrl);
+  if (photoUrl && dataUrl && isPosterRasterData(dataUrl) && photoUrl !== dataUrl) {
+    setPosterImageDataUrlCache(photoUrl, dataUrl);
   }
 }
 
-function getCachedRouteStopVerificationPhotoDataUrl(stop: PosterStop) {
-  const stopDataUrl = routeStopVerificationPhotoDataUrlCache.get(stop.id);
-
-  if (stopDataUrl) {
-    return stopDataUrl;
-  }
-
-  return stop.verificationPhotoUrl
-    ? routeStopVerificationPhotoUrlCache.get(stop.verificationPhotoUrl) ?? null
-    : null;
+/** 외부에서 들어온 데이터는 래스터 사진만 카드에 삽입한다. 테스트용 SVG는 앱에서 직접 그린다. */
+function isPosterRasterData(value: string) {
+  return value.length <= Math.ceil(MAX_POSTER_IMAGE_BYTES / 3) * 4 + 64 &&
+    /^data:image\/(?:avif|webp|png|jpe?g|gif)(?:;base64)?,/i.test(value);
 }
 
 function blobToDataUrl(blob: Blob) {
@@ -984,7 +984,8 @@ async function fetchProxyImageAsDataUrl(url: string) {
   }
   try {
     const result = await routeApi.posterImageDataUrl(url);
-    return result.posterImageDataUrl;
+    const data = result.posterImageDataUrl;
+    return data && isPosterRasterData(data) ? data : null;
   } catch {
     return null;
   }
@@ -992,7 +993,7 @@ async function fetchProxyImageAsDataUrl(url: string) {
 
 async function fetchImageAsDataUrlOnce(
   normalizedUrl: string,
-  bypassBrowserCache: boolean
+  session: number
 ) {
   // 관광공사 원본은 캔버스용 교차 출처 요청을 허용하지 않으므로 서버에서 먼저 읽는다.
   if (new URL(normalizedUrl).origin === "https://tong.visitkorea.or.kr") {
@@ -1000,35 +1001,56 @@ async function fetchImageAsDataUrlOnce(
   }
   try {
     const response = await fetch(normalizedUrl, {
-      cache: bypassBrowserCache ? "reload" : "default",
+      cache: "no-store",
+      credentials: "omit",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
+      signal: AbortSignal.timeout(10_000),
     });
 
-    if (!response.ok) {
-      return fetchProxyImageAsDataUrl(normalizedUrl);
+    const mime = response.headers.get("content-type")?.split(";")[0]?.trim();
+    if (!response.ok || !mime || !POSTER_RASTER_TYPE.test(mime)) {
+      await response.body?.cancel();
+      return session === photoSession ? fetchProxyImageAsDataUrl(normalizedUrl) : null;
     }
 
-    const blob = await response.blob();
-
-    if (!blob.type.startsWith("image/")) {
-      return fetchProxyImageAsDataUrl(normalizedUrl);
+    if (Number(response.headers.get("content-length")) > MAX_POSTER_IMAGE_BYTES) {
+      await response.body?.cancel();
+      return null;
     }
-
-    return await blobToDataUrl(blob);
+    // WebView의 응답은 스트림이 없을 수 있다. 브라우저에서는 읽는 동안에도 상한을 적용한다.
+    if (!response.body) {
+      const blob = await response.blob();
+      return blob.size && blob.size <= MAX_POSTER_IMAGE_BYTES ? await blobToDataUrl(blob) : null;
+    }
+    const reader = response.body.getReader();
+    const parts: BlobPart[] = [];
+    let size = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_POSTER_IMAGE_BYTES || session !== photoSession) {
+        await reader.cancel();
+        return null;
+      }
+      parts.push(value);
+    }
+    return size ? await blobToDataUrl(new Blob(parts, { type: mime })) : null;
   } catch {
-    return fetchProxyImageAsDataUrl(normalizedUrl);
+    return session === photoSession ? fetchProxyImageAsDataUrl(normalizedUrl) : null;
   }
 }
 
-async function fetchImageAsDataUrlWithRetry(normalizedUrl: string) {
+async function fetchImageAsDataUrlWithRetry(normalizedUrl: string, session: number) {
   const retryDelays = isCloudflareImageDeliveryUrl(normalizedUrl)
     ? POSTER_IMAGE_RETRY_DELAYS_MS
     : POSTER_IMAGE_RETRY_DELAYS_MS.slice(0, 1);
 
   for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
-    const dataUrl = await fetchImageAsDataUrlOnce(
-      normalizedUrl,
-      attempt > 0
-    );
+    if (session !== photoSession) return null;
+    const dataUrl = await fetchImageAsDataUrlOnce(normalizedUrl, session);
+    if (session !== photoSession) return null;
 
     if (dataUrl?.startsWith("data:image/")) {
       return dataUrl;
@@ -1046,8 +1068,8 @@ async function fetchImageAsDataUrlWithRetry(normalizedUrl: string) {
 
 /** 카드용 사진 URL을 기존 캐시·이미지 프록시·재시도로 읽는다. 로딩 실패는 null이며 업로드는 하지 않는다. */
 export async function fetchImageAsDataUrl(url: string) {
-  if (url.startsWith("data:image/")) {
-    return url;
+  if (url.startsWith("data:")) {
+    return isPosterRasterData(url) ? url : null;
   }
 
   const photoSource = resolveRoutePosterPhotoSource(url);
@@ -1059,7 +1081,12 @@ export async function fetchImageAsDataUrl(url: string) {
   let normalizedUrl: string;
 
   try {
-    normalizedUrl = new URL(url, window.location.href).toString();
+    const target = new URL(url, window.location.href);
+    if (target.username || target.password ||
+        (target.protocol !== "https:" && !(target.protocol === "http:" && target.origin === window.location.origin))) {
+      return null;
+    }
+    normalizedUrl = target.href;
   } catch {
     return null;
   }
@@ -1077,8 +1104,10 @@ export async function fetchImageAsDataUrl(url: string) {
     return inFlightRequest;
   }
 
-  const request = fetchImageAsDataUrlWithRetry(normalizedUrl)
+  const session = photoSession;
+  const request = fetchImageAsDataUrlWithRetry(normalizedUrl, session)
     .then((dataUrl) => {
+      if (session !== photoSession) return null;
       if (dataUrl) {
         setPosterImageDataUrlCache(normalizedUrl, dataUrl);
       }
@@ -1086,7 +1115,7 @@ export async function fetchImageAsDataUrl(url: string) {
       return dataUrl;
     })
     .finally(() => {
-      posterImageRequestCache.delete(normalizedUrl);
+      if (session === photoSession) posterImageRequestCache.delete(normalizedUrl);
     });
 
   posterImageRequestCache.set(normalizedUrl, request);
@@ -1101,9 +1130,8 @@ async function getEmbeddedPhotoData(route: MyRoute) {
 
   return Promise.all(
     photoStops.map(async (stop): Promise<EmbeddedPhoto> => {
-      const cachedDataUrl = getCachedRouteStopVerificationPhotoDataUrl(stop);
       const dataUrl = stop.verificationPhotoUrl
-        ? cachedDataUrl ?? (await fetchImageAsDataUrl(stop.verificationPhotoUrl))
+        ? await fetchImageAsDataUrl(stop.verificationPhotoUrl)
         : null;
 
       return {
@@ -1143,15 +1171,10 @@ async function getEmbeddedDayMemoryImageData(route: MyRoute) {
       .filter((stop) => Boolean(stop.verificationPhotoUrl))
       .map(async (stop): Promise<EmbeddedStopImage> => {
         const imageUrl = stop.verificationPhotoUrl;
-        const cachedDataUrl =
-          stop.verificationPhotoUrl
-            ? getCachedRouteStopVerificationPhotoDataUrl(stop)
-            : null;
-
         return {
           stopId: stop.id,
           dataUrl: imageUrl
-            ? cachedDataUrl ?? (await fetchImageAsDataUrl(imageUrl))
+            ? await fetchImageAsDataUrl(imageUrl)
             : null,
         };
       })
@@ -1166,61 +1189,28 @@ function svgToPngDataUrl(svg: string) {
   );
 }
 
-export function prepareRouteCompletionPosterBackgroundImage(dataUrl: string) {
-  return new Promise<string>((resolve, reject) => {
-    const image = new Image();
-
-    image.onload = () => {
-      try {
-        const canvas = document.createElement("canvas");
-        canvas.width = ROUTE_COMPLETION_POSTER_WIDTH;
-        canvas.height = ROUTE_COMPLETION_POSTER_HEIGHT;
-
-        const context = canvas.getContext("2d");
-
-        if (!context) {
-          reject(new Error("Canvas context is not available."));
-          return;
-        }
-
-        const sourceAspectRatio = image.naturalWidth / image.naturalHeight;
-        const posterAspectRatio =
-          ROUTE_COMPLETION_POSTER_WIDTH / ROUTE_COMPLETION_POSTER_HEIGHT;
-        let sourceX = 0;
-        let sourceY = 0;
-        let sourceWidth = image.naturalWidth;
-        let sourceHeight = image.naturalHeight;
-
-        if (sourceAspectRatio > posterAspectRatio) {
-          sourceWidth = image.naturalHeight * posterAspectRatio;
-          sourceX = (image.naturalWidth - sourceWidth) / 2;
-        } else {
-          sourceHeight = image.naturalWidth / posterAspectRatio;
-          sourceY = (image.naturalHeight - sourceHeight) / 2;
-        }
-
-        context.drawImage(
-          image,
-          sourceX,
-          sourceY,
-          sourceWidth,
-          sourceHeight,
-          0,
-          0,
-          ROUTE_COMPLETION_POSTER_WIDTH,
-          ROUTE_COMPLETION_POSTER_HEIGHT
-        );
-        resolve(canvas.toDataURL("image/jpeg", 0.82));
-      } catch (error) {
-        reject(error);
-      }
-    };
-
-    image.onerror = () => {
-      reject(new Error("Background image could not be loaded."));
-    };
-    image.src = dataUrl;
-  });
+/** 검증한 앨범 사진의 가운데를 카드 비율로 잘라 배경 JPEG를 만든다. */
+export async function prepareRouteCompletionPosterBackgroundImage(photo: File | string) {
+  const image = await loadAlbumPhoto(photo);
+  const canvas = document.createElement("canvas");
+  canvas.width = ROUTE_COMPLETION_POSTER_WIDTH;
+  canvas.height = ROUTE_COMPLETION_POSTER_HEIGHT;
+  try {
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Canvas context is not available.");
+    const ratio = canvas.width / canvas.height;
+    const width = Math.min(image.naturalWidth, image.naturalHeight * ratio);
+    const height = Math.min(image.naturalHeight, image.naturalWidth / ratio);
+    context.drawImage(
+      image,
+      (image.naturalWidth - width) / 2,
+      (image.naturalHeight - height) / 2,
+      width, height, 0, 0, canvas.width, canvas.height
+    );
+    return canvas.toDataURL("image/jpeg", 0.82);
+  } finally {
+    canvas.width = canvas.height = 0;
+  }
 }
 
 export async function createRouteCompletionPosterDataUrl(route: MyRoute) {

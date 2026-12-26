@@ -1,6 +1,6 @@
 /**
  * 방문 완료에 사용할 GPS를 측정 시각·정확도·장소 반경 기준으로 검증하고 네이티브 사진 선택과 업로드를 연결한다.
- * 검수 우회와 테스트 위치 조건을 구분하며, 직접 업로드 URL은 허용된 Cloudflare 호스트인지 확인한 뒤 전송한다.
+ * 네이티브와 웹의 전송 주소를 검사하고, 웹 재전송 시 앱에서 변환한 JPEG를 확인한다.
  */
 import {
   nativeBridge,
@@ -23,15 +23,12 @@ type VisitPlaceCoordinates = PlaceVerificationPolicySource & {
 
 type CloudflareImageUploadResponse = {
   success?: boolean;
-  result?: {
-    id?: string;
-    variants?: string[];
-  };
-  errors?: Array<{
-    message?: string;
-  }>;
+  result?: { id?: string };
 };
 
+const JPEG_DATA_PREFIX = "data:image/jpeg;base64,";
+const MAX_VISIT_PHOTO_BYTES = 10_000_000;
+const MAX_VISIT_PHOTO_DIMENSION = 1280;
 const VISIT_GPS_VERIFICATION_MAX_ACCURACY_METERS = 100;
 const VISIT_GPS_VERIFICATION_MAX_POSITION_AGE_MS = 15_000;
 const VISIT_GPS_VERIFICATION_FUTURE_TOLERANCE_MS = 5_000;
@@ -222,72 +219,71 @@ async function requestVisitPhotoUpload(
 }
 
 function assertCloudflareUploadUrl(uploadUrl: string) {
-  const url = new URL(uploadUrl);
+  let url: URL;
+  try {
+    url = new URL(uploadUrl);
+  } catch {
+    throw new Error("사진 업로드 URL이 올바르지 않아요.");
+  }
 
-  if (url.protocol !== "https:" || url.hostname !== "upload.imagedelivery.net") {
+  if (
+    url.protocol !== "https:" ||
+    url.host !== "upload.imagedelivery.net" ||
+    url.username || url.password || url.hash || url.pathname === "/"
+  ) {
     throw new Error("사진 업로드 URL이 올바르지 않아요.");
   }
 }
 
-function getCloudflareUploadError(payload: CloudflareImageUploadResponse) {
-  const errorDetails = payload.errors
-    ?.map((error) => error.message)
-    .filter(Boolean)
-    .join(", ");
-
-  if (errorDetails) {
-    console.error("[visit-photo] Cloudflare upload rejected", errorDetails);
-  }
-
-  return "사진 업로드에 실패했어요. 잠시 후 다시 시도해 주세요.";
-}
-
-function createBlobFromDataUrl(dataUrl: string) {
-  const separatorIndex = dataUrl.indexOf(",");
-
-  if (!dataUrl.startsWith("data:") || separatorIndex < 0) {
+/** 앱에서 만든 JPEG만 웹으로 재전송한다. 디코딩 전에 인코딩된 길이부터 제한한다. */
+async function createVisitPhotoBlob(dataUrl: string) {
+  if (!dataUrl.startsWith(JPEG_DATA_PREFIX)) {
     throw new Error("사진 데이터 형식이 올바르지 않아요.");
   }
-
-  const metadata = dataUrl.slice(5, separatorIndex).split(";");
-  const mimeType = metadata[0] || "image/jpeg";
-  const isBase64 = metadata
-    .slice(1)
-    .some((part) => part.trim().toLowerCase() === "base64");
-
-  if (!isBase64) {
-    throw new Error("사진 데이터 형식이 올바르지 않아요.");
+  if (dataUrl.length - JPEG_DATA_PREFIX.length > Math.ceil(MAX_VISIT_PHOTO_BYTES / 3) * 4) {
+    throw new Error("사진 파일이 너무 커요.");
   }
 
-  const byteString = window.atob(dataUrl.slice(separatorIndex + 1));
-  const chunks: ArrayBuffer[] = [];
-
-  for (let offset = 0; offset < byteString.length; offset += 1024) {
-    const slice = byteString.slice(offset, offset + 1024);
-    const buffer = new ArrayBuffer(slice.length);
-    const bytes = new Uint8Array(buffer);
-
-    for (let index = 0; index < slice.length; index += 1) {
-      bytes[index] = slice.charCodeAt(index);
-    }
-
-    chunks.push(buffer);
-  }
-
-  return new Blob(chunks, {
-    type: mimeType,
-  });
-}
-
-async function parseCloudflareUploadResponse(response: Response) {
+  let binary: string;
   try {
-    return (await response.json()) as CloudflareImageUploadResponse;
+    binary = window.atob(dataUrl.slice(JPEG_DATA_PREFIX.length));
   } catch {
-    return {
-      success: false,
-      errors: [{ message: "사진 업로드 응답을 읽지 못했어요." }],
-    };
+    throw new Error("사진 데이터 형식이 올바르지 않아요.");
   }
+  if (binary.length > MAX_VISIT_PHOTO_BYTES) {
+    throw new Error("사진 파일이 너무 커요.");
+  }
+  if (!binary.startsWith("\xff\xd8\xff") || !binary.endsWith("\xff\xd9")) {
+    throw new Error("사진 데이터 형식이 올바르지 않아요.");
+  }
+
+  const image = new Image();
+  image.src = dataUrl;
+  try {
+    await image.decode();
+  } catch {
+    throw new Error("사진 데이터를 읽지 못했어요.");
+  }
+  if (
+    !image.naturalWidth || !image.naturalHeight ||
+    Math.max(image.naturalWidth, image.naturalHeight) > MAX_VISIT_PHOTO_DIMENSION
+  ) {
+    throw new Error("사진 크기가 올바르지 않아요.");
+  }
+
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index++) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return new Blob([bytes], { type: "image/jpeg" });
+}
+
+/** 업로드 결과에 ID가 있으면 발급 대상과 대조하고, 저장할 주소는 발급 응답에서 가져온다. */
+function confirmedPhotoUrl(target: NativePhotoUploadTarget, uploadedId?: string | null) {
+  if (uploadedId != null && uploadedId !== target.imageId) {
+    throw new Error("사진 업로드에 실패했어요. 잠시 후 다시 시도해 주세요.");
+  }
+  return target.imageUrl;
 }
 
 /** 네이티브 업로드와 웹 재전송 사이에도 요청 세션을 확인하며, 이미 전송한 업로드 자체는 취소하지 않는다. */
@@ -298,7 +294,7 @@ export async function uploadVerifiedVisitPhoto(
 ) {
   assertCurrent?.();
   if (photo.uploadedImageUrl) {
-    return photo.uploadedImageUrl;
+    return confirmedPhotoUrl(uploadTarget, photo.uploadedImageId);
   }
 
   if (!uploadTarget.uploadUrl) {
@@ -309,6 +305,7 @@ export async function uploadVerifiedVisitPhoto(
     return uploadTarget.imageUrl;
   }
 
+  assertCloudflareUploadUrl(uploadTarget.uploadUrl);
   if (photo.uri) {
     const nativeUploadResult = await requestVisitPhotoUpload(
       photo.uri,
@@ -317,7 +314,7 @@ export async function uploadVerifiedVisitPhoto(
 
     assertCurrent?.();
     if (nativeUploadResult) {
-      return nativeUploadResult.uploadedImageUrl ?? uploadTarget.imageUrl;
+      return confirmedPhotoUrl(uploadTarget, nativeUploadResult.uploadedImageId);
     }
   }
 
@@ -325,28 +322,24 @@ export async function uploadVerifiedVisitPhoto(
     throw new Error("사진 업로드에 사용할 데이터를 찾지 못했어요.");
   }
 
-  assertCloudflareUploadUrl(uploadTarget.uploadUrl);
-
-  const formData = new FormData();
-
-  formData.append(
-    "file",
-    createBlobFromDataUrl(photo.dataUrl),
-    uploadTarget.fileName
-  );
-
+  const blob = await createVisitPhotoBlob(photo.dataUrl);
   assertCurrent?.();
+  const formData = new FormData();
+  formData.append("file", blob, uploadTarget.fileName);
   const response = await fetch(uploadTarget.uploadUrl, {
     method: "POST",
     body: formData,
+    credentials: "omit",
+    referrerPolicy: "no-referrer",
+    redirect: "error",
   });
   assertCurrent?.();
-  const payload = await parseCloudflareUploadResponse(response);
+  const payload: CloudflareImageUploadResponse | null = await response.json().catch(() => null);
   assertCurrent?.();
 
-  if (!response.ok || !payload.success) {
-    throw new Error(getCloudflareUploadError(payload));
+  if (!response.ok || payload?.success !== true) {
+    throw new Error("사진 업로드에 실패했어요. 잠시 후 다시 시도해 주세요.");
   }
 
-  return uploadTarget.imageUrl ?? payload.result?.variants?.[0];
+  return confirmedPhotoUrl(uploadTarget, payload.result?.id);
 }

@@ -540,7 +540,6 @@ export function useRouteStopVisitMutation({
 
       session.assertCurrent();
       cacheRouteStopVerificationPhotoDataUrl({
-        stopId: target.stop.id,
         photoUrl,
         dataUrl: photo.dataUrl,
       });
@@ -683,7 +682,6 @@ export function useRouteStopVisitMutation({
 
       session.assertCurrent();
       cacheRouteStopVerificationPhotoDataUrl({
-        stopId: target.stop.id,
         photoUrl,
         dataUrl: photo.dataUrl,
       });

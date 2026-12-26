@@ -29,7 +29,9 @@
 ## 사진 신고 차단
 
 - 방문 인증은 `apps/web/src/features/my-route/hooks/useRouteVisitProgress.ts`에서 시작한다. API의 `apps/api/src/modules/routes/routeVisit.service.ts`와 `routeVisitPhoto.service.ts`, 네이티브의 `apps/native/src/webview/bridge/visitPhotoBridge.ts`에서 위치·사진 처리 경로를 나눠 찾는다. 이미지 분석 서비스 진입점은 `apps/image-analyzer/src/main.py`다.
-- 인증 사진을 연결하거나 새로 공개할 때는 Cloudflare에서 업로드 완료와 발급 당시 사용자·방문지·환경을 확인하고, 서버가 조회한 이미지 주소를 사용한다. 사진 기록을 삭제한 뒤에도 동일한 발급 정보가 확인되는 원본만 삭제한다.
+- 인증 사진은 앱에서 Cloudflare Images로 직접 보낸다. 웹의 `visitPhotoService.ts`는 전송 주소를 확인하고, 웹으로 재전송할 때 JPEG와 크기를 검사한다. API의 `visitPhotoQuota.ts`는 서버 프로세스마다 사용자별 최근 1분간 발급 요청을 실패 포함 20회로 제한한다.
+- 사진을 연결·교체하거나 새로 공개할 때 API는 발급 당시 사용자·방문지·환경, 업로드 완료와 변형 주소를 확인한다. `apps/api/src/modules/images/visitPhotoValidation.ts`에서 Cloudflare 계정 API로 받은 파일을 sharp로 디코딩한다. 10MB(10,000,000바이트) 이내, 긴 변 1280px 이하의 단일 JPEG만 허용한다. 상세와 원본 검사의 시간 한도는 합쳐서 8초이며 동시 파일 검사는 프로세스당 4건이다. 실패하면 DB 반영을 중단한다. 이미 업로드된 파일은 별도 정리 대상이며 사진 비공개 전환과 삭제에는 디코딩이 필요 없다.
+- `apps/api/tests/visitPhotoValidation.test.mjs`, `visitPhotoQuota.test.mjs`, `routeAuthorization.test.mjs`에서 원본 검사·발급 제한·소유권과 저장 거절을 검증한다. `apps/web/tests/visitPhotoUpload.test.mjs`에서 앱 위임과 웹 재전송을 구분한다. 실제 저장소 연동은 테스트 계정과 테스트 이미지로 확인한다.
 - 사진 신고 관리와 차단 해제는 `apps/web/src/features/photo-report/pages/PhotoReportManagementPage.tsx`, `apps/web/src/features/user-block/pages/BlockedUsersPage.tsx`에서 찾는다. API 신고 처리는 `apps/api/src/modules/moderation/`, 차단은 `apps/api/src/modules/user/userBlock.service.ts`가 진입점이다.
 - 사진 공개나 차단을 바꾸면 내 기록에서 보이는 사진과 다른 사용자에게 보이는 장소 사진을 구분한다. 차단의 영향을 받는 공유 목록과 상세도 같이 확인한다. 이미지 삭제와 신고 처리는 테스트 데이터에서만 실행한다.
 

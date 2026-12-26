@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import sharp from "sharp";
 import { routeResolvers } from "../src/modules/routes/route.resolver.ts";
 import { cloneRoute } from "../src/modules/routes/routeCommand.service.ts";
 import { getSavedRoutes } from "../src/modules/routes/routeQuery.service.ts";
 import { setRouteLike, setRouteSave } from "../src/modules/routes/routeSocial.service.ts";
-import { setRouteStopVisitPhoto } from "../src/modules/routes/routeVisit.service.ts";
+import { setRouteStopPhotoPublication, setRouteStopVisitPhoto } from "../src/modules/routes/routeVisit.service.ts";
 import {
   confirmRouteVisitPhoto,
   deleteRouteVisitPhotoImage,
@@ -75,7 +76,14 @@ test("사진은 일치하는 발급 정보와 업로드 완료를 확인한 뒤 
   } };
   let uploaded = true;
   let deleted = 0;
-  t.mock.method(globalThis, "fetch", async (_url, options) => {
+  let downloads = 0;
+  const image = sharp({ create: { width: 32, height: 24, channels: 3, background: "green" } });
+  let original = await image.jpeg().toBuffer();
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (new URL(url).pathname.endsWith("/blob")) {
+      downloads++;
+      return new Response(original, { headers: { "Content-Type": "image/jpeg" } });
+    }
     if (options.method === "DELETE") {
       deleted += 1;
       return Response.json({ success: true });
@@ -96,17 +104,32 @@ test("사진은 일치하는 발급 정보와 업로드 완료를 확인한 뒤 
   assert.equal(db.state.stops[0].verificationPhotoUrl, canonicalUrl);
   assert.equal(db.state.stops[0].verificationPhotoImageId, photoId);
   assert.equal(db.state.photos[0].imageUrl, canonicalUrl);
+  assert.equal(downloads, 2);
   for (const unauthorized of [{ ...issuedTo, userId: "viewer" }, { ...issuedTo, stopId: "stop-2" }]) {
     await assert.rejects(confirmRouteVisitPhoto(unauthorized, photoId, canonicalUrl), /사진을 확인하지 못했어요/);
     await deleteRouteVisitPhotoImage(unauthorized, photoId);
     assert.equal(deleted, 0);
   }
+  record.variants = [];
+  await assert.rejects(confirmRouteVisitPhoto(issuedTo, photoId, canonicalUrl), /사진을 확인하지 못했어요/);
+  record.variants = [canonicalUrl];
   uploaded = false;
   await assert.rejects(confirmRouteVisitPhoto(issuedTo, photoId, canonicalUrl), /사진을 확인하지 못했어요/);
   const writesBefore = db.writes.length;
   await assert.rejects(setRouteStopVisitPhoto(db.prisma, owner, "stop-1", photoId, canonicalUrl), /사진을 확인하지 못했어요/);
   assert.equal(db.writes.length, writesBefore);
+  assert.equal(downloads, 2);
   uploaded = true;
+  // 발급 대상과 업로드가 확인돼도 원본 검사에 실패하면 기존 방문 기록과 공개 사진을 그대로 둔다.
+  original = await image.png().toBuffer();
+  const previous = structuredClone(db.state);
+  await assert.rejects(setRouteStopVisitPhoto(db.prisma, owner, "stop-1", photoId, canonicalUrl), /JPEG/);
+  await assert.rejects(setRouteStopPhotoPublication(db.prisma, owner, "stop-1", true), /JPEG/);
+  assert.equal(downloads, 4);
+  assert.equal(db.writes.length, writesBefore);
+  assert.deepEqual(db.state, previous);
+  assert.equal(deleted, 0);
   await deleteRouteVisitPhotoImage(issuedTo, photoId);
   assert.equal(deleted, 1);
+  assert.equal(downloads, 4);
 });

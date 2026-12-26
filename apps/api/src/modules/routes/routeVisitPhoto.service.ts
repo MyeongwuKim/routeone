@@ -2,6 +2,7 @@ import type { PrismaClient, User } from "@prisma/client";
 import { UserFacingError } from "../../graphql/userFacingError.js";
 import { isDevVerificationBypassEnabled } from "../../lib/devVerification.js";
 import { createCloudflareImageStore, type CloudflareImage } from "../images/cloudflareImages.client.js";
+import { validateUploadedVisitPhoto, validateVisitPhotoJpeg } from "../images/visitPhotoValidation.js";
 
 export type RouteStopVisitPhotoUploadPayload = {
   imageId: string;
@@ -82,17 +83,6 @@ function getCloudflareUploadConfig() {
   };
 }
 
-function getCloudflareDirectUploadError(
-  payload: CloudflareDirectUploadResponse
-) {
-  return (
-    payload.errors
-      ?.map((error) => error.message)
-      .filter(Boolean)
-      .join(", ") || "Cloudflare Images 업로드 URL 발급에 실패했습니다."
-  );
-}
-
 function getCloudflareImageDeleteError(
   payload: CloudflareDirectUploadResponse
 ) {
@@ -102,25 +92,6 @@ function getCloudflareImageDeleteError(
       .filter(Boolean)
       .join(", ") || "Cloudflare Images 원본 삭제에 실패했습니다."
   );
-}
-
-function getCloudflareAccountHash(uploadUrl: string) {
-  try {
-    const url = new URL(uploadUrl);
-    return url.pathname.split("/").filter(Boolean)[0] ?? null;
-  } catch {
-    return null;
-  }
-}
-
-function buildCloudflareImageUrl(uploadUrl: string, imageId: string) {
-  const accountHash = getCloudflareAccountHash(uploadUrl);
-
-  if (!accountHash) {
-    return `cloudflare:image:${imageId}`;
-  }
-
-  return `https://imagedelivery.net/${accountHash}/${imageId}/${getCloudflareImageVariantName()}`;
 }
 
 function buildTestVisitPhotoImageUrl(stopId: string) {
@@ -187,6 +158,7 @@ export async function createRouteStopVisitPhotoUpload(
   );
 
   formData.set("requireSignedURLs", "false");
+  formData.set("expiry", expiresAt.toISOString());
   formData.set(
     "metadata",
     JSON.stringify({
@@ -202,6 +174,8 @@ export async function createRouteStopVisitPhotoUpload(
     `https://api.cloudflare.com/client/v4/accounts/${cloudflareConfig.accountId}/images/v2/direct_upload`,
     {
       method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(8_000),
       headers: {
         Authorization: `Bearer ${cloudflareConfig.token}`,
       },
@@ -212,14 +186,18 @@ export async function createRouteStopVisitPhotoUpload(
   const imageId = payload.result?.id;
   const uploadUrl = payload.result?.uploadURL;
 
-  if (!response.ok || !payload.success || !imageId || !uploadUrl) {
-    throw new Error(getCloudflareDirectUploadError(payload));
+  const target = uploadUrl && URL.canParse(uploadUrl) ? new URL(uploadUrl) : null;
+  const accountHash = target?.pathname.split("/")[1];
+  if (!response.ok || payload.success !== true || !imageId || !/^[\w-]{1,128}$/.test(imageId) ||
+      !target || target.origin !== "https://upload.imagedelivery.net" ||
+      target.username || target.password || target.hash || !accountHash || !/^[\w-]+$/.test(accountHash)) {
+    throw new UserFacingError("사진 업로드 주소를 받지 못했어요. 잠시 후 다시 시도해 주세요.");
   }
 
   return {
     imageId,
-    uploadUrl,
-    imageUrl: buildCloudflareImageUrl(uploadUrl, imageId),
+    uploadUrl: target.href,
+    imageUrl: `https://imagedelivery.net/${accountHash}/${imageId}/${getCloudflareImageVariantName()}`,
     fileName,
     environment,
     expiresAt,
@@ -235,7 +213,7 @@ function isIssuedVisitPhoto(image: CloudflareImage | null, { userId, stopId }: V
     meta.userId === userId && meta.stopId === stopId;
 }
 
-/** 발급 대상과 업로드 완료 여부를 확인하고 서버가 조회한 이미지 주소를 저장에 사용한다. */
+/** 발급 대상·완료 상태·실제 JPEG를 확인한 뒤 서버가 조회한 주소만 저장과 공개에 사용한다. */
 export async function confirmRouteVisitPhoto(
   owner: VisitPhotoOwner,
   imageId: string | null,
@@ -249,14 +227,19 @@ export async function confirmRouteVisitPhoto(
     const prefix = `test-${owner.stopId}-`;
     const timestamp = imageId.slice(prefix.length);
     const testUrl = `${TEST_VISIT_PHOTO_URL_PREFIX}/${encodeURIComponent(owner.stopId)}/${timestamp}`;
-    if (!imageId.startsWith(prefix) || !/^\d+$/.test(timestamp) ||
-      (clientUrl !== testUrl && !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(clientUrl))) {
-      throw invalidPhoto();
+    if (!imageId.startsWith(prefix) || !/^\d+$/.test(timestamp)) throw invalidPhoto();
+    if (clientUrl !== testUrl) {
+      // 개발 환경에서 저장소 없이 전달받은 인라인 사진에도 같은 JPEG 기준을 적용한다.
+      const data = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(clientUrl);
+      if (!data) throw invalidPhoto();
+      await validateVisitPhotoJpeg(Buffer.from(data[1], "base64"));
     }
     return { imageId, imageUrl: clientUrl };
   }
 
-  const image = await createCloudflareImageStore(config).getImage(imageId);
+  // 웹 요청의 기본 제한 12초 안에 DB 저장 시간도 남도록 상세와 원본 검사에 총 8초를 배정한다.
+  const deadline = AbortSignal.timeout(8_000);
+  const image = await createCloudflareImageStore(config).getImage(imageId, deadline);
   if (!image || image.draft || !isIssuedVisitPhoto(image, owner)) throw invalidPhoto();
 
   const expectedVariant = getCloudflareImageVariantName();
@@ -266,6 +249,7 @@ export async function confirmRouteVisitPhoto(
     if (url.origin !== "https://imagedelivery.net" || url.username || url.password) continue;
     const [, accountHash, deliveredId, name, extra] = url.pathname.split("/");
     if (accountHash && deliveredId === imageId && name === expectedVariant && extra === undefined) {
+      await validateUploadedVisitPhoto(config, imageId, deadline);
       return { imageId, imageUrl: `${url.origin}${url.pathname}` };
     }
   }

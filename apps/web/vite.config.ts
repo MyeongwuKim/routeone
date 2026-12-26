@@ -1,5 +1,5 @@
 import { fileURLToPath, URL } from "node:url";
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { englishLanguagePack } from './build/englishLanguagePack'
@@ -10,6 +10,30 @@ const nodeModulePattern = (packagePattern: string) =>
   new RegExp(
     String.raw`node_modules[\\/]${nestedPnpmModuleSegment}${packagePattern}[\\/]`
   )
+
+/** 배포 웹은 지도 SDK와 해시 검증한 영어팩만 추가로 허용한다.
+ * 앱의 data 모듈·인라인 부트스트랩과 개발 서버의 React 갱신 스크립트에는 공통 제한만 건다.
+ */
+function webSecurityPolicy(nativeBundle: boolean): Plugin {
+  return {
+    name: 'masil-web-security',
+    transformIndexHtml(_html, context) {
+      const rules = ["object-src 'none'", "form-action 'self'", "script-src-attr 'none'"]
+      if (!nativeBundle) rules.push("base-uri 'none'")
+      if (!context.server && !nativeBundle) {
+        rules.push(
+          "script-src 'self' blob: https://oapi.map.naver.com https://openapi.map.naver.com https://map.pstatic.net",
+          "worker-src 'self' blob: data:",
+        )
+      }
+      return [{
+        tag: 'meta',
+        attrs: { 'http-equiv': 'Content-Security-Policy', content: rules.join('; ') },
+        injectTo: 'head-prepend',
+      }]
+    },
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
@@ -36,7 +60,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: isNativeWebBundle ? './' : '/',
-    plugins: [react(), tailwindcss(), englishLanguagePack(env.R2_PUBLIC_BASE_URL ?? '')],
+    plugins: [react(), tailwindcss(), englishLanguagePack(env.R2_PUBLIC_BASE_URL ?? ''), webSecurityPolicy(isNativeWebBundle)],
     resolve: {
       alias: {
         "@": fileURLToPath(new URL("./src", import.meta.url)),

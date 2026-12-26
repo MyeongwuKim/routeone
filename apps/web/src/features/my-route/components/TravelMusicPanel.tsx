@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { LuChevronLeft, LuChevronRight, LuLoaderCircle, LuMusic2, LuUpload, LuVolumeX } from "react-icons/lu";
 import type { TravelVideoDraft } from "../models/travelVideo";
+import { localAudioError, validLocalAudioDuration } from "../utils/travelLocalMedia";
 
 // 내장 WebView는 모듈을 data URL로 실행하므로 음원도 선택한 모듈 안에서 읽는다.
 const sources = import.meta.glob<string>("../music/*.m4a", { query: "?inline", import: "default" });
@@ -132,20 +133,22 @@ export default function TravelMusicPanel({ draft, duration, audio, audition, pla
 
   async function load(id: string, name: string, file?: File) {
     setError("");
-    if (file && file.size > 20 * 1024 * 1024) {
+    const fileError = file && localAudioError(file);
+    if (fileError === "size") {
       setError(en ? "Choose a file up to 20 MB." : "20MB 이하의 파일을 선택해 주세요.");
       return;
     }
     setLoading(id);
     setPicking(true);
     try {
+      if (fileError) throw new Error("Unsupported audio file.");
       const context = audio();
       if (!file && music?.id === id) {
         audition(music, true);
         return;
       }
       const seconds = file ? await localDuration(file) : 0;
-      if (!Number.isFinite(seconds) || seconds > 300) {
+      if (file && !validLocalAudioDuration(seconds)) {
         setError(en ? "Choose a track up to 5 minutes long." : "5분 이하의 곡을 선택해 주세요.");
         return;
       }
@@ -154,7 +157,7 @@ export default function TravelMusicPanel({ draft, duration, audio, audition, pla
       // 미리보기와 저장에 쓰는 음원은 고역이 잘리지 않도록 48kHz로 읽는다.
       const decoder = context.sampleRate === 48000 ? context : new OfflineAudioContext(2, 1, 48000);
       const buffer = await decoder.decodeAudioData(await data.arrayBuffer());
-      if (!buffer.duration) throw new Error();
+      if (!buffer.duration || (file && !validLocalAudioDuration(buffer.duration))) throw new Error();
       audition({ id, name, buffer, start: 0, volume: music?.volume ?? 0.7 }, true);
     } catch {
       setError(

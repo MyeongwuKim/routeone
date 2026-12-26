@@ -445,3 +445,38 @@ test("고정 대기를 지정하지 않으면 재시도 횟수에 따라 지수 
     12_000, 725, 12_000, 1_325, 12_000,
   ]);
 });
+
+test("인증 요청은 쿠키·리퍼러·캐시·리디렉션을 쓰지 않고 변수와 문서를 분리한다", async () => {
+  storeSession("fixture-session");
+  fetchSteps.push(successResponse);
+  await requestMutation();
+  const [request] = fetchCalls;
+  assert.equal(request.credentials, "omit");
+  assert.equal(request.redirect, "error");
+  assert.equal(request.referrerPolicy, "no-referrer");
+  assert.equal(request.cache, "no-store");
+  const body = JSON.parse(request.body);
+  assert.deepEqual(body.variables, variables);
+  assert.equal(body.query.includes(variables.input.clientRequestId), false);
+});
+
+test("런타임에 지정한 외부 API로 로그인 정보와 요청 본문을 보내지 않는다", async () => {
+  storeSession("fixture-session");
+  for (const url of ["https://example.test/graphql", "//example.test/graphql", "file:///graphql"]) {
+    window.RouteOneRuntimeConfig.graphqlEndpoint = url;
+    await assert.rejects(requestMutation(), error => error.retryable === false);
+  }
+  assert.equal(fetchCalls.length, 0);
+});
+
+test("재시도 대기 중 계정이 바뀌면 기존 세션 요청을 재전송하지 않는다", async () => {
+  storeSession("fixture-session-a");
+  fetchSteps.push(() => jsonResponse({}, 503));
+  const request = requestMutation();
+  await flushPromises();
+  storeSession("fixture-session-b");
+  await fireNextTimer(1_000);
+  await assert.rejects(request, error => error.code === "SESSION_CHANGED");
+  assert.equal(fetchCalls.length, 1);
+  assert.equal(storage.get("routeone.authToken"), "fixture-session-b");
+});

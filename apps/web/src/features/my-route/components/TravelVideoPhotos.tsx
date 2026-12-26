@@ -42,7 +42,7 @@ export default function TravelVideoPhotos({ draft, change, picking, setPicking }
     change(replace ? photos.map((item) => (item.id === replace.id ? photo : item)) : [...photos, photo]);
   }
 
-  async function consume(request: Promise<string | undefined | null>) {
+  async function consume(request: Promise<string | undefined | null> | File) {
     setPicking(true);
     setError(false);
     try {
@@ -90,15 +90,7 @@ export default function TravelVideoPhotos({ draft, change, picking, setPicking }
         onChange={(e) => {
           const item = e.target.files?.[0];
           e.target.value = "";
-          if (!item) return;
-          void consume(
-            new Promise<string>((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onload = () => resolve(String(reader.result));
-              reader.onerror = () => reject(reader.error);
-              reader.readAsDataURL(item);
-            }),
-          );
+          if (item) void consume(item);
         }}
       />
       <div className="flex items-center justify-between text-sm font-semibold">
