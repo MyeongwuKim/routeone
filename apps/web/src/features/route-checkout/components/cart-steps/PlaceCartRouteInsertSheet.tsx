@@ -4,7 +4,8 @@
  */
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { LuCoffee, LuMapPin, LuSearch, LuUtensils, LuX } from "react-icons/lu";
+import { LuCoffee, LuMapPin, LuSearch, LuUtensils } from "react-icons/lu";
+import BottomSheet, { BottomSheetAction } from "@/components/feedback/BottomSheet";
 import { AppLoadingCard } from "@/components/feedback/AppLoadingOverlay";
 import SelectablePillButton from "@/components/inputs/SelectablePillButton";
 import { calculateDistanceMeters } from "@/lib/gangwonBoundaryUtils";
@@ -233,69 +234,58 @@ function PlaceCartRouteInsertSheet({
   );
 
   return (
-    <div className="fixed inset-0 z-[2600] flex items-end bg-slate-950/30">
-      <button
-        type="button"
-        aria-label={text.cart.insertSheetCloseAria}
-        className="absolute inset-0 cursor-default"
-        onClick={onClose}
-      />
-      <section className="route-checkout-bottom-sheet-enter relative mx-auto flex max-w-xl h-[min(72dvh,780px)] max-h-[calc(100dvh-1rem)] w-full flex-col overflow-hidden rounded-t-[28px] bg-paper px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl dark:bg-slate-950">
-        <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-slate-200 dark:bg-brand-400/25" />
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="font-medium text-sm text-brand-700 dark:text-brand-200">
-              {text.cart.insertSheetTitle}
-            </p>
-            <div className="mt-2 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
-              <span className="min-w-0 truncate">{request.from.title}</span>
-              <span className="text-brand-500 dark:text-brand-200">→</span>
-              <span className="min-w-0 truncate">{request.to.title}</span>
-            </div>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-300">
-              {text.cart.insertSheetDescription}
-            </p>
+    <BottomSheet
+      title={text.cart.insertSheetTitle}
+      closeLabel={text.cart.insertSheetCloseAria}
+      onClose={onClose}
+      expanded
+      footer={
+        <BottomSheetAction onClick={onRequestSearchPlace}>
+          {text.cart.searchDirectly}
+        </BottomSheetAction>
+      }
+    >
+      {/* 세로 공간이 좁을 때는 검색 조건도 함께 스크롤해 결과를 가리지 않는다. */}
+      <div className="flex flex-col [@media(min-height:540px)]:h-full">
+        <div className="shrink-0">
+          <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+            <span className="min-w-0 truncate">{request.from.title}</span>
+            <span className="text-brand-500 dark:text-brand-200">→</span>
+            <span className="min-w-0 truncate">{request.to.title}</span>
           </div>
-          <button
-            type="button"
-            aria-label={text.common.close}
-            onClick={onClose}
-            className="grid size-11 shrink-0 place-items-center text-xl text-brand-700"
-          >
-            <LuX />
-          </button>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-300">
+            {text.cart.insertSheetDescription}
+          </p>
+          <div className="mt-4 flex h-12 shrink-0 items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50/90 px-3 dark:border-brand-400/25 dark:bg-slate-950/40">
+            <LuSearch className="shrink-0 text-slate-500 dark:text-slate-300" />
+            <input
+              value={keyword}
+              onChange={(event) => setKeyword(event.target.value)}
+              placeholder={text.cart.insertSearchPlaceholder}
+              className="min-w-0 flex-1 bg-transparent text-base font-medium text-slate-800 outline-none placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
+            />
+          </div>
+
+          <div className="scrollbar-hide mt-3 flex shrink-0 gap-2 overflow-x-auto">
+            {FILTERS.map((filter) => {
+              const isActive = activeFilter === filter.key;
+
+              return (
+                <SelectablePillButton
+                  key={filter.key}
+                  selected={isActive}
+                  icon={getFilterIcon(filter.key)}
+                  selectedClassName="border-brand-500 bg-brand-100 text-brand-700 dark:border-brand-300 dark:bg-brand-400/15 dark:text-brand-100"
+                  idleClassName="border-transparent bg-transparent text-slate-600 dark:border-transparent dark:text-slate-200"
+                  onClick={() => setActiveFilter(filter.key)}
+                >
+                  {text.search.filters[filter.key]}
+                </SelectablePillButton>
+              );
+            })}
+          </div>
         </div>
-
-        <div className="mt-4 flex h-12 shrink-0 items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50/90 px-3 dark:border-brand-400/25 dark:bg-slate-950/40">
-          <LuSearch className="shrink-0 text-slate-500 dark:text-slate-300" />
-          <input
-            value={keyword}
-            onChange={(event) => setKeyword(event.target.value)}
-            placeholder={text.cart.insertSearchPlaceholder}
-            className="min-w-0 flex-1 bg-transparent text-base font-medium text-slate-800 outline-none placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
-          />
-        </div>
-
-        <div className="scrollbar-hide mt-3 flex shrink-0 gap-2 overflow-x-auto">
-          {FILTERS.map((filter) => {
-            const isActive = activeFilter === filter.key;
-
-            return (
-              <SelectablePillButton
-                key={filter.key}
-                selected={isActive}
-                icon={getFilterIcon(filter.key)}
-                selectedClassName="border-brand-500 bg-brand-100 text-brand-700 dark:border-brand-300 dark:bg-brand-400/15 dark:text-brand-100"
-                idleClassName="border-transparent bg-transparent text-slate-600 dark:border-transparent dark:text-slate-200"
-                onClick={() => setActiveFilter(filter.key)}
-              >
-                {text.search.filters[filter.key]}
-              </SelectablePillButton>
-            );
-          })}
-        </div>
-
-        <div className="mt-4 min-h-0 flex-1 divide-y divide-brand-100 overflow-y-auto overscroll-contain dark:divide-slate-700 pb-2 pr-1">
+        <div className="mt-4 min-h-0 divide-y [@media(min-height:540px)]:overflow-y-auto overscroll-contain divide-brand-100 dark:divide-slate-700">
           {recommendedPlaces.length > 0 ? (
             recommendedPlaces.map(({ place, fit }) => (
               <button
@@ -341,16 +331,8 @@ function PlaceCartRouteInsertSheet({
             />
           )}
         </div>
-
-        <button
-          type="button"
-          onClick={onRequestSearchPlace}
-          className="mt-2 min-h-12 w-full shrink-0 rounded-2xl bg-brand-800 px-4 py-3 text-sm font-bold text-white"
-        >
-          {text.cart.searchDirectly}
-        </button>
-      </section>
-    </div>
+      </div>
+    </BottomSheet>
   );
 }
 

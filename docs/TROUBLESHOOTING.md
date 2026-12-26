@@ -488,3 +488,31 @@ Playwright의 격리된 Chrome에서 모의 지도 SDK와 원주 장소 응답�
 - `apps/web/src/lib/visitKoreaTourApi.ts`
 - `apps/web/src/pages/HomePage.tsx`
 - `apps/web/tests/homeAttractionModel.test.mjs`
+
+## 하단 팝업이 열릴 때 자동 포커스로 바깥 대화상자가 스크롤되는 문제
+
+### 문제
+
+추천 코스를 다시 담을 때 선택 창이 위쪽에 나타난 뒤 아래로 튄다는 제보가 있었다. 모바일 Chrome에서 진입 프레임을 확인하니 바깥 대화상자의 스크롤 위치가 패널 높이만큼 이동했다가 0으로 돌아왔다.
+
+### 원인
+
+패널은 화면 아래에서 시작해 위로 이동한다. 이때 `showModal()`이 패널 안에 초점을 맞추면 브라우저가 초점 대상을 보이도록 스크롤할 수 있다. `overflow: hidden`은 스크롤 막대를 숨기지만 이 자동 스크롤은 허용한다.
+
+### 해결
+
+공통 `BottomSheet`에서 바깥 대화상자에 `overflow: clip`을 적용하고 제목에 `preventScroll` 옵션으로 초점을 맞춘다. 긴 내용은 패널 안에서 스크롤한다.
+
+### 개선 결과
+
+390×844 화면에서 추천 코스 담기 팝업의 바깥 스크롤 최댓값이 344px에서 0px로 줄었다. 장소 편집 팝업이 열리는 도중 닫기 버튼으로 초점을 옮겨도 패널이 아래로 되돌아가지 않았다.
+
+### 검증
+
+Playwright로 모의 데이터와 실제 컴포넌트를 사용해 추천 코스 담기, 장소 편집, 구간 장소 추가, 가져올 일정 선택, 둘러보기 필터의 진입 위치를 프레임별로 확인했다. 실제 iOS WebView는 확인하지 않았다.
+
+### 관련 코드
+
+- `apps/web/src/components/feedback/BottomSheet.tsx`
+- `apps/web/src/features/home/recommendations/CourseDraftSheet.tsx`
+- `apps/web/src/features/route-checkout/components/cart-steps/RouteDayDialogs.tsx`

@@ -2,6 +2,8 @@
 
 ## 일정 만들기와 편집
 
+- 추천 코스 담기, 장소 편집, 구간 장소 추가, 가져올 일정 선택, 둘러보기 필터는 `apps/web/src/components/feedback/BottomSheet.tsx`를 공유한다. 공통 팝업은 제목과 닫기 버튼, 배경 탭·Escape, 안전 영역과 스크롤을 관리한다. 선택·확인과 뒤로가기 동작은 각 화면이 정한다. 팝업이 열릴 때 바깥 대화상자의 스크롤 위치가 0으로 유지되는지, 긴 목록에서 하단 버튼을 누를 수 있는지 확인한다.
+
 - 일정 구간에서 전체 검색을 열면 `PlaceCartRouteResultStep`이 선택한 날짜와 삽입 위치를 담은 콜백을 `HomePage`에 전달한다. 검색 결과와 장소 상세 모두 편집 중인 일정에 직접 추가한다. 임시 저장한 일정을 복원한 뒤에도 장바구니가 유지되고 실행 취소가 되는지 확인한다.
 
 - 담은 장소는 `apps/web/src/stores/placeCartStore.ts`, 일정 입력과 결과 편집은 `apps/web/src/features/route-checkout/`에서 찾는다. `useRouteCheckout.ts`에서 흐름을 보고, `useRouteResultEditor.ts`에서 날짜·방문 순서 편집, `routePlanBuilder.ts`에서 일정 계산을 추적한다.
