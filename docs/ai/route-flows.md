@@ -89,6 +89,7 @@
 
 - `/shared-route`는 비로그인 상태에서도 진입한다. `apps/web/src/pages/SharedRoutePage.tsx`가 지역·필터 조건에 따라 목록 페이지와 상세를 가져온다. 필터와 찜 상태는 `apps/web/src/features/shared-route/`, 내 정보의 찜한 목록은 `apps/web/src/features/shared-route/pages/LikedSharedRoutePage.tsx`에서 찾는다.
 - 공유·찜 카드의 `SharedRouteCover.tsx`는 목록 쿼리에서 받은 장소 사진(`stops.place.imageUrl`) 중 한 장을 보여주고 사진 수 버튼으로 넘긴다. 기간 필터는 실제 여행 일수를 사용하며 4일 이상은 묶어서 표시한다.
+- `SharedRouteCard.tsx`는 사진·작성자·제목과 카드 여백을 누르면 상세를 연다. 좋아요, 사진 넘기기, 장소·태그 필터, 펼치기는 각각 따로 동작한다. `apps/web/tests/fixtures/sharedRouteCardFlow.mjs`에서 모바일 터치로 상세 열기와 사진 넘기기, 태그 펼치기를 확인한다.
 - `SharedRouteOverview.tsx`에서 전체 동선을 보고 지도나 일차별 상세를 연다. `SharedRouteImport.tsx`와 지도의 가져오기는 방문한 장소만 원래 순서로 전달한다. 같은 여행이라도 선택한 일차와 출발지, 장소 순서가 다르면 이전 초안을 자동으로 복원하지 않는다. 복사본의 `item.id`는 원본 방문 기록 ID일 수 있어 편집 요청에는 `item.place.id`를 쓴다.
 - 서버 목록과 상세의 공개 범위 및 사용자 차단 조건은 `apps/api/src/modules/routes/routeQuery.service.ts`, 공유 공개와 찜·저장 처리는 `apps/api/src/modules/routes/routeSocial.service.ts`에서 확인한다. 공개 설정이나 차단 조건을 바꾸면 목록뿐 아니라 ID를 통한 상세와 찜한 목록에도 같은 규칙이 적용되는지 확인한다.
 - 상세 조회, 좋아요·저장 변경과 복사는 `routeAccess.ts`의 접근 조건을 공유한다. 좋아요·저장 변경은 권한 확인과 집계를 함께 저장하고, 저장 목록은 현재 보이지 않는 루트를 제외한다.

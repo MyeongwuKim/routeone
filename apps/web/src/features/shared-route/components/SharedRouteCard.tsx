@@ -93,9 +93,10 @@ const SharedRouteCard = memo(function SharedRouteCard({
       <div className="flex items-center justify-between gap-2">
         <h2 className="min-w-0 truncate text-[21px] font-bold leading-7 tracking-tight">
           {onOpen ? (
+            // 눌림 효과가 ::after의 기준을 제목으로 좁히지 않도록 카드 전체의 터치 영역을 유지한다.
             <button
               type="button"
-              className="block w-full truncate text-left after:absolute after:inset-0 after:rounded-xl"
+              className="block w-full scale-none truncate text-left after:absolute after:inset-0 after:z-1 after:rounded-xl"
               onClick={() => onOpen(route)}
             >
               {title}
