@@ -16,7 +16,8 @@ const copy = {
     loading: "장소를 불러오고 있어요",
     empty: "표시할 장소가 없어요",
     emptyDescription: "지역이나 장소 종류를 바꿔 주세요.",
-    error: "장소를 불러오지 못했어요",
+    error: "장소를 불러오지 못했어요. 다시 시도해 주세요.",
+    partialError: "일부 장소 정보를 불러오지 못했어요.",
   },
   en: {
     list: "Place list",
@@ -33,7 +34,8 @@ const copy = {
     loading: "Loading places",
     empty: "No places to show",
     emptyDescription: "Choose another area or category.",
-    error: "Could not load places",
+    error: "Couldn’t load places. Please try again.",
+    partialError: "Some place information is unavailable.",
   },
 };
 

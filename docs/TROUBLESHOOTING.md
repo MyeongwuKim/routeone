@@ -458,3 +458,33 @@ Chrome에서 세로 스크롤을 시작하면 `pointercancel`이 발생했다. �
 - `apps/web/src/features/shared-route/components/SharedRouteCard.tsx`
 - `apps/web/src/index.css`
 - `apps/web/tests/fixtures/sharedRouteCardFlow.mjs`
+
+## 지도에서 장소 조회 하나가 실패하면 목록 전체가 사라지는 문제
+
+### 문제
+
+원주 지도에서 Tour API가 HTTP 500을 반환했을 때 장소 수가 0곳으로 표시되고 외부 오류 응답이 화면에 그대로 노출됐다.
+
+### 원인
+
+관광지와 음식점의 여러 페이지를 분류명·혼잡도 조회와 함께 `Promise.all`로 처리했다. 한 요청이 실패하면 다른 요청의 결과도 화면에 반영되지 않았다. 지도와 목록은 예외 메시지를 그대로 표시했다.
+
+### 해결
+
+지역·날짜·언어별로 요청을 종류와 페이지 단위로 나눴다. 각 요청은 실패하면 한 번 더 시도하고 성공한 응답은 메모리에서 5분간 재사용한다. 이전 장소 데이터에는 페이지 번호가 없어 실패한 분류의 장소만 ID로 대조해 보충한다. 일부 요청이 실패하면 사용자가 다시 시도할 수 있게 안내하고 기존 정상 스냅샷은 유지한다.
+
+### 개선 결과
+
+음식점 조회만 실패해도 이미 받은 관광지가 남았다. 재시도로 음식점까지 불러오면 안내가 사라졌다.
+
+### 검증
+
+Playwright의 격리된 Chrome에서 모의 지도 SDK와 원주 장소 응답으로 전체 실패, 부분 실패, 복구를 확인했다. 자동 테스트에서는 관광지 두 번째 페이지만 실패시켜 재요청 범위와 기존 장소 보충을 검증했다. 실제 iOS 앱에서 외부 장애를 재현하지는 않았다.
+
+### 관련 코드
+
+- `apps/web/src/features/home/homeAttractionRequests.ts`
+- `apps/web/src/features/home/useHomeAttractionData.ts`
+- `apps/web/src/lib/visitKoreaTourApi.ts`
+- `apps/web/src/pages/HomePage.tsx`
+- `apps/web/tests/homeAttractionModel.test.mjs`

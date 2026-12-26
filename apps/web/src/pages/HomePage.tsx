@@ -130,6 +130,8 @@ function HomePage() {
     hasFestivalSource: serviceArea.hasFestivalSource,
     serviceAreaId: serviceArea.id,
   });
+  // 목록을 펼치면 재시도 안내도 목록 안으로 옮긴다.
+  const [isPlaceListExpanded, setPlaceListExpanded] = useState(false);
   const [insertion, setInsertion] = useState<RoutePlaceSearch | null>(null);
   // 뒤로가기나 일정 닫기 후 열리는 일반 검색으로 이전 삽입 위치를 넘기지 않는다.
   if (insertion && (!isSearchPopupOpen || !isSavedListOpen)) setInsertion(null);
@@ -153,6 +155,8 @@ function HomePage() {
   const {
     attractionData,
     attractionError,
+    retryAttractions,
+    isRetryingAttractions,
     attractionLoadingPhase,
     boundaryBySigunguCode,
     boundaryByAdminCode,
@@ -357,6 +361,20 @@ function HomePage() {
   ]);
   useHomeLoadingOverlay(homeLoadingPhase);
 
+  const placeNotice = attractionError ? (
+    <span className="flex items-center gap-2 text-sm">
+      <span className="min-w-0 text-balance break-keep">{attractionError}</span>
+      {retryAttractions && (
+        <button type="button" onClick={retryAttractions} disabled={isRetryingAttractions}
+          className="pointer-events-auto ml-auto min-h-11 shrink-0 px-2 font-bold underline underline-offset-4 disabled:opacity-50">
+          {text.common.retry}
+        </button>
+      )}
+    </span>
+  ) : null;
+
+  const mapNotice = mapError || (!isPlaceListExpanded && placeNotice) || (boundaryError && text.serviceArea.boundaryUnavailable);
+
   return (
     <section className="relative flex h-full min-h-0 flex-col overflow-hidden bg-paper dark:bg-[#071718]">
       <div className="relative min-h-0 flex-1">
@@ -417,9 +435,9 @@ function HomePage() {
           {isLocationPermissionDenied ? (
             <div className="pointer-events-auto"><LocationPermissionNotice text={text} /></div>
           ) : null}
-          {mapError || attractionError || boundaryError ? (
+          {mapNotice ? (
             <p className="rounded-xl bg-paper px-3 py-2 text-[13px] text-slate-700 shadow-sm dark:bg-[#0b211f] dark:text-slate-200">
-              {mapError || attractionError || text.serviceArea.boundaryUnavailable}
+              {mapNotice}
             </p>
           ) : null}
         </div>
@@ -432,7 +450,9 @@ function HomePage() {
         items={placeItems}
         totalCount={searchResults.length}
         isLoading={!isInitialRegionResolved || isAttractionLoading}
-        error={attractionError}
+        error={placeNotice}
+        isExpanded={isPlaceListExpanded}
+        onToggleExpanded={() => setPlaceListExpanded(value => !value)}
         onLoadMore={loadMore}
         onOpenPlace={(item) => openPlaceSheetFromAttraction({ ...item, mode: "full-popup" })}
         onOpenCheckout={handleOpenCheckout}

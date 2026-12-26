@@ -10,6 +10,8 @@ import {
 } from "@/lib/visitKoreaTourApi";
 
 export type HomeAttractionQueryData = {
+  /** 일부 요청이 실패한 결과는 화면에만 표시하고 정상 스냅샷으로 저장하지 않는다. */
+  incomplete?: boolean;
   /** 숨김 대상이 제거되고 현재 언어의 표시값이 반영된 지도·검색용 관광지 목록 */
   allAttractions: GangwonAttraction[];
   /** 언어가 바뀔 때 다시 번역할 기준으로 보관하는 원본 관광지 목록 */

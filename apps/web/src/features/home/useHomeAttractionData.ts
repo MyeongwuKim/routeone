@@ -5,6 +5,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { saveHomeSnapshot, useHomeCacheReady } from "./homePublicCache";
+import { loadHomeAttractionSources } from "./homeAttractionRequests";
+import { getHomePlaceListText } from "./homePlaceListText";
 import { festivalApi } from "@/api/festivalApi";
 import { createFestivalAttraction } from "@/lib/festivalAttraction";
 import type { ServiceArea } from "@/data/serviceAreas";
@@ -17,7 +19,6 @@ import {
 } from "@/lib/placeLocalization";
 import { useUiText } from "@/lib/uiText";
 import {
-  fetchTourAttractions,
   fetchLclsSystemNameMap,
   fetchTouristConcentrationPoints,
 } from "@/lib/visitKoreaTourApi";
@@ -163,24 +164,18 @@ export function useHomeAttractionData(
         (region) => region.sigunguCode === selectedSigunguCode
       );
       const signguCode = selectedRegion?.adminCode ?? "";
-      const [lclsNameByCode, attractions, concentrationPoints] =
-        await Promise.all([
-          loadLclsNameByCode(),
-          fetchTourAttractions(
-            TOUR_API_SERVICE_KEY,
-            {
-              areaCode: serviceArea.tourAreaCode,
-              sigunguCode: selectedSigunguCode || undefined,
-              contentTypeIds: ["12", "39"],
-            },
-            "ko"
-          ),
-          fetchTouristConcentrationPoints(TOUR_API_SERVICE_KEY, {
+      const { lclsNameByCode, attractions, concentrationPoints, incomplete } =
+        await loadHomeAttractionSources(queryClient, attractionQueryKey, {
+          serviceKey: TOUR_API_SERVICE_KEY,
+          areaCode: serviceArea.tourAreaCode,
+          sigunguCode: selectedSigunguCode,
+          categories: loadLclsNameByCode,
+          trends: () => fetchTouristConcentrationPoints(TOUR_API_SERVICE_KEY, {
             areaCode: serviceArea.tatsAreaCode,
             signguCode,
             numOfRows: 2000,
           }),
-        ]);
+        });
 
       const resolvedLclsNameByCode = {
         ...lclsNameByCode,
@@ -188,7 +183,7 @@ export function useHomeAttractionData(
           lclsNameByCode[CAFE_LCLS_CODE] ||
           (appLanguage === "en" ? "Cafe" : "카페"),
       };
-      void cacheTourCategoryLocalizationMap(
+      if (!incomplete) void cacheTourCategoryLocalizationMap(
         resolvedLclsNameByCode,
         appLanguage
       );
@@ -208,10 +203,12 @@ export function useHomeAttractionData(
       if (attractionLoadingRequestIdRef.current === loadingRequestId) {
         setAttractionLoadingPhase("idle");
       }
+      if (incomplete) return { ...attractionData, incomplete: true };
       void saveHomeSnapshot(attractionQueryKey, attractionData);
       return attractionData;
     },
-    staleTime: 1000 * 60 * 60 * 12,
+    retry: false,
+    staleTime: query => query.state.data?.incomplete ? 0 : 1000 * 60 * 60 * 12,
     gcTime: 1000 * 60 * 60 * 24,
   });
 
@@ -328,13 +325,19 @@ export function useHomeAttractionData(
     return nameById;
   }, [attractionsQuery.data]);
 
+  const placeText = getHomePlaceListText(appLanguage);
+  const hasFailure = attractionsQuery.isError || attractionsQuery.data?.incomplete;
   return {
     attractionData,
     attractionError: !TOUR_API_SERVICE_KEY
       ? text.home.missingTourKey
-      : !attractionsQuery.data && attractionsQuery.error instanceof Error
-        ? attractionsQuery.error.message
+      : hasFailure
+        ? attractionData?.allAttractions.length ? placeText.partialError : placeText.error
         : null,
+    retryAttractions: canLoadAttractions && hasFailure
+      ? () => void attractionsQuery.refetch({ cancelRefetch: false })
+      : undefined,
+    isRetryingAttractions: attractionsQuery.isFetching,
     attractionLoadingPhase: attractionsQuery.data || attractionsQuery.isError
       ? "idle"
       : attractionLoadingPhase,

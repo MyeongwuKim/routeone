@@ -1,6 +1,6 @@
 import EmptyState from "@/components/feedback/EmptyState";
 import { LuArrowRight, LuChevronUp, LuMapPin, LuShoppingBag } from "react-icons/lu";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { useAppLanguageStore } from "@/stores/appLanguageStore";
 import { usePlaceCartStore } from "@/stores/placeCartStore";
 import { useUiText } from "@/lib/uiText";
@@ -16,7 +16,9 @@ type Props = {
   items: HomePlaceListItemModel[];
   totalCount: number;
   isLoading: boolean;
-  error: string | null;
+  error: ReactNode;
+  isExpanded: boolean;
+  onToggleExpanded: () => void;
   onLoadMore: () => void;
   onOpenPlace: (result: HomeSearchResult) => void;
   onOpenCheckout: () => void;
@@ -54,14 +56,12 @@ const EXPANDED_PANEL_HEIGHT_RATIO = 0.48;
  * 지역·필터별 조회 결과는 부모에서 받고, 담기·취소와 개수 표시는 기존 카트 Store를 사용한다.
  * 목록 본문의 높이를 전환해 지도 영역도 함께 조절한다. 본문을 유지해 목록 위치와 담은 선택을 보존한다.
  */
-export default function HomePlaceList({ regionLabel, scopeKey, items, totalCount, isLoading, error, onLoadMore, onOpenPlace, onOpenCheckout }: Props) {
+export default function HomePlaceList({ regionLabel, scopeKey, items, totalCount, isLoading, error, isExpanded, onToggleExpanded, onLoadMore, onOpenPlace, onOpenCheckout }: Props) {
   const language = useAppLanguageStore(state => state.language);
   const savedPlaces = usePlaceCartStore(state => state.savedPlaces);
   const toggleSavedPlace = usePlaceCartStore(state => state.toggleSavedPlace);
   const text = getHomePlaceListText(language);
   const ui = useUiText();
-  // 지도 진입 시에는 목록을 접어 두고, 담은 장소 개수와 코스 만들기는 항상 표시한다.
-  const [isExpanded, setIsExpanded] = useState(false);
   const [expandedListHeight, setExpandedListHeight] = useState(0);
   const listContentId = useId();
   const panelRef = useRef<HTMLElement>(null);
@@ -105,7 +105,7 @@ export default function HomePlaceList({ regionLabel, scopeKey, items, totalCount
             type="button"
             aria-expanded={isExpanded}
             aria-controls={listContentId}
-            onClick={() => setIsExpanded(expanded => !expanded)}
+            onClick={onToggleExpanded}
             className="flex min-h-14 w-full items-center gap-2 px-4 text-left text-brand-700 dark:text-brand-200 sm:px-6"
           >
             <span className="min-w-0 break-words text-base font-bold tracking-tight max-[360px]:text-sm text-brand-900 dark:text-brand-100">{text.title(regionLabel)}</span>
@@ -125,16 +125,14 @@ export default function HomePlaceList({ regionLabel, scopeKey, items, totalCount
         className={`min-h-0 shrink-0 overflow-y-auto overscroll-contain motion-safe:transition-[height,opacity] motion-safe:duration-300 motion-safe:ease-out ${isExpanded ? "opacity-100" : "opacity-0"}`}
       >
         <div className="mx-auto flex min-h-full max-w-3xl flex-col px-4 sm:px-6">
+          {isExpanded && error && <div role="status" className="py-2 text-slate-700 dark:text-slate-200">{error}</div>}
           {items.length > 0 ? <>
             <ul>{items.map(item => <HomePlaceListItem key={item.place.id} item={item} text={text} onOpen={onOpenPlace} onToggle={handleTogglePlace} />)}</ul>
             {items.length < totalCount ? <button type="button" onClick={onLoadMore} className="my-2 min-h-11 w-full rounded-xl border border-brand-200 px-4 text-sm font-semibold text-brand-700 dark:border-brand-400/25 dark:text-brand-100">{ui.search.more(items.length, totalCount)}</button> : null}
           </> : isLoading ? <div role="status" className="py-4 text-sm text-slate-500 dark:text-slate-400">
             <p>{text.loading}</p>
             <div aria-hidden="true" className="mt-3 space-y-3">{[0, 1].map(index => <div key={index} className="skeleton-shimmer h-16 rounded-xl bg-slate-100 dark:bg-brand-900/30" />)}</div>
-          </div> : !error ? <EmptyState icon={LuMapPin} title={text.empty} description={text.emptyDescription} /> : <div role="status" className="py-5 text-center text-sm text-slate-600 dark:text-slate-300">
-            <p>{text.error}</p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{error}</p>
-          </div>}
+          </div> : !error ? <EmptyState icon={LuMapPin} title={text.empty} description={text.emptyDescription} /> : null}
         </div>
       </div>
       <footer ref={footerRef} className="shrink-0 border-t border-brand-900/10 px-4 py-3 dark:border-white/10 sm:px-6">

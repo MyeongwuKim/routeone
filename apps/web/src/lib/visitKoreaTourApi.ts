@@ -201,6 +201,8 @@ type FetchTourAttractionsOptions = {
   sigunguCode?: string;
 
   contentTypeIds?: string[];
+  /** 지도는 성공한 페이지를 재사용한다. 다른 호출부는 기존처럼 실패를 그대로 받는다. */
+  loadPage?: (type: string, page: number, request: () => Promise<TourApiListPage>) => Promise<TourApiListPage>;
 };
 
 type FetchTourFestivalsOptions = {
@@ -778,21 +780,12 @@ async function requestTourApiListPage<TItem = TourApiItem>(
 ): Promise<TourApiListPage<TItem>> {
   const response = await fetch(`${endpoint}?${params.toString()}`, signal ? { signal } : undefined);
 
-  if (!response.ok) {
-    const errorText = (await response.text()).trim();
-    throw new Error(
-      `${errorPrefix} request failed: ${response.status}${
-        errorText ? ` (${errorText})` : ""
-      }`
-    );
-  }
-
+  // 외부 오류 본문은 보관하지 않는다. HTTP 200으로 온 오류도 빈 목록과 구분한다.
+  if (!response.ok) throw new Error(`${errorPrefix} request failed: ${response.status}`);
   const data = (await response.json()) as TourApiResponse<TItem>;
   const resultCode = data.response?.header?.resultCode;
-
-  if (resultCode && resultCode !== "0000") {
-    const resultMsg = data.response?.header?.resultMsg ?? "Unknown error";
-    throw new Error(`${errorPrefix} API error: ${resultCode} ${resultMsg}`);
+  if (!data.response || (resultCode && resultCode !== "0000")) {
+    throw new Error(`${errorPrefix} response unavailable`);
   }
 
   return {
@@ -1013,11 +1006,13 @@ export async function fetchTourAttractions(
           contentTypeId,
         });
 
-      const firstPage = await requestTourApiListPage(
-        getTourApiUrl(language, "areaBasedList2"),
-        createQuery(1),
-        "Tour API"
-      );
+      const loadPage = (page: number) => {
+        const request = () => requestTourApiListPage(
+          getTourApiUrl(language, "areaBasedList2"), createQuery(page), "Tour API"
+        );
+        return options.loadPage ? options.loadPage(contentTypeId, page, request) : request();
+      };
+      const firstPage = await loadPage(1);
 
       if (firstPage.items.length === 0) {
         return [] as GangwonAttraction[];
@@ -1033,21 +1028,11 @@ export async function fetchTourAttractions(
 
       if (knownTotalPages) {
         remainingPages = await Promise.all(
-          getPageNumbers(2, knownTotalPages).map((pageNo) =>
-            requestTourApiListPage(
-              getTourApiUrl(language, "areaBasedList2"),
-              createQuery(pageNo),
-              "Tour API"
-            )
-          )
+          getPageNumbers(2, knownTotalPages).map(loadPage)
         );
       } else {
         for (let pageNo = 2; pageNo <= maxPagesSafetyLimit; pageNo += 1) {
-          const page = await requestTourApiListPage(
-            getTourApiUrl(language, "areaBasedList2"),
-            createQuery(pageNo),
-            "Tour API"
-          );
+          const page = await loadPage(pageNo);
           if (page.items.length === 0) {
             break;
           }

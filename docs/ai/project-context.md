@@ -39,6 +39,7 @@
 - 장소 상세의 반려동물·영유아 정보는 `usePlaceSheetData.ts`에서 소개 정보와 별도로 `detailPetTour2`, `detailInfo2`를 조회한다. `visitKoreaTourApi.ts`와 `placeSheetModel.ts`에서 시설 유무와 동반 조건을 구분한다. `PlaceVisitInfo.tsx`는 이용 시간·반려동물·영유아 세 칸을 유지하고 빈 응답은 정보 없음, 요청 중은 확인 중, 실패는 재시도로 구분한다. 상충하는 동반 안내와 부가 조회 실패는 `apps/web/tests/placeVisitNotes.test.mjs`에서 확인한다.
 - `features/home/homePublicCache.ts`는 공개 관광지, 축제, 추천 첫 페이지, 열어 본 코스의 방문지만 IndexedDB에 저장한다. 서비스 범위와 조회 키별로 최대 24시간 이내의 응답을 복원하며 전체 보관 한도는 32건이다. 지도 타일과 계정 정보는 저장하지 않는다. 복원 시 원래 조회 시각을 유지해 관광지 12시간, 축제 6시간, 코스 1시간이 지나면 이전 내용을 보여 주면서 갱신한다. 축제는 현재 시군에 맞춰 표시할 때만 합친다.
 - 캐시 검증 시 같은 지역 재진입, 지역·언어 변경, 만료 후 갱신 실패와 수동 재시도, 정상 빈 응답 이후 재진입을 구분한다. `apps/web/tests/homeAttractionModel.test.mjs`와 `apps/web/tests/homeCourseMap.test.mjs`에서 복원 조건과 마커 배치를 확인한다.
+- 지도에서 `features/home/homeAttractionRequests.ts`는 지역·날짜·언어별로 장소 페이지, 분류, 혼잡도 요청을 나눠 실패한 요청만 한 번 더 시도한다. 성공한 응답은 메모리에서 5분간 재사용한다. 실패한 분류는 같은 조회 조건의 이전 장소로 보충하고, 일부만 받은 결과는 IndexedDB에 저장하지 않는다. 재시도 안내는 접힌 상태에서는 지도, 펼친 상태에서는 목록에 표시한다.
 - 홈 지도 데이터의 조회·번역 Effect·캐시 갱신은 `features/home/useHomeAttractionData.ts`, 관광지·축제의 중복 제거·혼잡도 순위와 번역 결과 병합은 React에 의존하지 않는 `homeAttractionModel.ts`에서 확인한다. `apps/web/tests/homeAttractionModel.test.mjs`는 원문·이미지 보존과 순위 규칙을 검증한다.
 - `HomePage.tsx`에서 지도 목록과 장소 검색 결과의 표시 데이터를 함께 만든다. 지도 검색은 장바구니를 변경하고 일정 편집에서 연 검색은 선택한 구간에 장소를 추가한다.
 - 장소 상세 길찾기는 현재 자동차만 노출한다. `apps/web/src/features/walking/walkingCoverage.ts`의 `WALKING_DIRECTIONS_ENABLED`는 `false`이며, 별도 도보 버튼·이동수단 선택을 숨기고 남아 있는 도보 선택도 `PlaceBottomSheet.tsx`에서 자동차 기준으로 바꿔 조회·표시한다. 도보 데이터가 서비스 지역 전체를 지원하지 않아 일시 중지한 상태다.

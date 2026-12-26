@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { QueryClient } from "@tanstack/react-query";
 import { createServer } from "vite";
 
 let server;
+let loadHomeAttractionSources;
 let buildHomeAttractionData;
 let withRegionalFestivals;
 let usableSnapshot;
@@ -27,6 +29,7 @@ before(async () => {
     hasHomeAttractionLocalizedText,
     applyHomeAttractionLocalization,
   } = await server.ssrLoadModule("/src/features/home/homeAttractionModel.ts"));
+  ({ loadHomeAttractionSources } = await server.ssrLoadModule("/src/features/home/homeAttractionRequests.ts"));
   ({ usableSnapshot } = await server.ssrLoadModule("/src/features/home/homePublicCache.ts"));
 });
 
@@ -291,4 +294,40 @@ test("공개 캐시는 시군 불일치, 만료, 미래 시각, 빈 목록과 �
   const stops = ["home-official-tour-course-stops"];
   assert.equal(usableSnapshot(stops, {savedAt:100, value:[{place:null}]}, 101), false);
   assert.equal(usableSnapshot(stops, {savedAt:100, value:[{place:attraction(),description:{}}]}, 101), true);
+});
+
+test("지도에서 실패한 페이지만 재시도하고 정상 페이지와 이전 장소를 유지한다", async t => {
+  const client = new QueryClient();
+  const key = ["tour-attractions", "places-v4", "gangwon", "9", "test", "ko"];
+  const cached = { id: "old", contentTypeId: "12" };
+  client.setQueryData(key, { sourceAttractions: [cached, { id: "gone", contentTypeId: "39" }] });
+  const calls = [];
+  const sources = {
+    areaCode: "32", sigunguCode: "9", serviceKey: "fixture",
+    categories: async () => { calls.push("categories"); return {}; },
+    trends: async () => { calls.push("trends"); return []; },
+  };
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; client.clear(); });
+  let fail = true;
+  globalThis.fetch = async input => {
+    const params = new URL(input, "https://example.invalid").searchParams;
+    const type = params.get("contentTypeId");
+    const id = type + "-" + params.get("pageNo");
+    calls.push(id);
+    if (fail && id === "12-2") return new Response("APPLICATION_ERROR", { status: 500 });
+    const item = { contentid: id, contenttypeid: type, title: id, mapx: "127", mapy: "37" };
+    return Response.json({ response: { header: { resultCode: "0000" },
+      body: { totalCount: type === "12" ? 201 : 1, items: { item } } } });
+  };
+  const partial = await loadHomeAttractionSources(client, key, sources);
+  assert.equal(partial.incomplete, true);
+  assert.deepEqual(partial.attractions.map(item => item.id), ["12-1", "39-1", "old"]);
+  assert.deepEqual(calls.sort(), ["12-1", "12-2", "12-2", "39-1", "categories", "trends"]);
+  fail = false;
+  calls.length = 0;
+  const restored = await loadHomeAttractionSources(client, key, sources);
+  assert.equal(restored.incomplete, false);
+  assert.deepEqual(calls, ["12-2"]);
+  assert.deepEqual(restored.attractions.map(item => item.id), ["12-1", "12-2", "39-1"]);
 });
