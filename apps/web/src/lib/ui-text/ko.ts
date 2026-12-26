@@ -183,9 +183,8 @@ const text: UiText = {
     requiredTitle: "로그인이 필요해요",
     requiredDescription:
       "내 여행과 내 정보는 로그인 후 볼 수 있어요. 지도는 로그인 없이 이용할 수 있어요.",
-    saveRequiredTitle: "로그인 후 저장할 수 있어요",
-    saveRequiredDescription:
-      "로그인하면 작성 중인 일정으로 돌아와요.",
+    saveRequiredTitle: "로그인하고 저장해 주세요",
+    saveRequiredDescription: "작성 중인 일정은 그대로 유지돼요.",
   },
   tabHelp: {
     label: "사용법",
