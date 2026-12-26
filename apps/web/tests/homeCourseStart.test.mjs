@@ -11,6 +11,8 @@ let drafts;
 let auth;
 let courseStartMode;
 let prepareCourseStart;
+let getCourseSelection;
+let getHomeRecommendationText;
 
 before(async () => {
   // 첫 모듈 로드에서 세 스토어가 같은 기기 저장소를 사용하도록 한다.
@@ -30,7 +32,8 @@ before(async () => {
     server: { middlewareMode: true, hmr: false, ws: false },
     optimizeDeps: { noDiscovery: true, include: [] },
   });
-  ({ courseStartMode, prepareCourseStart } = await server.ssrLoadModule("/src/features/home/recommendations/homeCourseStart.ts"));
+  ({ courseStartMode, prepareCourseStart, getCourseSelection } = await server.ssrLoadModule("/src/features/home/recommendations/homeCourseStart.ts"));
+  ({ getHomeRecommendationText } = await server.ssrLoadModule("/src/features/home/recommendations/homeRecommendationText.ts"));
   ({ usePlaceCartStore: cart } = await server.ssrLoadModule("/src/stores/placeCartStore.ts"));
   ({ useRouteCheckoutDraftStore: drafts } = await server.ssrLoadModule("/src/stores/routeCheckoutDraftStore.ts"));
   ({ useAuthUserStore: auth } = await server.ssrLoadModule("/src/stores/authUserStore.ts"));
@@ -86,6 +89,40 @@ function assertIgnored(choice, places = course) {
   assert.equal(cart.getState().savedPlaces, items);
   assert.deepEqual(storage, before);
 }
+
+test("상세에서 위치를 확인한 곳만 순서대로 담고 중복은 누락 안내에 포함하지 않는다", () => {
+  const stops = [
+    { place: course[0] }, { place: null, unavailable: "details" },
+    { place: course[0] }, { place: null, unavailable: "location" }, { place: course[1] },
+  ];
+  const selection = getCourseSelection(stops, getHomeRecommendationText("ko"));
+  assert.equal(selection.label, "방문지 2곳 담기");
+  assert.equal(selection.notice, "위치 정보가 없는 2곳은 제외했어요.");
+  assert.equal(prepareCourseStart(selection.places, "ko"), "cart");
+  assert.deepEqual(savedIds(), ["first", "second", "original"]);
+  assert.equal(stops.length, 5);
+});
+
+test("서비스 지역을 확인하지 못한 장소와 위치 정보 누락을 구분한다", () => {
+  const stops = [{ place: course[0] }, { place: null, unavailable: "region" }];
+  assert.equal(getCourseSelection(stops, getHomeRecommendationText("ko")).notice, "담을 수 없는 1곳을 제외했어요.");
+  const english = getCourseSelection(stops, getHomeRecommendationText("en"));
+  assert.equal(english.label, "Add 1 stop");
+  assert.equal(english.notice, "Skipped 1 unavailable stop.");
+});
+
+test("전체 담기와 담을 수 있는 장소가 없는 코스에는 부분 담기 안내를 보내지 않는다", () => {
+  const text = getHomeRecommendationText("ko");
+  const complete = getCourseSelection(course.map(place => ({ place })), text);
+  assert.equal(complete.label, "코스 전체 담기");
+  assert.equal(complete.notice, null);
+  const draft = saveDraft();
+  for (const stops of [[], [{ place: null, unavailable: "details" }]]) {
+    const selection = getCourseSelection(stops, text);
+    assert.equal(selection.notice, null);
+    assertIgnored({ action: "replace", draft }, selection.places);
+  }
+});
 
 test("날짜 선택 전에는 기존 장바구니 앞에 코스를 한 번만 담고 초안은 유지한다", async () => {
   assert.equal(mode(), "cart");

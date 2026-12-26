@@ -24,11 +24,16 @@ const copy = {
     courseStopCount: (count: number) => `방문지 ${count}곳`,
     unnamedStop: "이름이 없는 방문지",
     unavailable: {
-      details: "이 방문지는 코스에만 소개되어 있어요. 별도의 장소 정보와 지도 위치는 제공되지 않아요.",
-      location: "정확한 위치를 확인할 수 없어 지도에 표시하지 않았어요.",
-      region: "강원 지역 안에 있는지 확인할 수 없어 지도에 표시하지 않았어요.",
+      details: "위치 정보 없음",
+      location: "위치 정보 없음",
+      region: "강원 지역 내 위치 확인 불가",
     },
     startCourse: "코스 전체 담기",
+    addPlaces: (count: number) => `방문지 ${count}곳 담기`,
+    noPlaces: "담을 수 있는 장소가 없어요",
+    skippedPlaces: (count: number, hasRegionIssue: boolean) => hasRegionIssue
+      ? `담을 수 없는 ${count}곳을 제외했어요.`
+      : `위치 정보가 없는 ${count}곳은 제외했어요.`,
     draftLocked: "다시 로그인한 뒤 코스를 담아 주세요.",
     draftChoice: {
       title: "작성 중인 일정이 있어요",
@@ -43,7 +48,6 @@ const copy = {
     },
     stopsLoading: "방문지 정보를 불러오는 중…", stopsError: "방문지를 불러오지 못했어요",
     stopsEmpty: "이 코스에 등록된 방문지가 없어요.",
-    stopsIncomplete: "모든 방문지의 위치가 확인된 코스만 담을 수 있어요.",
     source: "여행 코스 정보 · 한국관광공사", mapRegion: "이 지역 지도 보기",
     courseDistance: "총거리", courseDuration: "소요시간", courseTheme: "테마",
   },
@@ -70,11 +74,16 @@ const copy = {
     courseStopCount: (count: number) => `${count} ${count === 1 ? "stop" : "stops"}`,
     unnamedStop: "Unnamed stop",
     unavailable: {
-      details: "This stop is listed in the itinerary, but separate place details and a map location aren’t available.",
-      location: "We couldn’t confirm the exact location, so this stop isn’t shown on the map.",
-      region: "We couldn’t confirm that this stop is in Gangwon, so it isn’t shown on the map.",
+      details: "Location unavailable",
+      location: "Location unavailable",
+      region: "Not verified in Gangwon",
     },
     startCourse: "Start with this course",
+    addPlaces: (count: number) => `Add ${count} ${count === 1 ? "stop" : "stops"}`,
+    noPlaces: "No stops available to add",
+    skippedPlaces: (count: number, hasRegionIssue: boolean) => hasRegionIssue
+      ? `Skipped ${count} unavailable ${count === 1 ? "stop" : "stops"}.`
+      : `Skipped ${count} ${count === 1 ? "stop" : "stops"} without a location.`,
     draftLocked: "Sign in again to add this course.",
     draftChoice: {
       title: "You have a draft trip",
@@ -89,7 +98,6 @@ const copy = {
     },
     stopsLoading: "Loading course stops", stopsError: "We couldn’t load the stops",
     stopsEmpty: "This course has no listed stops.",
-    stopsIncomplete: "Every stop needs a location before you can add this course to your trip.",
     source: "Travel courses · Korea Tourism Organization", mapRegion: "See this area on the map",
     courseDistance: "Total distance", courseDuration: "Duration", courseTheme: "Theme",
   },

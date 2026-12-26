@@ -2,12 +2,26 @@ import { addCourseToDraft } from "@/features/route-checkout/models/addCourseToDr
 import { getCheckoutPlacesKey, type RouteCheckoutDraft } from "@/features/route-checkout/models/routeCheckoutDraft";
 import type { AppLanguage } from "@/stores/appLanguageStore";
 import { useAuthUserStore } from "@/stores/authUserStore";
-import { createCoursePlaceItems, usePlaceCartStore } from "@/stores/placeCartStore";
+import { createCoursePlaceItems, uniqueCoursePlaces, usePlaceCartStore } from "@/stores/placeCartStore";
 import { useRouteCheckoutDraftStore } from "@/stores/routeCheckoutDraftStore";
 import type { MapSheetPlace } from "@/types/place";
+import type { HomeRecommendationText } from "./homeRecommendationText";
+import type { CourseVisit } from "./useHomeRecommendations";
 
 type CourseChoice = { action: "add" | "replace"; draft: RouteCheckoutDraft };
-export type StartHomeCourse = (places: MapSheetPlace[], choice?: CourseChoice) => void;
+export type StartHomeCourse = (selection: ReturnType<typeof getCourseSelection>, choice?: CourseChoice) => void;
+
+/** 상세 화면에서 확인한 장소만 담는다. 같은 장소의 중복은 위치 정보 누락으로 세지 않는다. */
+export function getCourseSelection(stops: CourseVisit[], text: HomeRecommendationText) {
+  const places = stops.flatMap(({ place }) => place ? [place] : []);
+  const skipped = stops.length - places.length;
+  if (!places.length || !skipped) {
+    return { places, label: skipped ? text.noPlaces : text.startCourse, notice: null };
+  }
+  const count = uniqueCoursePlaces(places).length;
+  const hasRegionIssue = stops.some(stop => stop.unavailable === "region");
+  return { places, label: text.addPlaces(count), notice: text.skippedPlaces(skipped, hasRegionIssue) };
+}
 
 /** 날짜를 정한 일정만 선택을 요청한다. 세션이 만료된 계정의 초안은 노출하거나 덮어쓰지 않는다. */
 export function courseStartMode(draft: RouteCheckoutDraft | null, userId: string | null) {

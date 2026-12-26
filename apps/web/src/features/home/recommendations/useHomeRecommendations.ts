@@ -20,6 +20,7 @@ import { useHomeExploreStore } from "@/stores/homeExploreStore";
 import { useMapSheetStore, type MapSheetCourseStopDescription } from "@/stores/mapSheetStore";
 import { usePlaceCartStore } from "@/stores/placeCartStore";
 import { useRouteEditFlowStore } from "@/stores/routeEditFlowStore";
+import { useUiToastStore } from "@/stores/uiToastStore";
 import { useEffectiveServiceArea, useServiceAreaStore } from "@/stores/serviceAreaStore";
 import type { MapSheetPlace } from "@/types/place";
 import { prepareCourseStart, type StartHomeCourse } from "./homeCourseStart";
@@ -192,7 +193,7 @@ export function useHomeRecommendations() {
   const mapHref = `/home/map?${createHomeSelectionParams(selection)}`;
 
   /** 현재 카트와 별개로 작성한 일정은 이어서 만들기로 열어 장소와 저장 대상을 유지한다. */
-  const startCourse: StartHomeCourse = (places, choice) => {
+  const startCourse: StartHomeCourse = ({ places, notice }, choice) => {
     const target = prepareCourseStart(places, language, choice);
     if (!target) return;
     const firstStopRegion = area.regions.find(({ adminCode }) => adminCode === places[0]?.signguCode);
@@ -200,6 +201,7 @@ export function useHomeRecommendations() {
     useRouteEditFlowStore.getState().clearAppendTarget();
     if (target === "cart") usePlaceCartStore.getState().openSavedList();
     navigate(target === "resume" ? `${mapHref}&resumeDraft=1` : mapHref, { replace: params.has("course") });
+    if (notice) useUiToastStore.getState().showToast(notice);
   };
 
   return {

@@ -116,22 +116,30 @@ const createSavedPlaceItem = (
   labelLanguage: getSavedPlaceLabelLanguage(place, language),
 });
 
-/** 보관할 장소와 코스 안에서 겹치는 방문지를 제외하고 코스 순서대로 스냅샷을 만든다. */
+/** 버튼의 장소 수와 실제로 담을 목록에 같은 중복 기준과 방문 순서를 적용한다. */
+export function uniqueCoursePlaces(
+  places: readonly MapSheetPlace[],
+  existing: SavedPlaceItem[] = [],
+) {
+  const keys = createPlaceDuplicateKeySet(existing.map(item => item.place));
+  return places.filter(place => {
+    const placeKeys = getPlaceDuplicateKeys(place);
+    if (placeKeys.some(key => keys.has(key))) return false;
+    placeKeys.forEach(key => keys.add(key));
+    return true;
+  });
+}
+
+/** 담기를 확정한 시점에만 저장 시각을 부여한다. */
 export function createCoursePlaceItems(
   places: readonly MapSheetPlace[],
   language?: AppLanguage,
   existing: SavedPlaceItem[] = [],
 ) {
-  const keys = createPlaceDuplicateKeySet(existing.map(item => item.place));
-  const items: SavedPlaceItem[] = [];
   const savedAt = Date.now();
-  for (const place of places) {
-    const placeKeys = getPlaceDuplicateKeys(place);
-    if (placeKeys.some(key => keys.has(key))) continue;
-    placeKeys.forEach(key => keys.add(key));
-    items.push(createSavedPlaceItem(place, "", language, savedAt - items.length));
-  }
-  return items;
+  return uniqueCoursePlaces(places, existing).map((place, index) =>
+    createSavedPlaceItem(place, "", language, savedAt - index)
+  );
 }
 
 const isPersistedPlaceCartState = (
