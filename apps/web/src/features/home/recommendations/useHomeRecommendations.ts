@@ -12,6 +12,7 @@ import { createMapSheetPlaceFromAttraction, resolveMarkerType } from "@/lib/gang
 import { requestGraphQL } from "@/lib/graphqlClient";
 import { CAFE_LCLS_CODE } from "@/lib/placeCategory";
 import { localizeTourPlaces } from "@/lib/placeLocalization";
+import { resolveTourCourseStopTitle } from "@/lib/tourCourseStopOverrides";
 import { fetchTourCourseFacts, fetchTourCourseOverview, fetchTourCourseStopPlace, fetchTourCourseStops } from "@/lib/visitKoreaTourApi";
 import { TOUR_API_SERVICE_KEY } from "@/pages/HomePage.constants";
 import { useAppLanguageStore, type AppLanguage } from "@/stores/appLanguageStore";
@@ -21,6 +22,7 @@ import { usePlaceCartStore } from "@/stores/placeCartStore";
 import { useRouteEditFlowStore } from "@/stores/routeEditFlowStore";
 import { useEffectiveServiceArea, useServiceAreaStore } from "@/stores/serviceAreaStore";
 import type { MapSheetPlace } from "@/types/place";
+import { prepareCourseStart, type StartHomeCourse } from "./homeCourseStart";
 import {
   courseScenery,
   createHomeSelectionParams,
@@ -33,11 +35,13 @@ import {
 } from "./homeRecommendations";
 
 const COURSE_DETAIL_STALE_TIME = 60 * 60 * 1000;
+// 방문 순서와 표시명 보정 전의 구성 및 저장된 방문지 목록을 재사용하지 않는다.
+const COURSE_STOPS_VERSION = 3;
 
 /** 목록의 대체 사진과 상세의 방문 순서가 코스별 요청과 결과를 공유한다. */
 function homeCourseItineraryOptions(courseId: string) {
   return queryOptions<Awaited<ReturnType<typeof fetchTourCourseStops>>>({
-    queryKey: ["home-official-tour-course-itinerary", courseId],
+    queryKey: ["home-official-tour-course-itinerary", courseId, COURSE_STOPS_VERSION],
     staleTime: query => query.state.data?.length ? COURSE_DETAIL_STALE_TIME : 0,
     retry: false,
     queryFn: ({ signal }) => fetchTourCourseStops(TOUR_API_SERVICE_KEY, courseId, signal),
@@ -187,15 +191,15 @@ export function useHomeRecommendations() {
   const prepareMap = () => selectExploreRegion(area.id, mapRegion.sigunguCode);
   const mapHref = `/home/map?${createHomeSelectionParams(selection)}`;
 
-  /** 공식 코스의 방문지를 기존 목록에 중복 없이 담고 코스 만들기를 연다. */
-  const startCourse = (places: MapSheetPlace[]) => {
+  /** 현재 카트와 별개로 작성한 일정은 이어서 만들기로 열어 장소와 저장 대상을 유지한다. */
+  const startCourse: StartHomeCourse = (places, choice) => {
+    const target = prepareCourseStart(places, language, choice);
+    if (!target) return;
     const firstStopRegion = area.regions.find(({ adminCode }) => adminCode === places[0]?.signguCode);
     selectExploreRegion(area.id, (region ?? firstStopRegion ?? mapRegion).sigunguCode);
     useRouteEditFlowStore.getState().clearAppendTarget();
-    const { addSavedPlaces, openSavedList } = usePlaceCartStore.getState();
-    addSavedPlaces(places, language);
-    openSavedList();
-    navigate(mapHref, { replace: params.has("course") });
+    if (target === "cart") usePlaceCartStore.getState().openSavedList();
+    navigate(target === "resume" ? `${mapHref}&resumeDraft=1` : mapHref, { replace: params.has("course") });
   };
 
   return {
@@ -289,7 +293,7 @@ export type CourseVisit = {
 /** 펼친 코스의 방문지를 순서대로 정리한다. 영어 모드에서는 첫 조회부터 이름과 주소 번역을 기다린다. */
 export function useHomeCourseStops(courseId: string, language: AppLanguage, enabled: boolean) {
   const queryClient = useQueryClient();
-  const key = ["home-official-tour-course-stops", courseId, language] as const;
+  const key = ["home-official-tour-course-stops", courseId, language, COURSE_STOPS_VERSION] as const;
   const ready = useHomeCacheReady(key, enabled);
   return useQuery<CourseVisit[]>({
     queryKey: key,
@@ -329,7 +333,7 @@ export function useHomeCourseStops(courseId: string, language: AppLanguage, enab
         const entry = entries.get(stop.contentId);
         if (!entry || "unavailable" in entry) {
           return {
-            title: stop.title || entry?.title || "",
+            title: resolveTourCourseStopTitle(courseId, stop, entry?.title),
             address: entry && "address" in entry ? entry.address : undefined,
             unavailable: entry?.unavailable ?? "details",
             place: null,
@@ -349,7 +353,8 @@ export function useHomeCourseStops(courseId: string, language: AppLanguage, enab
         });
         const translatedTitle = attraction.title !== entry.attraction.title ? attraction.title : "";
         const image = normalizeCourseCoverUrl(stop.image || attraction.firstImage || attraction.secondImage);
-        return { image, title: translatedTitle || stop.title || place.title, place, description };
+        const title = translatedTitle || resolveTourCourseStopTitle(courseId, stop, entry.attraction.title) || place.title;
+        return { image, title, place, description };
       });
       signal.throwIfAborted();
       void saveHomeSnapshot(key, details);

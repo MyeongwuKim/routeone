@@ -1,16 +1,20 @@
 import AppStatusIcon from "@/components/feedback/AppStatusIcon";
 import { LuImage } from "react-icons/lu";
 import "./homeCourseEntry.css";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { IoArrowBack, IoInformationCircleOutline } from "react-icons/io5";
 import { MdArrowForward, MdChevronRight } from "react-icons/md";
 import { useTourCourseDescription } from "@/hooks/useTourCourseLocalization";
 import { getUiText } from "@/lib/uiText";
 import type { AppLanguage } from "@/stores/appLanguageStore";
+import { useAuthUserStore } from "@/stores/authUserStore";
 import { useMapSheetStore, type MapSheetCourseStopDescription } from "@/stores/mapSheetStore";
+import { useRouteCheckoutDraftStore } from "@/stores/routeCheckoutDraftStore";
 import { useUiModalStore } from "@/stores/uiModalStore";
 import type { MapSheetPlace } from "@/types/place";
+import CourseDraftSheet from "./CourseDraftSheet";
+import { courseStartMode, type StartHomeCourse } from "./homeCourseStart";
 import HomeCourseRouteMap from "./HomeCourseRouteMap";
 import HomeCourseFacts from "./HomeCourseFacts";
 import type { HomeRecommendationText } from "./homeRecommendationText";
@@ -24,7 +28,7 @@ type Props = {
   preview: Pick<ReturnType<typeof useHomeCoursePreview>, "title" | "description" | "image" | "distance" | "duration" | "theme" | "markImageFailed" | "failedImages">;
   onClose: () => void;
   onPlaceSelect: (place: MapSheetPlace, description: MapSheetCourseStopDescription) => void;
-  onStartCourse: (places: MapSheetPlace[]) => void;
+  onStartCourse: StartHomeCourse;
 };
 
 type CourseStopProps = {
@@ -96,6 +100,10 @@ export default function HomeCourseDetailsDialog({ courseId, language, text, prev
   const image = preview.image || stops.find(stop => stop.image && !preview.failedImages.includes(stop.image))?.image;
   const places = stops.flatMap(({ place }) => place ? [place] : []);
   const canStartCourse = stops.length > 0 && places.length === stops.length;
+  const draft = useRouteCheckoutDraftStore(state => state.draft);
+  const userId = useAuthUserStore(state => state.user?.id ?? null);
+  const mode = courseStartMode(draft, userId);
+  const [pendingDraft, setPendingDraft] = useState<typeof draft>(null);
 
   /** 코스 상세를 보존한 채 기존 전체 화면 장소 상세를 연다. */
   const handlePlaceSelect: CourseStopProps["onPlaceSelect"] = (place, description, trigger) => {
@@ -103,9 +111,11 @@ export default function HomeCourseDetailsDialog({ courseId, language, text, prev
     onPlaceSelect(place, description);
   };
 
-  /** 방문지를 순서대로 전달하고 화면 이동은 호출부에 맡긴다. */
+  /** 날짜가 정해진 초안이면 선택이 끝날 때까지 카트와 작성본을 모두 유지한다. */
   const handleStartCourse = () => {
-    if (canStartCourse) onStartCourse(places);
+    if (!canStartCourse || mode === "locked") return;
+    if (mode === "choose") setPendingDraft(draft);
+    else onStartCourse(places);
   };
 
   return createPortal(
@@ -164,16 +174,29 @@ export default function HomeCourseDetailsDialog({ courseId, language, text, prev
         <footer className="app-safe-area-footer shrink-0 border-t border-current/10 pt-3">
           <div className="mx-auto max-w-2xl px-5 sm:px-6">
             {query.data && stops.length > 0 && !canStartCourse ? <p className="mb-3 text-xs leading-5 text-[#576861] dark:text-slate-400">{text.stopsIncomplete}</p> : null}
+            {canStartCourse && mode === "locked" && <p className="mb-3 text-sm">{text.draftLocked}</p>}
             {query.isPending ? (
               <div role="status" className="flex min-h-12 items-center justify-center gap-2 rounded-[10px] bg-brand-50 text-sm font-semibold text-brand-800 dark:bg-brand-900/50 dark:text-brand-100">
                 <AppStatusIcon compact />{text.stopsLoading}
               </div>
             ) : (
-              <button type="button" disabled={!canStartCourse} onClick={handleStartCourse} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-[10px] bg-[#123f34] px-4 py-3 font-bold text-white transition enabled:hover:brightness-110 dark:bg-[#cee8d6] dark:text-[#123f34] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:opacity-50">{text.startCourse}<MdArrowForward aria-hidden="true" className="text-lg" /></button>
+              <button type="button" disabled={!canStartCourse || mode === "locked"} aria-haspopup={mode === "choose" ? "dialog" : undefined} onClick={handleStartCourse} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-[10px] bg-[#123f34] px-4 py-3 font-bold text-white transition enabled:hover:brightness-110 dark:bg-[#cee8d6] dark:text-[#123f34] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:opacity-50">{text.startCourse}<MdArrowForward aria-hidden="true" className="text-lg" /></button>
             )}
           </div>
         </footer>
       </div>
+      {canStartCourse && mode === "choose" && draft && draft === pendingDraft && (
+        <CourseDraftSheet
+          draft={draft}
+          language={language}
+          text={text}
+          onClose={() => setPendingDraft(null)}
+          onChoose={action => {
+            setPendingDraft(null);
+            onStartCourse(places, { draft, action });
+          }}
+        />
+      )}
     </dialog>,
     document.body,
   );

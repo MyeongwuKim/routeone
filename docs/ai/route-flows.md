@@ -17,6 +17,7 @@
 - 저장 과정에서 로그인이 필요하면 `AppRouter.tsx`가 로그인 뒤 돌아갈 경로와 배경 화면을 유지한다. 로그인 흐름을 바꾸면 저장 전 편집 상태가 유지되는지도 확인한다.
 - 작성 중인 일정 한 개는 `apps/web/src/stores/routeCheckoutDraftStore.ts`가 이 기기의 localStorage에 보관한다. `useRouteCheckoutDraftSession.ts`가 새 일정·공유 복사·기존 루트 DAY 추가의 문맥을 구분하고, `RouteCheckoutProvider`가 단계·날짜·템포·출발지·장소와 적용 전후 결과 편집을 저장한다. 홈의 이어서 만들기로 재개하며, 담은 장소가 바뀌면 날짜·템포는 유지하고 이전 장소의 편집과 저장 시도 ID는 초기화한다. 지난 날짜는 날짜 선택부터 다시 확인한다.
 - 저장 성공과 명시적 초안 삭제는 해당 초안을 제거하고 실패·로그인 안내·세션 만료는 유지한다. 생성 시 최초 전송 본문 JSON(`createAttempt.inputKey`)과 요청 ID를 함께 보관한다. `routeCheckoutApi.ts`의 `restoreRouteCreateRequestInput`이 이동 시간만 자동 갱신된 재시도를 구분하고 최초 본문을 복원해 같은 ID로 전송한다. 이미 저장된 자기 일정의 날짜 중복 검사에 막히지 않고 서버 결과를 확인한 뒤 장바구니·초안을 정리하며, 날짜·장소·체류시간 등을 직접 바꿨으면 현재 입력을 별도 저장으로 처리한다. 비로그인 초안은 로그인 계정에 승계하며, 명시적 로그아웃·계정 전환·탈퇴와 다른 계정 로그인에서는 제거한다. `routeCheckoutDraftStore.test.mjs`, `routeCheckoutDraftSession.test.mjs`, `routeCheckoutDraftLifecycle.test.mjs`, `routeCheckoutApi.test.mjs`, `routeResultEditor.test.mjs`에서 복원·계정 분리·정리·응답 유실과 이동 시간 변경 후 재시도를 확인한다.
+- 추천 코스에서 ‘기존 일정에 추가’를 선택하면 `models/addCourseToDraft.ts`가 중복을 제외하고 초안에 먼저 반영한다. 자동 일정은 기존 조건으로 다시 계산하고, 직접 편집한 일정은 마지막 날 끝에 추가한다. 새 장소가 있을 때만 저장 시도 ID를 초기화한다. 같은 카트에서 만든 일정은 카트도 함께 갱신한다. 공유 복사·기존 루트 DAY 추가·별도 카트가 있는 일정은 초안의 장소로 이어간다. `homeCourseStart.test.mjs`와 `addCourseToDraft.test.mjs`에서 선택 전후의 상태와 편집 복원을 확인한다.
 - API의 `apps/api/src/modules/routes/route.resolver.ts`에서 `routeCommand.service.ts`로 이어진다. 생성 재시도의 중복 방지와 루트·DAY·방문지가 함께 쓰이는 트랜잭션은 이 서비스가 사용하는 기존 경로를 따라간다. 편집은 저장된 방문 기록과 순서를 보존하는지 확인한다.
 
 ## 내 루트와 방문 기록

@@ -67,6 +67,8 @@ type PlaceCartState = {
     places: readonly MapSheetPlace[],
     language?: AppLanguage
   ) => void;
+  /** 코스로 새로 시작하거나 현재 카트에서 만든 초안을 합칠 때 장소와 ID를 함께 교체한다. */
+  replaceSavedPlaces: (savedPlaces: SavedPlaceItem[]) => void;
   /** ID가 일치하는 저장 장소의 제목·주소·번역 언어를 일괄 교체한다. */
   updateSavedPlaceLabels: (updates: SavedPlaceLabelUpdate[]) => void;
   /** placeId를 savedPlaceIds와 savedPlaces 양쪽에서 제거한다. */
@@ -113,6 +115,24 @@ const createSavedPlaceItem = (
   savedAt,
   labelLanguage: getSavedPlaceLabelLanguage(place, language),
 });
+
+/** 보관할 장소와 코스 안에서 겹치는 방문지를 제외하고 코스 순서대로 스냅샷을 만든다. */
+export function createCoursePlaceItems(
+  places: readonly MapSheetPlace[],
+  language?: AppLanguage,
+  existing: SavedPlaceItem[] = [],
+) {
+  const keys = createPlaceDuplicateKeySet(existing.map(item => item.place));
+  const items: SavedPlaceItem[] = [];
+  const savedAt = Date.now();
+  for (const place of places) {
+    const placeKeys = getPlaceDuplicateKeys(place);
+    if (placeKeys.some(key => keys.has(key))) continue;
+    placeKeys.forEach(key => keys.add(key));
+    items.push(createSavedPlaceItem(place, "", language, savedAt - items.length));
+  }
+  return items;
+}
 
 const isPersistedPlaceCartState = (
   value: unknown
@@ -313,29 +333,7 @@ export const usePlaceCartStore = create<PlaceCartState>()(
         }),
       addSavedPlaces: (places, language) =>
         set((state) => {
-          const duplicateKeys = createPlaceDuplicateKeySet(
-            state.savedPlaces.map((item) => item.place)
-          );
-          const addedPlaces: SavedPlaceItem[] = [];
-          const savedAt = Date.now();
-
-          for (const place of places) {
-            const placeKeys = getPlaceDuplicateKeys(place);
-            if (placeKeys.some((key) => duplicateKeys.has(key))) {
-              continue;
-            }
-
-            placeKeys.forEach((key) => duplicateKeys.add(key));
-            addedPlaces.push(
-              createSavedPlaceItem(
-                place,
-                "",
-                language,
-                savedAt - addedPlaces.length
-              )
-            );
-          }
-
+          const addedPlaces = createCoursePlaceItems(places, language, state.savedPlaces);
           if (addedPlaces.length === 0) {
             return state;
           }
@@ -346,6 +344,8 @@ export const usePlaceCartStore = create<PlaceCartState>()(
             savedPlaceIds: savedPlaces.map((item) => item.id),
           };
         }),
+      replaceSavedPlaces: (savedPlaces) =>
+        set({ savedPlaces, savedPlaceIds: savedPlaces.map(item => item.id) }),
       updateSavedPlaceLabels: (updates) =>
         set((state) => {
           if (updates.length === 0) {

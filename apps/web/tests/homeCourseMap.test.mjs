@@ -40,3 +40,18 @@ test("떨어진 지점은 지도에서 변환한 픽셀 위치 그대로 선택�
   const points = [{ x: 48, y: 62 }, { x: 264, y: 147 }];
   assert.deepEqual(layoutCourse(coords, points, 320, 252).markers.map(m => m.button), points);
 });
+
+test("인제 코스의 재방문 번호가 실제 지점을 가리지 않고 떨어진 첫 방문지는 이동하지 않는다", () => {
+  const points = [
+    [198, 180], [260, 164], [106, 56], [86, 69],
+    [260, 164], [106.1, 56], [86, 69], [106.1, 56],
+  ].map(([x, y]) => ({ x, y }));
+  const coords = courseCoordinates(points.map(() => ({ place: east })));
+  const { markers, path } = layoutCourse(coords, points, 362, 252);
+  assert.deepEqual(markers[0].button, points[0]);
+  assert.deepEqual(markers.map(m => m.number), [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.equal(path, "M198 180 L260 164 L106 56 L86 69 L260 164 L106.1 56 L86 69 L106.1 56");
+  for (const { button } of markers.slice(1)) {
+    assert.ok(points.every(p => Math.hypot(button.x - p.x, button.y - p.y) >= 30));
+  }
+});

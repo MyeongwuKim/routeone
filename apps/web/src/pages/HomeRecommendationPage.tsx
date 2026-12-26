@@ -9,6 +9,7 @@ import HomeRecommendationForm from "@/features/home/recommendations/HomeRecommen
 import HomeCourseStack from "@/features/home/recommendations/HomeCourseStack";
 import HomeRecommendedCourseCard from "@/features/home/recommendations/HomeRecommendedCourseCard";
 import HomeCourseDetailsDialog from "@/features/home/recommendations/HomeCourseDetailsDialog";
+import type { StartHomeCourse } from "@/features/home/recommendations/homeCourseStart";
 import { GANGWON_ONLY } from "@/data/serviceAreas";
 import RouteCheckoutResumeCard from "@/features/route-checkout/components/RouteCheckoutResumeCard";
 import { getHomeRecommendationText, type HomeRecommendationText } from "@/features/home/recommendations/homeRecommendationText";
@@ -41,7 +42,7 @@ type CoursePageProps = {
   language: AppLanguage;
   text: HomeRecommendationText;
   onPlaceSelect: (place: MapSheetPlace, courseStopDescription: MapSheetCourseStopDescription) => void;
-  onStartCourse: (places: MapSheetPlace[]) => void;
+  onStartCourse: StartHomeCourse;
 };
 
 type HomeRecommendationPageProps = {

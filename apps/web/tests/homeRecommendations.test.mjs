@@ -14,6 +14,7 @@ let fetchTourCourseFacts;
 let fetchTourCourseOverview;
 let fetchTourCourseStops;
 let fetchTourCourseStopPlace;
+let resolveTourCourseStopTitle;
 
 before(async () => {
   server = await createServer({
@@ -26,6 +27,7 @@ before(async () => {
   ({ readHomeSelection, createHomeSelectionParams, loadAvailableHomeCoursePage, courseScenery, formatTourCourseMeasurement } = await server.ssrLoadModule(
     "/src/features/home/recommendations/homeRecommendations.ts"
   ));
+  ({ resolveTourCourseStopTitle } = await server.ssrLoadModule("/src/lib/tourCourseStopOverrides.ts"));
   ({ fetchTourCourseFacts, fetchTourCourseOverview, fetchTourCourseStops, fetchTourCourseStopPlace } =
     await server.ssrLoadModule("/src/lib/visitKoreaTourApi.ts"));
 });
@@ -76,9 +78,9 @@ test("코스의 공식 방문 순서와 설명을 복원하고 상세 ID가 없�
 
   const stops = await fetchTourCourseStops("test-key", "101");
   assert.deepEqual(stops.map(({ order, contentId, title, description }) => ({ order, contentId, title, description })), [
-    { order: 0, contentId: "202", title: "첫 장소", description: "첫 설명 다음 문장" },
+    { order: 1, contentId: "202", title: "첫 장소", description: "첫 설명 다음 문장" },
     { order: 2, contentId: "", title: "산책 구간", description: "산책 설명" },
-    { order: 10, contentId: "201", title: "마지막 장소", description: "" },
+    { order: 3, contentId: "201", title: "마지막 장소", description: "" },
   ]);
 });
 
@@ -209,17 +211,126 @@ test("확인된 코스 원본 ID와 이름이 함께 일치할 때만 현재 장
   assert.equal(request.mock.callCount(), 1);
 });
 
-test("대체 ID가 같은 코스에 있으면 설명과 사진을 합치고 일반 재방문은 유지한다", async t => {
+test("대체 ID와 반복된 장소를 첫 방문에 합치고 사진과 서로 다른 설명을 유지한다", async t => {
   t.mock.method(globalThis, "fetch", async () => tourResponse([
     { subnum: "0", subcontentid: "125789", subname: "오죽헌", subdetailoverview: "유적지" },
     { subnum: "1", subcontentid: "129784", subname: "강릉시 오죽헌·시립박물관", subdetailoverview: "박물관", subdetailimg: "photo" },
     { subnum: "2", subcontentid: "300", subname: "다음 장소" },
-    { subnum: "3", subcontentid: "129784", subname: "강릉시 오죽헌·시립박물관" },
+    { subnum: "3", subcontentid: "129784", subname: "강릉시 오죽헌·시립박물관", subdetailoverview: "박물관" },
   ], 4));
-  const stops = await fetchTourCourseStops("key", "2385664");
-  assert.deepEqual(stops.map(stop => stop.contentId), ["129784", "300", "129784"]);
+  const stops = await fetchTourCourseStops("key", "other");
+  assert.deepEqual(stops.map(stop => stop.contentId), ["129784", "300"]);
   assert.equal(stops[0].description, "유적지\n\n박물관");
   assert.equal(stops[0].image, "photo");
+});
+
+test("구석구석이 따로 안내하는 오죽헌과 박물관은 상세 ID를 공유해도 설명과 순서를 분리한다", async t => {
+  t.mock.method(globalThis, "fetch", async () => tourResponse([
+    { subnum: "0", subcontentid: "125789", subname: "오죽헌", subdetailoverview: "유적지" },
+    { subnum: "1", subcontentid: "129784", subname: "강릉시 오죽헌·시립박물관", subdetailoverview: "박물관" },
+    { subnum: "2", subcontentid: "129784", subname: "강릉시 오죽헌·시립박물관", subdetailoverview: "박물관" },
+    { subnum: "3", subcontentid: "1318353", subname: "동양자수박물관" },
+  ], 4));
+  for (const courseId of ["2385664", "2390089"]) {
+    const stops = await fetchTourCourseStops("key", courseId);
+    assert.deepEqual(stops.map(s => [s.order, s.contentId, s.description]), [
+      [1, "129784", "유적지"], [2, "129784", "박물관"], [3, "1318353", ""],
+    ]);
+    assert.deepEqual(stops.map(s => resolveTourCourseStopTitle(courseId, s,
+      s.contentId === "129784" ? "강릉 오죽헌·시립박물관" : "강릉자수박물관")), [
+      "강릉 오죽헌", "강릉 오죽헌·시립박물관", "강릉자수박물관",
+    ]);
+  }
+});
+
+test("구석구석과 대조한 여섯 코스에서 같은 순번에 섞인 이전 방문지만 제외한다", async t => {
+  const cases = [
+    ["2987538", "2570295", "화천 반지교&아를테마수목공원", "2714550", "양구 수목원"],
+    ["1853958", "135855", "정인회식당", "125773", "낙산사"],
+    ["2351094", "561105", "양구생태식물원", "731520", "양구전쟁기념관"],
+    ["2569657", "561105", "양구생태식물원", "800067", "국토정중앙천문대"],
+    ["2569802", "2569464", "철원 평화마을 서울캠핑장", "125782", "고석정국민관광지"],
+    ["2390099", "1965276", "하이원추추파크", "125670", "미인폭포"],
+  ];
+  let rows;
+  t.mock.method(globalThis, "fetch", async () => tourResponse(rows, rows.length));
+  for (const [course, id, name, kept, title] of cases) {
+    rows = [
+      { subnum: "1", subcontentid: id, subname: name, subdetailimg: "old" },
+      { subnum: "1", subcontentid: kept, subname: title },
+      { subnum: "2", subcontentid: kept, subname: title, subdetailimg: "kept" },
+      { subnum: "2", subcontentid: "888", subname: "다음 방문지" },
+    ];
+    const stops = await fetchTourCourseStops("key", course);
+    assert.deepEqual(stops.map(s => [s.order, s.contentId]), [[1, kept], [2, "888"]]);
+    assert.equal(stops[0].image, "kept");
+    assert.equal((await fetchTourCourseStops("key", "other")).length, 3);
+    rows[0].subnum = "0";
+    assert.equal((await fetchTourCourseStops("key", course)).length, 3);
+    rows[0].subnum = "1";
+    rows[0].subname = "새 장소";
+    assert.equal((await fetchTourCourseStops("key", course)).length, 3);
+    rows[0].subname = name;
+    rows.splice(2, 1);
+    assert.equal((await fetchTourCourseStops("key", course)).length, 3);
+  }
+});
+
+test("구석구석 표시명은 검증한 방문지에만 적용하며 상세가 없는 장소도 유지한다", () => {
+  const stop = { contentId: "127617", title: "황금비늘테마거리" };
+  assert.equal(resolveTourCourseStopTitle("1871355", stop), "공지천(황금비늘테마거리)");
+  assert.equal(resolveTourCourseStopTitle("1871355", { ...stop, title: "다른 곳" }), "다른 곳");
+  assert.equal(resolveTourCourseStopTitle("other", stop), stop.title);
+  const reservoir = { contentId: "561016", title: "토교저수지" };
+  assert.equal(resolveTourCourseStopTitle("2569802", reservoir, "토교저수지(철새도래지)"), "토교저수지(철새도래지)");
+  assert.equal(resolveTourCourseStopTitle("2569802", reservoir, "변경됨"), reservoir.title);
+  assert.equal(resolveTourCourseStopTitle("2987565", reservoir, "토교저수지(철새도래지)"), reservoir.title);
+  const lake = { contentId: "125706", title: "화진포" };
+  const detail = "화진포(강원평화지역 국가지질공원)";
+  assert.equal(resolveTourCourseStopTitle("2569741", lake, detail), "화진포(화진포호)");
+  assert.equal(resolveTourCourseStopTitle("other", lake, detail), lake.title);
+});
+
+test("인제 코스의 같은 순번과 반복 ID를 정리하되 뒤에 처음 나온 합강정은 남긴다", async t => {
+  const rows = [
+    [0, "2384239", "내린천 짚트랙 휴레저"],
+    [1, "1938674", "인제 하추마을"],
+    [1, "2633029", "하추리산촌마을"],
+    [2, "131806", "인제 내린천 번지점프"],
+    [3, "1954345", "인제향교"],
+    [3, "2633029", "하추리산촌마을"],
+    [4, "1932458", "합강정"],
+    [4, "1954345", "인제향교"],
+    [5, "1932458", "합강정"],
+  ];
+  t.mock.method(globalThis, "fetch", async () => tourResponse(
+    rows.map(([num, subcontentid, subname]) => ({ subnum: String(num), subcontentid, subname })), rows.length));
+  const stops = await fetchTourCourseStops("key", "2384396");
+  assert.deepEqual(stops.map(s => [s.order, s.contentId]), [
+    [1, "2384239"], [2, "2633029"], [3, "131806"], [4, "1954345"], [5, "1932458"],
+  ]);
+  assert.equal(stops[1].title, "인제 하추마을");
+});
+
+test("구석구석과 대조한 코스와 장소의 상세명이 그대로일 때만 원문을 대체한다", () => {
+  const stop = { contentId: "131806", title: "인제 내린천 번지점프" };
+  assert.equal(resolveTourCourseStopTitle("2384396", stop, "엑스게임리조트"), "엑스게임리조트");
+  assert.equal(resolveTourCourseStopTitle("other", stop, "엑스게임리조트"), stop.title);
+  assert.equal(resolveTourCourseStopTitle("2384396", stop, "새 이름"), stop.title);
+  assert.equal(resolveTourCourseStopTitle("2384396", stop), stop.title);
+  assert.equal(resolveTourCourseStopTitle("1917281", { contentId: "627268", title: "점심식사" }, "강원토속식당"), "강원토속식당");
+});
+
+test("다른 코스에서도 순번이나 이름만 같은 방문지와 ID 없는 항목을 유지한다", async t => {
+  t.mock.method(globalThis, "fetch", async () => tourResponse([
+    { subnum: "0", subcontentid: "101", subname: "시장" },
+    { subnum: "0", subcontentid: "102", subname: "시장" },
+    { subnum: "1", subname: "산책" },
+    { subnum: "2", subcontentid: "101", subname: "시장" },
+    { subnum: "3", subname: "산책" },
+  ], 5));
+  const stops = await fetchTourCourseStops("key", "new");
+  assert.deepEqual(stops.map(s => s.contentId), ["101", "102", "", ""]);
 });
 
 test("국토정중앙천문대 ID 누락은 확인한 코스에서만 보완하고 같은 이름의 다른 방문지는 보존한다", async t => {
