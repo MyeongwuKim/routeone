@@ -64,17 +64,24 @@ jobs:
             esac
           fi
 
-          payload=$(jq -n --arg title "$title" --arg status "$status" --argjson color "$color" --arg channel "$channel" '
+          # 수동 실행 제목과 구분해 원본 배포 커밋의 첫 줄만 Discord 필드 길이에 맞춰 표시한다.
+          payload=$(jq --arg title "$title" --arg status "$status" --argjson color "$color" --arg channel "$channel" '
+            (.workflow_run.head_commit.message // ""
+              | (split("\n")[0] // "")
+              | sub("\\s+$"; "")
+              | if . == "" then "제목 없음" elif length > 1024 then .[:1023] + "…" else . end
+            ) as $commitTitle |
             {allowed_mentions: {parse: []}, embeds: [{
               title: $title, url: env.RUN_URL, color: $color,
               fields: [
+                {name: "커밋 메시지", value: $commitTitle, inline: false},
                 {name: "프로젝트", value: env.PROJECT, inline: true},
                 {name: "배포 채널", value: $channel, inline: true},
                 {name: "브랜치", value: env.BRANCH, inline: true},
                 {name: "실행 결과", value: $status, inline: true},
                 {name: "실행 상세", value: ("[GitHub Actions에서 보기](" + env.RUN_URL + ")")}
               ]
-            }]}')
+            }]}' "$GITHUB_EVENT_PATH")
 
           # URL은 표준 입력으로만 전달하고 응답 본문과 오류 메시지를 로그에 남기지 않는다.
           if ! printf 'url = "%s"\n' "$DISCORD_WEBHOOK_URL" |
