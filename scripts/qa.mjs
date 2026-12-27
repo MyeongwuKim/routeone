@@ -11,6 +11,9 @@ const environment = Object.fromEntries([
   "PLAYWRIGHT_BROWSERS_PATH", "DEVELOPER_DIR", "SDKROOT", "DOCKER_HOST", "npm_execpath",
 ].filter(key => process.env[key]).map(key => [key, process.env[key]]));
 const [mode, ...paths] = process.argv.slice(2);
+// PR에서만 Linux 검사를 두 러너로 분배한다. 로컬 전체 검사와 변경 선택은 그대로 유지한다.
+const lane = mode === "node" ? paths[0] : undefined;
+if (lane !== undefined && !["browser", "build"].includes(lane)) throw Error("지원하지 않는 CI 작업입니다.");
 const root = process.cwd();
 const results = join(root, "qa-results");
 const log = join(results, "latest.log");
@@ -97,6 +100,8 @@ function verify(temp) {
     for (const file of plan.skippedIntegration) record(`격리 DB 검사 · pnpm qa:all 필요 · ${file}`);
   }
   for (const [group, tests] of Object.entries(groups)) {
+    const groupLane = group === "api" ? "build" : "browser";
+    if (lane && lane !== groupLane) continue;
     if (!tests.length) {
       if (all) throw Error(`${group} 테스트 파일이 없습니다.`);
       continue;
@@ -113,13 +118,14 @@ function verify(temp) {
     if (all && group === "api") args.unshift("bash", "../../scripts/qa-mongo.sh");
     run(`${group} · ${tests.length}개 파일`, args.shift(), args, join(base, dir), env);
   }
-  if (all) {
+  if (all && lane !== "browser") {
     run("웹 ESLint", "pnpm", ["lint"], base);
     run("API TypeScript 및 빌드", "pnpm", ["build:api"], base);
     run("웹 TypeScript 및 빌드", "pnpm", ["build:web"], base);
     run("WebView 번들", "pnpm", ["native:build:webview"], base);
     run("네이티브 TypeScript", "pnpm", ["native:typecheck"], base);
   }
+  if (lane === "build") return;
   const browserChange = changedPaths.some(file =>
     ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "apps/web/package.json"].includes(file)
     || /^(e2e\/|playwright\.config|apps\/web\/src\/.*[Ll]anguage)/.test(file));
