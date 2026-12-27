@@ -516,3 +516,30 @@ Playwright로 모의 데이터와 실제 컴포넌트를 사용해 추천 코스
 - `apps/web/src/components/feedback/BottomSheet.tsx`
 - `apps/web/src/features/home/recommendations/CourseDraftSheet.tsx`
 - `apps/web/src/features/route-checkout/components/cart-steps/RouteDayDialogs.tsx`
+
+## PR에서 독립적인 검사가 한 Linux 러너에 몰리는 문제
+
+### 문제
+
+[PR #3의 기존 실행](https://github.com/MyeongwuKim/routeone/actions/runs/52131882886)에서 Swift는 34초에 끝났지만 Linux 검사는 136초가 걸렸다. 첫 작업 생성부터 최종 게이트 완료까지 151초가 걸렸다.
+
+### 원인
+
+Node의 동시 실행 수 2는 각 테스트 그룹 안에서만 적용됐다. 그룹과 빌드는 순차 실행되어 API 검사가 웹 테스트 종료를 기다렸고 Chromium 설치도 전체 검사 시작을 지연시켰다.
+
+### 해결
+
+Linux 작업을 두 개로 분리했다. 웹·네이티브 JS·스크립트 검사 쪽에만 Chromium을 설치하고 API·lint·빌드 쪽에서만 Prisma를 준비하고 임시 MongoDB를 실행한다. WebView 번들 생성과 네이티브 타입 검사는 같은 작업에 순서대로 둔다.
+
+### 개선 결과
+
+두 작업을 각각 시작하고 결과를 별도 아티팩트로 보관할 수 있다. 의존성 설치가 두 러너에서 이루어지므로 총 러너 사용 시간과 PR 대기 시간은 구분해야 한다.
+
+### 검증
+
+로컬에서 워크플로의 게이트 셸 명령에 세 작업의 성공·실패·취소·건너뜀 조합 64개를 입력했다. 세 작업이 모두 성공한 경우에만 종료 코드가 0이었다. 실제 PR 속도는 러너 대기 시간과 캐시 상태에 따라 달라진다.
+
+### 관련 코드
+
+- `.github/workflows/pr-regression.yml`
+- `scripts/qa.mjs`

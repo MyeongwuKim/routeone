@@ -1,5 +1,5 @@
 /**
- * 개발 MongoDB를 명시했을 때만 실행한다. 모든 fixture와 변경은 강제 롤백하며,
+ * 격리된 QA 또는 명시한 개발 MongoDB에서만 실행한다. 모든 fixture와 변경은 강제 롤백하며,
  * 트랜잭션 밖에서 계정·일정·사진·알림·통계가 남지 않았는지 다시 확인한다.
  */
 import assert from "node:assert/strict";
@@ -11,15 +11,19 @@ import { createRoute, appendRouteDays, cloneRoute, deleteRoute, deleteRouteDay, 
 import { removeRouteStopStayContributions } from "../src/modules/routes/routeBatch.repository.ts";
 import { shareRoute } from "../src/modules/routes/routeSocial.service.ts";
 import { buildPlaceStayStatSnapshotData, getPrimaryPlaceStayStatKey, normalizePlaceSnapshot } from "../src/modules/routes/route.shared.ts";
+import { moderatePlacePhoto } from "../src/modules/moderation/photoReport.service.ts";
 import { deleteUserAccount } from "../src/modules/user/userAccount.service.ts";
 import { syncFestivalNotificationInbox, syncRouteReviewNotificationInbox, syncRouteArrivalNotificationInbox } from "../src/modules/notifications/notification.service.ts";
 
-const databaseUrl = process.env.ROUTEONE_TRANSACTION_TEST_DATABASE_URL;
+const isolated = process.env.ROUTEONE_QA_MONGO === "1";
+const databaseUrl = isolated
+  ? "mongodb://127.0.0.1:27187/routeone_qa?directConnection=true"
+  : process.env.ROUTEONE_TRANSACTION_TEST_DATABASE_URL;
 
 test("MongoDB transaction batches preserve data and roll back together", { skip: !databaseUrl }, async t => {
   const url = new URL(databaseUrl);
-  assert.equal(url.pathname, "/routeone_dev", "only the development database is allowed");
-  assert.equal(url.hostname, "cluster0.nnjurjy.mongodb.net");
+  assert.equal(url.pathname, isolated ? "/routeone_qa" : "/routeone_dev");
+  assert.equal(url.hostname, isolated ? "127.0.0.1" : "cluster0.nnjurjy.mongodb.net");
   const prisma = new PrismaClient({ datasources: { db: { url: databaseUrl } } });
   const id = () => randomBytes(12).toString("hex");
   try {
@@ -43,7 +47,7 @@ test("MongoDB transaction batches preserve data and roll back together", { skip:
             routeIds.push(row.id);
             return row;
           };
-          const measured = async (label, action, expectedCalls) => {
+          const measured = async (label, action, expectedCalls, cleanupCalls = []) => {
             const calls = [];
             const instrumented = new Proxy(tx, { get(target, model) {
               if (model === "$transaction") return operation => operation(instrumented);
@@ -61,8 +65,12 @@ test("MongoDB transaction batches preserve data and roll back together", { skip:
             } });
             const started = performance.now();
             const result = await action(instrumented);
-            if (expectedCalls != null) assert.equal(calls.length, expectedCalls, calls.join(", "));
-            t.diagnostic(`${label}: ${calls.length} client calls, ${Math.round(performance.now() - started)} ms (local → dev DB)`);
+            // 신고·차단 정리는 각각 한 번만 허용하고 기존 일괄 처리의 호출 수는 따로 검증한다.
+            for (const cleanup of cleanupCalls) {
+              assert.equal(calls.filter(call => call === cleanup).length, 1, label + " " + cleanup);
+            }
+            if (expectedCalls != null) assert.equal(calls.length, expectedCalls + cleanupCalls.length, calls.join(", "));
+            t.diagnostic(`${label}: ${calls.length} client calls, ${Math.round(performance.now() - started)} ms (${isolated ? "QA" : "dev"} DB)`);
             return result;
           };
           await operation({ tx, facade, user, route, routeIds, place, measured });
@@ -105,7 +113,7 @@ test("MongoDB transaction batches preserve data and roll back together", { skip:
       assert.equal(await tx.placeStayStat.count({ where: { placeKey: getPrimaryPlaceStayStatKey(missing) } }), 0);
     });
 
-    await rollbackCase("sharing eight places preserves consent, photo dates, IDs and deletion state", async ({ tx, user, route, place, measured }) => {
+    await rollbackCase("sharing eight places preserves consent, photo dates, IDs and deletion state", async ({ tx, facade, user, route, place, measured }) => {
       const r = await route();
       const day = await tx.routeDay.create({ data: { routeId: r.id, dayIndex: 1 } });
       const stopIds = Array.from({ length: 8 }, id);
@@ -128,14 +136,28 @@ test("MongoDB transaction batches preserve data and roll back together", { skip:
       assert.equal(shared.status, "COMPLETED");
       const photos = await tx.placePhoto.findMany({ where: { routeId: r.id } });
       const byStop = new Map(photos.map(photo => [photo.routeStopId, photo]));
-      assert.equal(byStop.get(stopIds[0]).status, "ACTIVE");
+      const pending = byStop.get(stopIds[0]);
+      assert.equal(pending.status, "PENDING");
+      assert.equal(pending.publicationConsent, true);
+      assert.equal(pending.publishedAt, null);
       assert.equal(byStop.get(stopIds[1]).status, "HIDDEN");
       assert.equal(byStop.get(stopIds[2]).status, "DELETED");
       assert.equal(byStop.get(stopIds[0]).routeDayId, day.id);
-      assert.deepEqual(byStop.get(stopIds[0]).publishedAt, verifiedAt);
+      assert.deepEqual(pending.verifiedAt, verifiedAt);
       assert.equal(byStop.get(stopIds[1]).publishedAt, null);
+      // 최초 공개 시각은 방문 시각과 구분하며, 승인한 같은 사진은 재공유해도 공개 상태를 유지한다.
+      const owner = await tx.user.create({ data: { role: "OWNER" } });
+      await moderatePlacePhoto(facade, owner, pending.id, "DISMISSED");
+      const approved = await tx.placePhoto.findUniqueOrThrow({ where: { id: pending.id } });
+      assert.equal(approved.status, "ACTIVE");
+      assert.ok(approved.publishedAt instanceof Date);
+      const stop = await tx.routeStop.findUniqueOrThrow({ where: { id: stopIds[0] } });
+      assert.deepEqual(stop.verificationPhotoPublishedAt, approved.publishedAt);
       await measured("share replay", api => shareRoute(api, user, r.id, confirmedStarts), 7);
       const repeated = await tx.placePhoto.findUnique({ where: { routeStopId: stopIds[0] } });
+      assert.equal(repeated.status, "ACTIVE");
+      assert.deepEqual(repeated.publishedAt, approved.publishedAt);
+      assert.deepEqual(repeated.verifiedAt, verifiedAt);
       assert.equal(repeated.id, byStop.get(stopIds[0]).id);
       assert.deepEqual(repeated.createdAt, byStop.get(stopIds[0]).createdAt);
     });
@@ -147,7 +169,7 @@ test("MongoDB transaction batches preserve data and roll back together", { skip:
         { userId: user.id, notificationKey: "obsolete", type: "FESTIVAL_SUMMARY", availableAt: new Date(Date.now() + 3_600_000) },
       ] });
       const inputs = Array.from({ length: 48 }, (_, index) => ({
-        notificationKey: `festival-${index}`, kind: "TODAY", regionCode: "test", regionLabel: "test",
+        notificationKey: `festival-${index}`, kind: "TODAY", regionCode: "1", regionLabel: "강릉",
         dateKey: new Date().toISOString().slice(0, 10), festivalIds: ["a"], festivalTitles: [`festival ${index}`],
       }));
       await measured("festival 48 notifications", api => syncFestivalNotificationInbox(api, user, inputs), 2);
@@ -228,8 +250,11 @@ test("MongoDB transaction batches preserve data and roll back together", { skip:
       })) });
       const originalFetch = globalThis.fetch;
       globalThis.fetch = async () => { throw new Error("account deletion must not call external image APIs"); };
-      try { await measured("account deletion, 8 likes + 8 saves", api => deleteUserAccount(api, user.id), 19); }
-      finally { globalThis.fetch = originalFetch; }
+      try {
+        await measured("account deletion, 8 likes + 8 saves", api => deleteUserAccount(api, user.id), 19, [
+          "placePhoto.findMany", "placePhotoReport.deleteMany", "sharedRouteReport.deleteMany", "userBlock.deleteMany",
+        ]);
+      } finally { globalThis.fetch = originalFetch; }
       assert.equal(await tx.user.count({ where: { id: user.id } }), 0);
       assert.equal(await tx.route.count({ where: { ownerId: user.id } }), 0);
       assert.equal(await tx.placePhoto.count({ where: { userId: user.id } }), 0);
@@ -268,7 +293,9 @@ test("MongoDB transaction batches preserve data and roll back together", { skip:
       assert.equal(copy.completedStopCount, 0);
       assert.equal(copy.startedAt, null);
       assert.equal(await tx.routeDay.count({ where: { routeId: copy.id } }), 7);
-      await measured("delete 14 unvisited stops", api => deleteRoute(api, user, r.id), 10);
+      await measured("delete 14 unvisited stops", api => deleteRoute(api, user, r.id), 10, [
+        "sharedRouteReport.deleteMany",
+      ]);
       assert.equal(await tx.routeStop.count({ where: { routeId: r.id } }), 0);
       assert.equal(await tx.routeStop.count({ where: { routeId: copy.id } }), 14);
     });

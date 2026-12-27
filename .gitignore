@@ -33,3 +33,6 @@ apps/image-analyzer/
 
 # Local Understand Anything artifacts
 /.ua/
+
+# Local QA logs and Playwright evidence
+/qa-results/

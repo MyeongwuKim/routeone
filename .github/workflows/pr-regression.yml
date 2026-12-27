@@ -1,0 +1,96 @@
+name: PR regression
+
+on:
+  pull_request:
+    branches: [develop, main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    name: Web, native JS, scripts and Chromium
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: node scripts/qa.mjs node browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-regression
+          path: qa-results/
+          retention-days: 7
+          if-no-files-found: error
+
+  build:
+    name: API, lint, builds and typechecks
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter api prisma:generate
+      - run: node scripts/qa.mjs node build
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-build
+          path: qa-results/
+          retention-days: 7
+          if-no-files-found: error
+
+  swift:
+    name: Native Swift ledger regression
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/qa.mjs swift
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-swift
+          path: qa-results/latest.log
+          retention-days: 7
+          if-no-files-found: error
+
+  gate:
+    name: PR regression gate
+    if: always()
+    needs: [regression, build, swift]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require successful checks
+        env:
+          NODE_RESULT: ${{ needs.regression.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          SWIFT_RESULT: ${{ needs.swift.result }}
+        run: |
+          echo "Web / native JS / scripts / Chromium — $NODE_RESULT" >> "$GITHUB_STEP_SUMMARY"
+          echo "API / lint / builds / types — $BUILD_RESULT" >> "$GITHUB_STEP_SUMMARY"
+          echo "Swift — $SWIFT_RESULT" >> "$GITHUB_STEP_SUMMARY"
+          test "$NODE_RESULT" = success && test "$BUILD_RESULT" = success && test "$SWIFT_RESULT" = success
