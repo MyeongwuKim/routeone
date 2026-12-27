@@ -1,5 +1,5 @@
 /**
- * 개발 MongoDB를 명시했을 때만 실행한다. 모든 fixture와 변경은 강제 롤백하며,
+ * 격리된 QA 또는 명시한 개발 MongoDB에서만 실행한다. 모든 fixture와 변경은 강제 롤백하며,
  * 트랜잭션 밖에서 계정·일정·사진·알림·통계가 남지 않았는지 다시 확인한다.
  */
 import assert from "node:assert/strict";
@@ -14,12 +14,15 @@ import { buildPlaceStayStatSnapshotData, getPrimaryPlaceStayStatKey, normalizePl
 import { deleteUserAccount } from "../src/modules/user/userAccount.service.ts";
 import { syncFestivalNotificationInbox, syncRouteReviewNotificationInbox, syncRouteArrivalNotificationInbox } from "../src/modules/notifications/notification.service.ts";
 
-const databaseUrl = process.env.ROUTEONE_TRANSACTION_TEST_DATABASE_URL;
+const isolated = process.env.ROUTEONE_QA_MONGO === "1";
+const databaseUrl = isolated
+  ? "mongodb://127.0.0.1:27187/routeone_qa?directConnection=true"
+  : process.env.ROUTEONE_TRANSACTION_TEST_DATABASE_URL;
 
 test("MongoDB transaction batches preserve data and roll back together", { skip: !databaseUrl }, async t => {
   const url = new URL(databaseUrl);
-  assert.equal(url.pathname, "/routeone_dev", "only the development database is allowed");
-  assert.equal(url.hostname, "cluster0.nnjurjy.mongodb.net");
+  assert.equal(url.pathname, isolated ? "/routeone_qa" : "/routeone_dev");
+  assert.equal(url.hostname, isolated ? "127.0.0.1" : "cluster0.nnjurjy.mongodb.net");
   const prisma = new PrismaClient({ datasources: { db: { url: databaseUrl } } });
   const id = () => randomBytes(12).toString("hex");
   try {
@@ -62,7 +65,7 @@ test("MongoDB transaction batches preserve data and roll back together", { skip:
             const started = performance.now();
             const result = await action(instrumented);
             if (expectedCalls != null) assert.equal(calls.length, expectedCalls, calls.join(", "));
-            t.diagnostic(`${label}: ${calls.length} client calls, ${Math.round(performance.now() - started)} ms (local → dev DB)`);
+            t.diagnostic(`${label}: ${calls.length} client calls, ${Math.round(performance.now() - started)} ms (${isolated ? "QA" : "dev"} DB)`);
             return result;
           };
           await operation({ tx, facade, user, route, routeIds, place, measured });
@@ -147,7 +150,7 @@ test("MongoDB transaction batches preserve data and roll back together", { skip:
         { userId: user.id, notificationKey: "obsolete", type: "FESTIVAL_SUMMARY", availableAt: new Date(Date.now() + 3_600_000) },
       ] });
       const inputs = Array.from({ length: 48 }, (_, index) => ({
-        notificationKey: `festival-${index}`, kind: "TODAY", regionCode: "test", regionLabel: "test",
+        notificationKey: `festival-${index}`, kind: "TODAY", regionCode: "1", regionLabel: "강릉",
         dateKey: new Date().toISOString().slice(0, 10), festivalIds: ["a"], festivalTitles: [`festival ${index}`],
       }));
       await measured("festival 48 notifications", api => syncFestivalNotificationInbox(api, user, inputs), 2);

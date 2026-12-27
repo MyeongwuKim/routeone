@@ -70,6 +70,21 @@ dev와 prod를 전환할 때 이전 `ios/` 프로젝트를 `apps/native/.expo/io
 - 변경 영역의 TypeScript 타입 검사와 변경한 웹 TS·TSX 파일의 ESLint를 실행한다. 네이티브 타입 검사에는 로컬에서 생성한 WebView 번들이 필요하다.
 - `scripts/related-tests.mjs`가 테스트의 import, 웹 SSR 모듈 경로와 소스를 직접 읽는 경로 리터럴을 따라 관련 Node 테스트를 선택한다. 새로 추가·수정한 테스트도 포함하며 다른 앱의 소스를 참조하는 네이티브 테스트도 선택한다. 동적으로 조합한 경로는 추적하지 못하므로 관련 테스트 선택 결과를 확인한다.
 - 앱의 의존성·컴파일 설정은 해당 앱 전체, 루트 의존성 변경은 전체 테스트로 넓힌다. API의 `schema.ts`·Prisma 스키마 변경은 웹·API 전체, 웹 `.graphql` 변경은 웹 전체로 넓힌다. iOS 도착 알림 모듈 변경에는 기존 Swift 테스트도 실행하므로 Swift 컴파일러가 필요하다.
-- 선택한 테스트 파일과 연결된 자동 테스트가 없는 구현을 로그에 표시한다. 실제 DB에 쓰는 `.integration.test.*`는 제외하고 테스트 DB를 지정해 따로 실행한다. 현재 저장소에는 실행 가능한 Playwright 설정·테스트가 없으며 `.playwright-mcp`는 수동 확인 기록이다.
+- 선택한 테스트 파일과 연결된 자동 테스트가 없는 구현을 로그에 표시한다. 실제 DB에 쓰는 `.integration.test.*`는 제외하고 테스트 DB를 지정해 따로 실행한다.
 
 `node scripts/pre-commit.mjs --plan`으로 스테이징한 변경의 선택 결과만 확인하고, `node scripts/pre-commit.mjs --all`로 전체 타입·웹 lint·기존 자동 테스트를 실행할 수 있다. `--all --plan`은 전체 검사 목록만 보여준다. 선택 규칙과 실제 Git 훅의 차단·통과 동작은 `node --test scripts/related-tests.test.mjs scripts/pre-commit.test.mjs`로 검증한다.
+
+## 로컬 QA와 PR 검사
+
+Node 24, 저장소 지정 pnpm과 Git을 사용한다. 처음에는 `pnpm install --frozen-lockfile`, `pnpm --filter api prisma:generate`, `pnpm exec playwright install chromium`을 실행한다. 전체 검사는 Swift 컴파일러, Bash, 로컬 mongod와 mongosh 또는 Docker가 필요하다. 27187(DB)과 4179(Vite) 포트는 비워 둔다.
+
+| 명령 | 확인할 내용 |
+| --- | --- |
+| `pnpm qa:quick` | HEAD 대비 스테이징·작업 폴더·새 파일을 기존 선택기로 검사한다. 경로를 인자로 주면 해당 변경만 선택한다. 예를 들어 `pnpm qa:quick apps/web/tests/homeCurrentRegion.test.mjs`로 실행한다. 연결된 검사가 없으면 실패로 종료한다. DB 통합 검사는 전체 검사에서 실행한다. |
+| `pnpm qa:all` | 임시 복사본에서 스크립트, 웹 단위·서버 렌더링 컴포넌트, API 단위·통합, 네이티브 JS·Swift, 웹 ESLint, API·웹 빌드와 타입 검사, WebView 번들, 네이티브 타입, Chromium을 검사한다. |
+| `pnpm qa:ui` | Playwright UI에서 로그인 없는 언어 전환과 새로고침을 재생한다. 외부 요청과 지도·관광 프록시를 차단하고 GraphQL을 모의 처리한다. |
+| `pnpm qa:report` | 최근 실행 로그와 마지막 Chromium HTML 보고서를 연다. `--text`는 로그만 출력한다. 실패한 브라우저 검사의 스크린샷과 Trace는 HTML에서 연다. |
+
+`qa-results/latest.log`에서 기능별 테스트명과 실패한 단언의 기대값·실제값, 빌드 진단을 확인한다. 브라우저를 실행하지 않은 빠른 검사 후에는 이전 브라우저 결과가 남아 있다. DB 검사는 임시 replica set에 Prisma 인덱스를 생성한 뒤 실행하고 종료 시 정리한다. 외부 개발 DB 변수는 전체 검사에 전달하지 않는다.
+
+develop·main 대상 PR의 생성·추가 커밋·재오픈 시 Linux와 macOS에서 나눠 실행한다. Actions의 `qa-regression`과 `qa-swift` 아티팩트는 7일 보관한다. 두 브랜치에 `PR regression gate`를 필수 상태 검사로 설정한다. 실기기 권한·푸시·실제 WebView 실행·스토어 패키징은 별도 확인한다. 루트 package.json은 두 R2 배포의 push 대상이므로 운영 반영 전에 배포 일정을 확인한다.

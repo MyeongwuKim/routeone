@@ -3,6 +3,10 @@
   "private": true,
   "packageManager": "pnpm@10.20.0",
   "scripts": {
+    "qa:quick": "node scripts/qa.mjs quick",
+    "qa:all": "node scripts/qa.mjs all",
+    "qa:ui": "playwright test --ui",
+    "qa:report": "node scripts/qa.mjs report",
     "dev": "pnpm --filter web dev",
     "api:local": "pnpm --filter api local",
     "api:dev": "pnpm --filter api dev",
@@ -34,5 +38,8 @@
     "publish:web-bundle:r2": "node scripts/publish-web-bundle-r2.mjs",
     "test:web-bundle-scripts": "node --test scripts/resolve-web-bundle-version.test.mjs scripts/publish-web-bundle-r2.test.mjs",
     "test:web-bundle-version": "node --test scripts/resolve-web-bundle-version.test.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
   }
 }

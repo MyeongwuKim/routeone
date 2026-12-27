@@ -11,7 +11,7 @@ test("실제 MongoDB에서 누락·null·기존 변경 번호를 비교하고 �
 }, async () => {
   const database = `masil_visit_revision_verify_${randomBytes(5).toString("hex")}`;
   const prisma = new PrismaClient({ datasources: { db: {
-    url: `mongodb://127.0.0.1:27017/${database}?directConnection=true&serverSelectionTimeoutMS=3000`,
+    url: `mongodb://127.0.0.1:${process.env.ROUTEONE_QA_MONGO === "1" ? 27187 : 27017}/${database}?directConnection=true&serverSelectionTimeoutMS=3000`,
   } } });
   let canCleanup = false;
   try {

@@ -1,0 +1,71 @@
+name: PR regression
+
+on:
+  pull_request:
+    branches: [develop, main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    name: Web, API, native JS and Chromium
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter api prisma:generate
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: node scripts/qa.mjs node
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-regression
+          path: qa-results/
+          retention-days: 7
+          if-no-files-found: error
+
+  swift:
+    name: Native Swift ledger regression
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/qa.mjs swift
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-swift
+          path: qa-results/latest.log
+          retention-days: 7
+          if-no-files-found: error
+
+  gate:
+    name: PR regression gate
+    if: always()
+    needs: [regression, swift]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require successful checks
+        env:
+          NODE_RESULT: ${{ needs.regression.result }}
+          SWIFT_RESULT: ${{ needs.swift.result }}
+        run: |
+          echo "Web / API / native JS / Chromium — $NODE_RESULT" >> "$GITHUB_STEP_SUMMARY"
+          echo "Swift — $SWIFT_RESULT" >> "$GITHUB_STEP_SUMMARY"
+          test "$NODE_RESULT" = success && test "$SWIFT_RESULT" = success
