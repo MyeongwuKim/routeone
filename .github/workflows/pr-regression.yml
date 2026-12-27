@@ -1,0 +1,125 @@
+name: PR regression
+
+on:
+  pull_request:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: routeone-pr-regression-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  regression:
+    name: Node regression, lint, build and typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CI: "true"
+      TZ: Asia/Seoul
+      # 테스트 전용 로컬 주소만 사용한다. 운영 DB/API 키 또는 배포 Secret은 전달하지 않는다.
+      DATABASE_URL: mongodb://127.0.0.1:27017/routeone_ci?directConnection=true
+      ROUTEONE_TEST_LOCAL_MONGO: "1"
+      ROUTEONE_TEST_SHARED_LOCAL_MONGO: "1"
+      ROUTEONE_TRANSACTION_TEST_DATABASE_URL: ""
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.20.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Generate Prisma client
+        run: pnpm --filter api prisma:generate
+      - name: Start isolated local MongoDB
+        shell: bash
+        run: |
+          set -euo pipefail
+          # 두 기존 통합 테스트가 각각 고정한 로컬 포트로 동일한 임시 replica set을 사용한다.
+          docker run --detach --name routeone-ci-mongo \
+            -p 127.0.0.1:27017:27017 -p 127.0.0.1:27187:27017 \
+            mongo:7.0 --replSet rs0 --bind_ip_all
+          for attempt in {1..30}; do
+            if docker exec routeone-ci-mongo mongosh --quiet --eval 'quit(db.adminCommand({ping:1}).ok ? 0 : 1)' >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          docker exec routeone-ci-mongo mongosh --quiet --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"localhost:27017"}]})'
+          for attempt in {1..30}; do
+            if docker exec routeone-ci-mongo mongosh --quiet --eval 'quit(db.hello().isWritablePrimary ? 0 : 1)' >/dev/null 2>&1; then exit 0; fi
+            sleep 2
+          done
+          echo "Local MongoDB replica set did not become primary." >&2
+          exit 1
+      - name: Script tests
+        run: node --test --test-concurrency=2 scripts/*.test.mjs
+      - name: API tests (including isolated local MongoDB)
+        working-directory: apps/api
+        run: node --import tsx --test --test-concurrency=2 tests/*.test.mjs
+      - name: Web tests
+        working-directory: apps/web
+        env:
+          TSX_TSCONFIG_PATH: tsconfig.app.json
+        run: node --import ../api/node_modules/tsx/dist/loader.mjs --test --test-concurrency=2 tests/*.test.mjs tests/*.test.ts
+      - name: Native JavaScript tests
+        working-directory: apps/native
+        run: node --test --test-concurrency=2 tests/*.test.cjs
+      - name: Web lint
+        run: pnpm lint
+      - name: Build API
+        run: pnpm build:api
+      - name: Build web bundle and generate native bundle
+        run: pnpm native:build:webview
+      - name: Native TypeScript check
+        run: pnpm native:typecheck
+      - name: Stop local MongoDB
+        if: always()
+        run: docker rm -f routeone-ci-mongo || true
+      - name: Document verification scope
+        if: always()
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'SUMMARY'
+          ### 검증 범위
+          - GitHub 임시 러너에서 스크립트·웹·API·네이티브 JS 테스트, 린트, API/웹 번들 빌드와 네이티브 타입 검사를 수행합니다.
+          - 로컬 MongoDB 통합 테스트를 활성화합니다. 원격 개발 DB로 연결하도록 제한된 transactionBatch.integration.test.mjs는 실행하지 않습니다.
+          - 실제 외부 관광 API·지도·인증·운영 DB, 부하 테스트, 실기기·브라우저 수동 검증, App Store 빌드 및 배포는 포함하지 않습니다.
+          SUMMARY
+
+  swift:
+    name: Native Swift ledger regression
+    runs-on: macos-14
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile and run existing Swift ledger tests
+        run: |
+          swiftc \
+            -module-cache-path "$RUNNER_TEMP/routeone-swift-cache" \
+            apps/native/modules/route-arrival-notifications/ios/RouteArrivalNotificationLedger.swift \
+            apps/native/tests/routeArrivalNotificationLedger.test.swift \
+            -o "$RUNNER_TEMP/routeone-arrival-tests"
+          "$RUNNER_TEMP/routeone-arrival-tests"
+
+  gate:
+    name: PR regression gate
+    if: ${{ always() }}
+    needs: [regression, swift]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require all regression jobs
+        env:
+          NODE_RESULT: ${{ needs.regression.result }}
+          SWIFT_RESULT: ${{ needs.swift.result }}
+        run: |
+          test "$NODE_RESULT" = success
+          test "$SWIFT_RESULT" = success

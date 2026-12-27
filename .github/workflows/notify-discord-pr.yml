@@ -1,0 +1,47 @@
+name: Notify Discord of pull request creation
+
+# PR 코드를 읽거나 실행하지 않고 같은 저장소에서 PR을 처음 열 때만 알린다.
+on:
+  pull_request_target:
+    types: [opened]
+
+permissions: {}
+
+jobs:
+  notify:
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Send PR creation notification
+        shell: bash
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          PROJECT: ${{ github.event.repository.name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+          BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$DISCORD_WEBHOOK_URL" ]]; then
+            echo "::warning::Discord webhook secret is missing."
+            exit 0
+          fi
+
+          payload=$(jq -n '{
+            content: ("🟣 **[" + env.PROJECT + "] PR 생성 #" + env.PR_NUMBER + "**\n"
+              + "작업: " + (env.PR_TITLE | gsub("[\\r\\n]"; " ") | .[:300]) + "\n"
+              + "브랜치: " + env.HEAD_BRANCH + " → " + env.BASE_BRANCH + "\n"
+              + "<" + env.PR_URL + ">"),
+            allowed_mentions: {parse: []}
+          }')
+
+          # 기존 Secret을 재사용하며 URL·응답 본문을 로그에 남기지 않는다.
+          if ! printf 'url = "%s"\n' "$DISCORD_WEBHOOK_URL" |
+            curl --disable --config - --proto '=https' --globoff --silent --fail \
+              --connect-timeout 5 --max-time 15 --output /dev/null \
+              --header 'Content-Type: application/json' --data-binary "$payload" 2>/dev/null; then
+            echo "::warning::Discord PR notification failed."
+          fi
