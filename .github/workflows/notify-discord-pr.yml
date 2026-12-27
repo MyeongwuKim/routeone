@@ -2,7 +2,7 @@ name: Notify Discord of pull request creation
 
 # PR 코드를 읽거나 실행하지 않고 같은 저장소에서 PR을 처음 열 때만 알린다.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened]
 
 permissions: {}
