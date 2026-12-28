@@ -88,3 +88,5 @@ Node 24, 저장소 지정 pnpm과 Git을 사용한다. 처음에는 `pnpm instal
 `qa-results/latest.log`에서 기능별 테스트명과 실패한 단언의 기대값·실제값, 빌드 진단을 확인한다. 브라우저를 실행하지 않은 빠른 검사 후에는 이전 브라우저 결과가 남아 있다. DB 검사는 임시 replica set에 Prisma 인덱스를 생성한 뒤 실행하고 종료 시 정리한다. 외부 개발 DB 변수는 전체 검사에 전달하지 않는다.
 
 develop·main 대상 PR의 생성·추가 커밋·재오픈 시 Linux 러너 두 대와 macOS 러너 한 대에서 병렬 실행한다. 웹·네이티브 JS·스크립트·Chromium 결과는 `qa-regression`, API·lint·빌드·타입 검사 결과는 `qa-build`, Swift 결과는 `qa-swift`에 7일 보관한다. 두 브랜치에 `PR regression gate`를 필수 상태 검사로 설정한다. 실기기 권한·푸시·실제 WebView 실행·스토어 패키징은 별도 확인한다. 루트 package.json은 두 R2 배포의 push 대상이므로 운영 반영 전에 배포 일정을 확인한다.
+
+같은 저장소의 PR에서는 `PR regression gate`가 세 검사 결과를 모아 `DISCORD_PR_WEBHOOK_URL`로 PR 채널에 전송한다. 재실행 시에도 해당 실행 링크와 결과를 보낸다. 시크릿 누락이나 전송 실패는 경고로 남기며 QA 판정에는 영향을 주지 않는다.

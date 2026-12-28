@@ -36,7 +36,59 @@ async (page) => {
     await tap("일시 정지");
     await p.locator('input[type="range"]').fill("8");
     check(await p.getByText("0:08 / 0:18").isVisible(), "지도 포함 18초 미리보기 탐색");
-    await tap("사진");
+    const panelLayout = () =>
+      p.locator(".video-tools").evaluate((panel) => [panel.offsetTop, panel.offsetHeight].join("/"));
+    const initialLayout = await panelLayout();
+    check(
+      await p.locator(".video-tools").evaluate((panel) => panel.offsetHeight === Math.round(innerHeight * 0.27)),
+      "390×844에서 기존 미리보기와 편집 영역 비율 유지",
+    );
+    for (const tab of ["사진", "문구", "음악", "장면", "사진"]) {
+      await tap(tab);
+      check((await panelLayout()) === initialLayout, tab + " 탭 전환 시 편집 패널 위치와 높이 유지");
+    }
+    const photoPanel = p.locator(".video-tools > div").last();
+    await button("뒤로 이동").waitFor();
+    check(
+      await photoPanel.evaluate((panel) => panel.scrollHeight === panel.clientHeight),
+      "모바일 사진 선택과 순서 변경 영역에 세로 스크롤 없음",
+    );
+    await p.getByRole("button", { name: /^사진 4 ·/ }).click();
+    await tap("사진 빼기");
+    await tap("여행 사진");
+    check(
+      await photoPanel.evaluate((panel) => panel.scrollHeight === panel.clientHeight),
+      "여행 사진 목록도 같은 높이에서 표시",
+    );
+    await p.locator(".video-photo-candidates button:enabled").first().click();
+    check(await button("뒤로 이동").isVisible(), "여행 사진 추가 후 순서 편집 복귀");
+    await tap("여행 사진");
+    await tap("돌아가기");
+    const strip = p.locator(".video-selection").first();
+    const image = await strip.locator("img").first().screenshot();
+    for (let count = 5; count <= 8; count++) {
+      const chooser = p.waitForEvent("filechooser");
+      await tap("사진 추가");
+      await (await chooser).setFiles({ name: "album.png", mimeType: "image/png", buffer: image });
+      await strip.locator("button").nth(count - 1).waitFor();
+    }
+    check(
+      await strip.evaluate((row) =>
+        [...row.children].every((item) => item.clientWidth === 56 && item.clientHeight === 56) &&
+        row.scrollLeft > 0 && row.scrollLeft + row.clientWidth === row.scrollWidth
+      ),
+      "사진 8장의 크기를 유지하고 마지막에 추가한 사진 표시",
+    );
+    const bounds = await strip.boundingBox();
+    await p.mouse.move(bounds.x + 30, bounds.y + 28);
+    await p.mouse.wheel(-500, 0);
+    await p.waitForFunction(() => document.querySelector(".video-selection").scrollLeft === 0);
+    check(await photoPanel.evaluate((panel) => panel.scrollTop === 0), "가로 스크롤 중 세로 위치 유지");
+    for (let count = 8; count >= 5; count--) {
+      await tap(`사진 ${count} · 앨범 사진`);
+      await tap("사진 빼기");
+    }
+    await p.getByRole("button", { name: /^사진 1 ·/ }).click();
     await tap("뒤로 이동");
     await tap("문구");
     await p.getByLabel("영상 제목").fill("가을 바다");
