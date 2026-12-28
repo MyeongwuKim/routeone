@@ -94,3 +94,49 @@ jobs:
           echo "API / lint / builds / types — $BUILD_RESULT" >> "$GITHUB_STEP_SUMMARY"
           echo "Swift — $SWIFT_RESULT" >> "$GITHUB_STEP_SUMMARY"
           test "$NODE_RESULT" = success && test "$BUILD_RESULT" = success && test "$SWIFT_RESULT" = success
+
+      - name: Send QA result to PR channel
+        if: ${{ always() && github.event.pull_request.head.repo.full_name == github.repository }}
+        continue-on-error: true
+        shell: bash
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_PR_WEBHOOK_URL }}
+          PROJECT: ${{ github.event.repository.name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+          NODE_RESULT: ${{ needs.regression.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          SWIFT_RESULT: ${{ needs.swift.result }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$DISCORD_WEBHOOK_URL" ]]; then
+            echo "::warning::DISCORD_PR_WEBHOOK_URL is missing."
+            exit 0
+          fi
+
+          payload=$(jq -n '
+            def result_label: {success:"통과", failure:"실패", cancelled:"취소", skipped:"건너뜀"}[.] // "미확인";
+            [env.NODE_RESULT, env.BUILD_RESULT, env.SWIFT_RESULT] as $results |
+            (if $results | all(. == "success") then ["🟢 통과", 3066993]
+             elif $results | index("failure") then ["🔴 실패", 15158332]
+             else ["⚪ 미완료", 9807270] end) as $summary |
+            {allowed_mentions: {parse: []}, embeds: [{
+              title: ("[" + env.PROJECT + "] PR #" + env.PR_NUMBER + " QA " + $summary[0]),
+              url: env.PR_URL, color: $summary[1],
+              fields: [
+                {name: "작업", value: (env.PR_TITLE | gsub("[\\r\\n]"; " ") | .[:300])},
+                {name: "웹 · 네이티브 JS · 스크립트 · Chromium", value: (env.NODE_RESULT | result_label)},
+                {name: "API · lint · 빌드 · 타입 검사", value: (env.BUILD_RESULT | result_label)},
+                {name: "Swift", value: (env.SWIFT_RESULT | result_label)},
+                {name: "실행 상세", value: ("[GitHub Actions에서 보기](" + env.RUN_URL + ")")}
+              ]
+            }]}')
+
+          if ! printf 'url = "%s"\n' "$DISCORD_WEBHOOK_URL" |
+            curl --disable --config - --proto '=https' --globoff --silent --fail \
+              --connect-timeout 5 --max-time 15 --output /dev/null \
+              --header 'Content-Type: application/json' --data-binary "$payload" 2>/dev/null; then
+            echo "::warning::Discord QA notification failed."
+          fi
