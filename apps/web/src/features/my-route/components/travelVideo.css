@@ -50,18 +50,42 @@
 .video-sample > span {
   height: clamp(60px, 27dvh - 102px, 134px);
 }
+.video-photos {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
 @media (max-width: 767px) and (orientation: portrait) {
-  .video-layout {
-    --video-panel-height: 20.5rem;
-    grid-template-rows: minmax(0, 1fr) clamp(10rem, 100dvh - 18rem, var(--video-panel-height));
+  .video-tools > div:has(.video-photos) {
+    container-type: size;
+    padding-block: 0;
   }
-  .video-layout:has([data-place-photos]) {
-    --video-panel-height: 23.5rem;
+  .video-photos {
+    --control-height: min(44px, 32cqh);
+    --thumbnail-height: min(56px, 36cqh);
+    gap: clamp(0px, (100cqh - 144px) / 5, 8px);
+    padding-block: max(0px, (100cqh - 160px) / 2);
+  }
+  .video-photos .video-photo-header,
+  .video-photos button {
+    min-height: var(--control-height);
+  }
+  .video-library-toggle {
+    display: inline-flex;
+    align-self: stretch;
+  }
+  .video-photos:not([data-library]) .video-library,
+  .video-photos[data-library] .video-selection,
+  .video-photos .video-library-title {
+    display: none;
+  }
+  .video-selection > button[aria-pressed] {
+    height: var(--thumbnail-height);
   }
   .video-photo-candidates {
     grid-template-columns: none;
     grid-auto-flow: column;
-    grid-auto-columns: 4rem;
+    grid-auto-columns: var(--thumbnail-height);
     overflow-x: auto;
     overscroll-behavior-x: contain;
   }

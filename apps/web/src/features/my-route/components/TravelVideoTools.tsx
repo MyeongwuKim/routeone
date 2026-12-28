@@ -1,7 +1,7 @@
 import TravelMusicPanel from "./TravelMusicPanel";
 import { useEffect, useRef, useState } from "react";
 import SettingsSwitch from "@/components/settings/SettingsSwitch";
-import { togglePlacePhotos, type TravelVideoDraft, type TravelVideoStyle } from "../models/travelVideo";
+import type { TravelVideoDraft, TravelVideoStyle } from "../models/travelVideo";
 import { drawTravelVideo } from "../services/travelVideoRenderer";
 import CardSelectionCheck from "./CardSelectionCheck";
 import TravelVideoPhotos from "./TravelVideoPhotos";
@@ -53,7 +53,6 @@ export default function TravelVideoTools({
   busy,
 }: Props) {
   const { english } = draft;
-  const filled = draft.photos.some((photo) => photo.representative);
   const [tab, setTab] = useState<(typeof tabs)[number]>("style");
   const labels = english
     ? ["Style", "Photos", "Text", "Music", "Scenes"]
@@ -64,11 +63,7 @@ export default function TravelVideoTools({
     ["showStats", english ? "Trip statistics" : "여행 통계"],
   ] as const;
   return (
-    <fieldset
-      disabled={busy}
-      className="video-tools min-h-0 min-w-0"
-      data-place-photos={draft.placePhotos.length > 0 || undefined}
-    >
+    <fieldset disabled={busy} className="video-tools min-h-0 min-w-0">
       <div className="relative grid shrink-0 grid-cols-5">
         {tabs.map((id, i) => (
           <button
@@ -112,27 +107,12 @@ export default function TravelVideoTools({
           </div>
         )}
         {tab === "photo" && (
-          <>
-            {draft.placePhotos.length > 0 &&
-              (filled || togglePlacePhotos(draft).length > draft.photos.length) && (
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={filled}
-                  className="flex min-h-12 w-full items-center justify-between text-sm font-bold"
-                  onClick={() => edit({ photos: togglePlacePhotos(draft) })}
-                >
-                  {english ? "Fill gaps with place photos" : "장소 대표 사진으로 채우기"}
-                  <SettingsSwitch checked={filled} />
-                </button>
-              )}
-            <TravelVideoPhotos
-              draft={draft}
-              picking={picking}
-              setPicking={setPicking}
-              change={(photos) => edit({ photos })}
-            />
-          </>
+          <TravelVideoPhotos
+            draft={draft}
+            picking={picking}
+            setPicking={setPicking}
+            change={(photos) => edit({ photos })}
+          />
         )}
         {tab === "text" &&
           (["title", "caption"] as const).map((key) => (
