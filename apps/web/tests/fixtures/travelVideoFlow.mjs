@@ -37,6 +37,12 @@ async (page) => {
     await p.locator('input[type="range"]').fill("8");
     check(await p.getByText("0:08 / 0:18").isVisible(), "지도 포함 18초 미리보기 탐색");
     await tap("사진");
+    const photoPanel = p.locator(".video-tools > div").last();
+    await button("뒤로 이동").waitFor();
+    check(
+      await photoPanel.evaluate((panel) => panel.scrollHeight === panel.clientHeight),
+      "모바일 사진 선택과 순서 변경 영역에 세로 스크롤 없음",
+    );
     await tap("뒤로 이동");
     await tap("문구");
     await p.getByLabel("영상 제목").fill("가을 바다");

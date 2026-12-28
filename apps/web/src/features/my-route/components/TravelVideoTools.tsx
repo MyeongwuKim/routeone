@@ -64,7 +64,11 @@ export default function TravelVideoTools({
     ["showStats", english ? "Trip statistics" : "여행 통계"],
   ] as const;
   return (
-    <fieldset disabled={busy} className="video-tools min-h-0 min-w-0">
+    <fieldset
+      disabled={busy}
+      className="video-tools min-h-0 min-w-0"
+      data-place-photos={draft.placePhotos.length > 0 || undefined}
+    >
       <div className="relative grid shrink-0 grid-cols-5">
         {tabs.map((id, i) => (
           <button

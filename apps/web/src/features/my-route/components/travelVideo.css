@@ -50,6 +50,22 @@
 .video-sample > span {
   height: clamp(60px, 27dvh - 102px, 134px);
 }
+@media (max-width: 767px) and (orientation: portrait) {
+  .video-layout:has(.video-photos) {
+    --photo-panel-height: 20.5rem;
+    grid-template-rows: minmax(0, 1fr) clamp(10rem, 100dvh - 18rem, var(--photo-panel-height));
+  }
+  .video-layout:has([data-place-photos] .video-photos) {
+    --photo-panel-height: 23.5rem;
+  }
+  .video-photo-candidates {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 4rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+}
 @media (min-width: 768px), (orientation: landscape) {
   .video-layout {
     grid-template-rows: minmax(0, 1fr);

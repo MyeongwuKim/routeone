@@ -81,7 +81,7 @@ export default function TravelVideoPhotos({ draft, change, picking, setPicking }
     "inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-xl text-sm font-bold disabled:opacity-30";
   const ids = new Set(photos.map((photo) => photo.id));
   return (
-    <fieldset disabled={picking} className="min-w-0 space-y-2">
+    <fieldset disabled={picking} className="video-photos min-w-0 space-y-2">
       <input
         hidden
         ref={file}
@@ -93,7 +93,7 @@ export default function TravelVideoPhotos({ draft, change, picking, setPicking }
           if (item) void consume(item);
         }}
       />
-      <div className="flex items-center justify-between text-sm font-semibold">
+      <div className="flex min-h-11 items-center justify-between text-sm font-semibold">
         <span>
           {english ? "Selected" : "선택한 사진"} {photos.length}/8
         </span>
@@ -111,7 +111,7 @@ export default function TravelVideoPhotos({ draft, change, picking, setPicking }
             {...drag(photo.id, i)}
             aria-pressed={active === photo}
             aria-label={`${english ? "Photo" : "사진"} ${i + 1} · ${photo.label}`}
-            className="relative h-14 min-w-0 max-w-20 flex-1 touch-pan-y overflow-hidden rounded-lg motion-safe:data-[shifting]:transition-transform"
+            className="relative h-14 min-w-0 max-w-20 flex-1 touch-none overflow-hidden rounded-lg motion-safe:data-[shifting]:transition-transform"
           >
             <img
               alt=""
@@ -166,7 +166,7 @@ export default function TravelVideoPhotos({ draft, change, picking, setPicking }
                 ? "Trip photos"
                 : "여행 사진"}
           </p>
-          <div className="grid grid-cols-4 gap-2">
+          <div className="video-photo-candidates grid grid-cols-4 gap-2">
             {candidates.map((photo) => (
               <button
                 key={photo.id}
