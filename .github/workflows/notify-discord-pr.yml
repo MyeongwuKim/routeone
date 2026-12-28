@@ -17,7 +17,7 @@ jobs:
         continue-on-error: true
         shell: bash
         env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_PR_WEBHOOK_URL }}
           PROJECT: ${{ github.event.repository.name }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_TITLE: ${{ github.event.pull_request.title }}
@@ -27,7 +27,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "$DISCORD_WEBHOOK_URL" ]]; then
-            echo "::warning::Discord webhook secret is missing."
+            echo "::warning::DISCORD_PR_WEBHOOK_URL is missing."
             exit 0
           fi
 
@@ -39,7 +39,7 @@ jobs:
             flags: 4, allowed_mentions: {parse: []}
           }')
 
-          # 기존 Secret을 재사용하며 URL·응답 본문을 로그에 남기지 않는다.
+          # PR 전용 웹훅의 URL과 응답 본문을 로그에 남기지 않는다.
           if ! printf 'url = "%s"\n' "$DISCORD_WEBHOOK_URL" |
             curl --disable --config - --proto '=https' --globoff --silent --fail \
               --connect-timeout 5 --max-time 15 --output /dev/null \
