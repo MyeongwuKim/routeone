@@ -81,7 +81,7 @@ export default function TravelVideoPhotos({ draft, change, picking, setPicking }
     "inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-xl text-sm font-bold disabled:opacity-30";
   const ids = new Set(photos.map((photo) => photo.id));
   return (
-    <fieldset disabled={picking} className="video-photos min-w-0 space-y-2">
+    <fieldset disabled={picking} className="min-w-0 space-y-2">
       <input
         hidden
         ref={file}

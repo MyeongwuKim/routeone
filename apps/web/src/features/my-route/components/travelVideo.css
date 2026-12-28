@@ -51,12 +51,12 @@
   height: clamp(60px, 27dvh - 102px, 134px);
 }
 @media (max-width: 767px) and (orientation: portrait) {
-  .video-layout:has(.video-photos) {
-    --photo-panel-height: 20.5rem;
-    grid-template-rows: minmax(0, 1fr) clamp(10rem, 100dvh - 18rem, var(--photo-panel-height));
+  .video-layout {
+    --video-panel-height: 20.5rem;
+    grid-template-rows: minmax(0, 1fr) clamp(10rem, 100dvh - 18rem, var(--video-panel-height));
   }
-  .video-layout:has([data-place-photos] .video-photos) {
-    --photo-panel-height: 23.5rem;
+  .video-layout:has([data-place-photos]) {
+    --video-panel-height: 23.5rem;
   }
   .video-photo-candidates {
     grid-template-columns: none;

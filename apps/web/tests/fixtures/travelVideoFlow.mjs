@@ -36,7 +36,13 @@ async (page) => {
     await tap("일시 정지");
     await p.locator('input[type="range"]').fill("8");
     check(await p.getByText("0:08 / 0:18").isVisible(), "지도 포함 18초 미리보기 탐색");
-    await tap("사진");
+    const panelLayout = () =>
+      p.locator(".video-tools").evaluate((panel) => [panel.offsetTop, panel.offsetHeight].join("/"));
+    const initialLayout = await panelLayout();
+    for (const tab of ["사진", "문구", "음악", "장면", "사진"]) {
+      await tap(tab);
+      check((await panelLayout()) === initialLayout, tab + " 탭 전환 시 편집 패널 위치와 높이 유지");
+    }
     const photoPanel = p.locator(".video-tools > div").last();
     await button("뒤로 이동").waitFor();
     check(
