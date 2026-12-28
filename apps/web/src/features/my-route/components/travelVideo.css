@@ -61,8 +61,7 @@
     padding-block: 0;
   }
   .video-photos {
-    --control-height: min(44px, 32cqh);
-    --thumbnail-height: min(56px, 36cqh);
+    --control-height: min(44px, (100cqh - 56px) / 2);
     gap: clamp(0px, (100cqh - 144px) / 5, 8px);
     padding-block: max(0px, (100cqh - 160px) / 2);
   }
@@ -79,13 +78,10 @@
   .video-photos .video-library-title {
     display: none;
   }
-  .video-selection > button[aria-pressed] {
-    height: var(--thumbnail-height);
-  }
   .video-photo-candidates {
     grid-template-columns: none;
     grid-auto-flow: column;
-    grid-auto-columns: var(--thumbnail-height);
+    grid-auto-columns: 56px;
     overflow-x: auto;
     overscroll-behavior-x: contain;
   }

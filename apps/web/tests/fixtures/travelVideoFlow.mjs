@@ -64,6 +64,30 @@ async (page) => {
     check(await button("뒤로 이동").isVisible(), "여행 사진 추가 후 순서 편집 복귀");
     await tap("여행 사진");
     await tap("돌아가기");
+    const strip = p.locator(".video-selection").first();
+    const image = await strip.locator("img").first().screenshot();
+    for (let count = 5; count <= 8; count++) {
+      const chooser = p.waitForEvent("filechooser");
+      await tap("사진 추가");
+      await (await chooser).setFiles({ name: "album.png", mimeType: "image/png", buffer: image });
+      await strip.locator("button").nth(count - 1).waitFor();
+    }
+    check(
+      await strip.evaluate((row) =>
+        [...row.children].every((item) => item.clientWidth === 56 && item.clientHeight === 56) &&
+        row.scrollLeft > 0 && row.scrollLeft + row.clientWidth === row.scrollWidth
+      ),
+      "사진 8장의 크기를 유지하고 마지막에 추가한 사진 표시",
+    );
+    const bounds = await strip.boundingBox();
+    await p.mouse.move(bounds.x + 30, bounds.y + 28);
+    await p.mouse.wheel(-500, 0);
+    await p.waitForFunction(() => document.querySelector(".video-selection").scrollLeft === 0);
+    check(await photoPanel.evaluate((panel) => panel.scrollTop === 0), "가로 스크롤 중 세로 위치 유지");
+    for (let count = 8; count >= 5; count--) {
+      await tap(`사진 ${count} · 앨범 사진`);
+      await tap("사진 빼기");
+    }
     await p.getByRole("button", { name: /^사진 1 ·/ }).click();
     await tap("뒤로 이동");
     await tap("문구");

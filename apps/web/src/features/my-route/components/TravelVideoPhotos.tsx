@@ -35,6 +35,27 @@ export default function TravelVideoPhotos({ draft, change, picking, setPicking }
   }, []);
   const active = photos.find((photo) => photo.id === selected) ?? photos[0];
   const index = photos.indexOf(active);
+  const strip = useRef<HTMLDivElement>(null);
+  const [scrollable, setScrollable] = useState(false);
+
+  // 사진이 넘치면 터치로 목록을 넘기고, 추가하거나 이동한 사진은 목록 안에서만 따라간다.
+  useLayoutEffect(() => {
+    const row = strip.current!;
+    const update = () => {
+      setScrollable(row.scrollWidth > row.clientWidth);
+      const item = row.children[index] as HTMLElement | undefined;
+      if (!item || !row.clientWidth) return;
+      const left = item.offsetLeft;
+      const right = left + item.offsetWidth;
+      if (left < row.scrollLeft) row.scrollLeft = left;
+      else if (right > row.scrollLeft + row.clientWidth) row.scrollLeft = right - row.clientWidth;
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [index, photos.length, libraryOpen]);
+
   function move(id: string, to: number) {
     setSelected(id);
     change(moveTravelCardPhoto(photos, id, to));
@@ -121,14 +142,22 @@ export default function TravelVideoPhotos({ draft, change, picking, setPicking }
           </button>
         )}
       </div>
-      <div className="video-selection flex gap-1">
+      <div
+        ref={strip}
+        className="video-selection scrollbar-hide relative flex gap-1 overflow-x-auto overscroll-x-contain"
+        onPointerDownCapture={(event) => {
+          if (scrollable && event.pointerType === "touch") event.stopPropagation();
+        }}
+      >
         {photos.map((photo, i) => (
           <button
             key={photo.id}
             {...drag(photo.id, i)}
             aria-pressed={active === photo}
             aria-label={`${english ? "Photo" : "사진"} ${i + 1} · ${photo.label}`}
-            className="relative h-14 min-w-0 max-w-20 flex-1 touch-none overflow-hidden rounded-lg motion-safe:data-[shifting]:transition-transform"
+            className={`relative size-[56px] shrink-0 overflow-clip rounded-lg motion-safe:data-[shifting]:transition-transform ${
+              scrollable ? "touch-pan-x" : "touch-none"
+            }`}
           >
             <img
               alt=""
@@ -203,7 +232,7 @@ export default function TravelVideoPhotos({ draft, change, picking, setPicking }
                 key={photo.id}
                 disabled={ids.has(photo.id)}
                 aria-label={photo.label}
-                className="relative aspect-square overflow-hidden rounded-xl"
+                className="relative aspect-square overflow-clip rounded-xl"
                 onClick={() => include(photo, photos.length === 8 ? active : undefined)}
               >
                 <img
