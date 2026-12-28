@@ -17,7 +17,7 @@ jobs:
         continue-on-error: true
         shell: bash
         env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_PR_WEBHOOK_URL }}
           PROJECT: ${{ github.event.repository.name }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_TITLE: ${{ github.event.pull_request.title }}
@@ -27,19 +27,27 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "$DISCORD_WEBHOOK_URL" ]]; then
-            echo "::warning::Discord webhook secret is missing."
+            echo "::warning::DISCORD_PR_WEBHOOK_URL is missing."
             exit 0
           fi
 
+          # 배포 알림과 같은 임베드 형식으로 보내고 PR 제목과 브랜치의 멘션은 차단한다.
           payload=$(jq -n '{
-            content: ("🟣 [" + env.PROJECT + "] PR 생성 #" + env.PR_NUMBER + "\n"
-              + "작업: " + (env.PR_TITLE | gsub("[\\r\\n]"; " ") | .[:300]) + "\n"
-              + "브랜치: " + env.HEAD_BRANCH + " → " + env.BASE_BRANCH + "\n"
-              + "PR 바로가기 <" + env.PR_URL + ">"),
-            flags: 4, allowed_mentions: {parse: []}
+            allowed_mentions: {parse: []},
+            embeds: [{
+              title: ("🟣 [" + env.PROJECT + "] PR 생성 #" + env.PR_NUMBER),
+              url: env.PR_URL,
+              color: 10181046,
+              fields: [
+                {name: "작업", value: (env.PR_TITLE | gsub("[\\r\\n]"; " ") | .[:300]), inline: false},
+                {name: "프로젝트", value: env.PROJECT, inline: true},
+                {name: "브랜치", value: (env.HEAD_BRANCH + " → " + env.BASE_BRANCH), inline: true},
+                {name: "PR 상세", value: ("[GitHub에서 보기](" + env.PR_URL + ")")}
+              ]
+            }]
           }')
 
-          # 기존 Secret을 재사용하며 URL·응답 본문을 로그에 남기지 않는다.
+          # PR 전용 웹훅의 URL과 응답 본문을 로그에 남기지 않는다.
           if ! printf 'url = "%s"\n' "$DISCORD_WEBHOOK_URL" |
             curl --disable --config - --proto '=https' --globoff --silent --fail \
               --connect-timeout 5 --max-time 15 --output /dev/null \
